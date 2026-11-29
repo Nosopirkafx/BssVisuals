@@ -27,17 +27,24 @@ var (
 	})
 )
 
-// ShowCentered показывает текст по центру указанной области экрана.
-func ShowCentered(areaX, areaY, areaW, areaH int32, text string, duration time.Duration) bool {
-	if areaW <= 0 || areaH <= 0 {
-		return false
-	}
+// Target задаёт область показа. Если Hwnd задан, оверлей следует за клиентской
+// областью окна; иначе используется фиксированный прямоугольник X/Y/W/H.
+type Target struct {
+	Hwnd       uintptr
+	X, Y, W, H int32
+}
 
-	// Окно и его очередь сообщений привязаны к потоку ОС.
+// Show показывает текст по центру области и плавно скрывает его.
+func Show(target Target, text string, duration time.Duration) bool {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
 	if !ensureClass() {
+		return false
+	}
+
+	areaX, areaY, areaW, areaH, ok := resolve(target)
+	if !ok {
 		return false
 	}
 
@@ -191,18 +198,88 @@ func ShowCentered(areaX, areaY, areaW, areaH int32, text string, duration time.D
 
 	deadline := time.Now().Add(hold)
 	for time.Now().Before(deadline) {
+		if target.Hwnd != 0 {
+			if !follow(target.Hwnd, &ptDst, winW, winH, update) {
+				return false
+			}
+		}
 		pump()
 		time.Sleep(10 * time.Millisecond)
 	}
 
 	const steps = 20
 	for i := 0; i <= steps; i++ {
+		if target.Hwnd != 0 && !alive(target.Hwnd) {
+			return false
+		}
 		blend.SourceConstantAlpha = byte(255 - i*255/steps)
 		update()
 		pump()
 		time.Sleep(fade / steps)
 	}
 
+	return true
+}
+
+func resolve(target Target) (x, y, w, h int32, ok bool) {
+	if target.Hwnd != 0 {
+		return clientArea(target.Hwnd)
+	}
+	if target.W <= 0 || target.H <= 0 {
+		return 0, 0, 0, 0, false
+	}
+	return target.X, target.Y, target.W, target.H, true
+}
+
+func clientArea(hwnd uintptr) (x, y, w, h int32, ok bool) {
+	var rc winapi.RECT
+	if r, _, _ := winapi.GetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); r == 0 {
+		return
+	}
+
+	pt := winapi.POINT{}
+	if r, _, _ := winapi.ClientToScreen.Call(hwnd, uintptr(unsafe.Pointer(&pt))); r == 0 {
+		return
+	}
+
+	w = rc.Right - rc.Left
+	h = rc.Bottom - rc.Top
+	if w <= 0 || h <= 0 {
+		return 0, 0, 0, 0, false
+	}
+	return pt.X, pt.Y, w, h, true
+}
+
+// follow держит оверлей по центру клиентской области окна.
+func follow(hwnd uintptr, pt *winapi.POINT, winW, winH int32, update func()) bool {
+	if !alive(hwnd) {
+		return false
+	}
+
+	x, y, w, h, ok := clientArea(hwnd)
+	if !ok {
+		return false
+	}
+
+	nx := x + (w-winW)/2
+	ny := y + (h-winH)/2
+	if nx != pt.X || ny != pt.Y {
+		pt.X, pt.Y = nx, ny
+		update()
+	}
+	return true
+}
+
+func alive(hwnd uintptr) bool {
+	if iconic, _, _ := winapi.IsIconic.Call(hwnd); iconic != 0 {
+		return false
+	}
+	if visible, _, _ := winapi.IsWindowVisible.Call(hwnd); visible == 0 {
+		return false
+	}
+	if exists, _, _ := winapi.IsWindow.Call(hwnd); exists == 0 {
+		return false
+	}
 	return true
 }
 

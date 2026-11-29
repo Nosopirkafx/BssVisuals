@@ -15,6 +15,7 @@ var (
 var (
 	EnumWindows                   = user32.NewProc("EnumWindows")
 	IsWindowVisible               = user32.NewProc("IsWindowVisible")
+	IsWindow                      = user32.NewProc("IsWindow")
 	GetClassNameW                 = user32.NewProc("GetClassNameW")
 	GetWindowTextW                = user32.NewProc("GetWindowTextW")
 	ShowWindow                    = user32.NewProc("ShowWindow")

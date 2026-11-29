@@ -33,7 +33,7 @@ func main() {
 	if *demo {
 		sw, _, _ := winapi.GetSystemMetrics.Call(winapi.SM_CXSCREEN)
 		sh, _, _ := winapi.GetSystemMetrics.Call(winapi.SM_CYSCREEN)
-		overlay.ShowCentered(0, 0, int32(sw), int32(sh), "BSS Visuals Ready", 5*time.Second)
+		overlay.Show(overlay.Target{W: int32(sw), H: int32(sh)}, "BSS Visuals • Ready", 2500*time.Millisecond)
 		return
 	}
 
@@ -62,11 +62,9 @@ func main() {
 	pr.Step("roblox", "window found")
 	roblox.Focus(hwnd)
 	pr.Step("hud", "preparing overlay")
-	pr.Ready("BSS Visuals Ready")
+	pr.Ready("BSS Visuals • Ready")
 
-	if area, ok := roblox.ClientRect(hwnd); ok {
-		overlay.ShowCentered(area.X, area.Y, area.W, area.H, "BSS Visuals Ready", 5*time.Second)
-	}
+	overlay.Show(overlay.Target{Hwnd: hwnd}, "BSS Visuals • Ready", 2500*time.Millisecond)
 
 	waitExit()
 }
