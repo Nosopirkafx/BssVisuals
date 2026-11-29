@@ -44,9 +44,9 @@ var (
 	acceptedRe = regexp.MustCompile(`Connection accepted from ([0-9a-fA-F:.]+)\|(\d+)`)
 )
 
-// serverAddrFromLog — fallback, если UDP-таблица не показывает remote
-// (Roblox использует unconnected RbxTransport-сокеты). Лог читается локально,
-// сеть не используется.
+// serverAddrFromLog читает IP из локального лога Roblox и кэширует его на
+// 5 секунд. UDP-таблица remote не содержит, поэтому лог — основной источник.
+// Сеть не используется.
 func (p *pingSampler) serverAddrFromLog() (uint32, bool) {
 	now := time.Now()
 	if now.Before(p.logUntil) {
@@ -300,8 +300,8 @@ func icmpPing(addr uint32) (int, error) {
 	return int(replyStruct.RoundTripTime), nil
 }
 
-// Адрес в UDP-таблице хранится в сетевом порядке; на little-endian
-// младший байт — первый октет IP.
+// ipFromNetwork превращает упакованный little-endian IPv4 (см. parseLogIP)
+// в net.IP.
 func ipFromNetwork(addr uint32) net.IP {
 	return net.IPv4(
 		byte(addr),
