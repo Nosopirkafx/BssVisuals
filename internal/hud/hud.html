@@ -26,9 +26,9 @@
   .wm {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    height: 30px;
-    padding: 0 12px;
+    gap: 10px;
+    height: 38px;
+    padding: 0 16px;
     border-radius: 6px;
     background: #0F1014;
     border: 1px solid rgba(255, 255, 255, 0.06);
@@ -37,27 +37,27 @@
   }
 
   .wm img {
-    width: 18px;
-    height: 18px;
+    width: 22px;
+    height: 22px;
     object-fit: contain;
     filter: drop-shadow(0 0 4px rgba(255, 200, 44, 0.35));
   }
 
   .name {
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 600;
     letter-spacing: -0.01em;
     color: #FFFFFF;
   }
 
   .sep {
-    font-size: 13px;
-    font-weight: 400;
+    font-size: 15px;
+    font-weight: 300;
     color: rgba(255, 255, 255, 0.22);
   }
 
   .stat {
-    font-size: 12px;
+    font-size: 14px;
     font-weight: 500;
     color: #E2E4E9;
     font-variant-numeric: tabular-nums;
@@ -69,9 +69,9 @@
   <div class="wm" id="wm">
     <img src="{{STICKER}}" alt="">
     <span class="name">Bss Visuals</span>
-    <span class="sep">/</span>
+    <span class="sep">|</span>
     <span class="stat" id="ping">N/A ms</span>
-    <span class="sep">/</span>
+    <span class="sep">|</span>
     <span class="stat" id="fps">N/A FPS</span>
   </div>
   <script>
