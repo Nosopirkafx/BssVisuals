@@ -8,27 +8,32 @@ cmd/bssvisuals/main.go
   ├─ splash.Printer                     (баннер, шаги, Ready)
   ├─ roblox.Find / Focus / ClientRect   (WinAPI)
   ├─ go indicator.Run(...)              (нативное layered-окно: точка)
-  └─ go hud.Run(...)                    (WebView2: watermark-HUD)
-        ├─ buildHTML + embedded stickers
-        ├─ WebView2 host window
-        ├─ hudSize binding             (JS → Go: размер плашки)
-        └─ track loop                  (позиция, фокус, click-through)
+  ├─ go hud.Run(...)                    (WebView2: watermark-HUD)
+  │     ├─ buildHTML + embedded stickers
+  │     ├─ WebView2 host window
+  │     ├─ hudSize binding             (JS → Go: размер плашки)
+  │     ├─ metrics.Service             (ETW FPS + ping)
+  │     ├─ metrics → setMetrics        (Go → JS, Dispatch)
+  │     └─ track loop                  (позиция, фокус, click-through)
+  └─ watchRoblox + waitExit             (закрытие игры/Enter → выход)
 
-main → waitExit()                       (Enter → выход процесса)
+main → metrics.StopAll()                (остановка ETW/пинга)
 ```
 
 Точка и HUD работают параллельно, каждый в своей горутине. Главный поток после
-запуска ждёт Enter. Процесс завершает всё; отдельного graceful shutdown нет.
+запуска ждёт Enter или закрытия окна Roblox. При выходе `metrics.StopAll()`
+останавливает ETW-сессию и фоновый сбор.
 
 ## Пакеты
 
 | Пакет | Ответственность |
 |---|---|
-| `cmd/bssvisuals` | Точка входа, флаги, порядок запуска, ожидание Enter |
+| `cmd/bssvisuals` | Точка входа, флаги, порядок запуска, watchdog, ожидание Enter |
 | `internal/splash` | ASCII-баннер, строки шагов, цвета, задержки, строка Ready |
 | `internal/console` | UTF-8 (CP 65001), ANSI VT, заголовок консоли, IsTTY |
-| `internal/roblox` | Поиск окна Roblox, фокус/restore, клиентский прямоугольник |
-| `internal/hud` | WebView2 HUD: ассеты, HTML, размер, регион, позиция, фокус, click-through |
+| `internal/roblox` | Поиск окна Roblox, фокус/restore, клиентский прямоугольник, PID |
+| `internal/hud` | WebView2 HUD: ассеты, HTML, размер, регион, позиция, фокус, click-through, мост метрик |
+| `internal/metrics` | ETW FPS, лог Roblox/UDP-проверка, ICMP/TCP-пинг, пауза, StopAll |
 | `internal/indicator` | Нативная жёлтая точка: layered-окно, DIB, позиция, фокус |
 | `internal/overlay` | Legacy ready-тост (центрированный текст). Сейчас **не используется** `main` |
 | `internal/winapi` | Все WinAPI-биндинги, константы, структуры, DPI awareness |
@@ -51,7 +56,11 @@ main → waitExit()                       (Enter → выход процесса
 10. `[hud] preparing overlay`; `pr.Ready("BSS Visuals • Running")`.
 11. `go indicator.Run(indicator.Options{Target: hwnd})`.
 12. `[hud] watermark online`; `go hud.Run(hud.Options{Target: hwnd, Top: hudTop})`.
-13. `waitExit()` — `fmt.Scanln()`.
+13. `hud.Run` для реальной цели (`Target != 0`) запускает `metrics.New`/`Start`;
+    демо-режимы метрики не запускают.
+14. `watchRoblox(hwnd)` — горутина, которая каждые 500 мс проверяет `IsWindow`.
+15. `waitExit(quit)` — `fmt.Scanln()` или закрытие окна Roblox.
+16. `metrics.StopAll()` — остановка ETW/пинга, затем выход процесса.
 
 Порядок важен: точка запускается до HUD, поэтому появляется раньше, пока WebView2
 инициализируется.
@@ -82,14 +91,16 @@ main → waitExit()                       (Enter → выход процесса
    - сохраняет размер в `sizeState`;
    - `applyRegion(hwnd, w, h)` — `CreateRoundRectRgn(0,0,w+1,h+1,12,12)`,
      визуальный radius 6 px;
-   - один раз сигналит `ready`.
+   - закрывает `ready` ровно один раз (`sync.Once`).
 8. `w.SetHtml(html)`.
-9. `go track(...)`.
+9. `go track(..., svc)` и, если `Target != 0`, горутина чтения `svc.Updates()`;
+   она ждёт `ready`, форматирует значения и вызывает
+   `w.Dispatch(func(){ w.Eval("window.setMetrics(...)") })`.
 10. Если `Target != 0` — `roblox.Focus(Target)`, чтобы вернуть фокус игре после
     создания WebView2.
 11. Если `Duration > 0` — `time.AfterFunc(Duration, w.Destroy)`.
 12. `w.Run()` — блокирующий message loop WebView2.
-13. После выхода — `close(stop)`, track завершается.
+13. После выхода — `close(stop)`, track и updater завершаются; `defer svc.Stop()`.
 
 ### Размер и позиция
 
@@ -114,6 +125,8 @@ window.hudSize(Math.ceil(r.width), Math.ceil(r.height))
   - `y = opts.Top`.
 - `SetWindowPos(HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE|SWP_SHOWWINDOW)`.
 - при первом показе — `ShowWindow(SW_SHOWNOACTIVATE)`.
+- при каждом изменении видимости — `svc.SetActive(active)`; при скрытии сбор
+  метрик приостанавливается, при возврате — сразу делается новый снимок.
 - каждые 500 мс — `makeClickThrough(hwnd)`: `WS_EX_TRANSPARENT|WS_EX_NOACTIVATE`
   на host и `EnumChildWindows` по детям Chromium.
 
@@ -127,6 +140,73 @@ WebView2 host — обычное окно с непрозрачным фоном
 прозрачность `rgba(...)` + `backdrop-filter: blur(...)` требует композиции
 DirectComposition/WebView2 composition; это отложено. См.
 [06-roadmap-and-open-questions.md](06-roadmap-and-open-questions.md).
+
+## Метрики: FPS и пинг
+
+### Поток данных
+
+```text
+hud.Run(target)
+  → metrics.New(target) → roblox.PID(target)
+  → metrics.Start()
+       ├─ fpsSampler (ETW DXGI)
+       └─ pingSampler (IP из лога, UDP-проверка + ICMP/TCP)
+  → goroutine: for snap := range svc.Updates()
+       → metrics.FormatPing/FormatFPS
+       → json.Marshal({ping,fps})
+       → w.Dispatch(func(){ w.Eval("window.setMetrics({...})") })
+  → JS: #ping/#fps.textContent → reportHudSize()
+```
+
+`Snapshot` содержит `FPS`, `FPSValid`, `PingMS`, `PingValid`, `PingNet`, `At`.
+`Updates()` — канал ёмкостью 1: если HUD не успевает, старый снимок заменяется
+новым, сбор не блокируется. `setMetrics` вызывает `reportHudSize`, поэтому
+переход `45 ms` → `net 45 ms` увеличивает окно HUD и регион.
+
+### FPS
+
+`fps_etw_windows.go`:
+
+- сессия `BssVisualsFPS-<PID BssVisuals>`, real-time;
+- провайдер `Microsoft-Windows-DXGI`
+  (`CA11C036-0102-4A2D-A6AD-F03CFED5D3C9`);
+- `Present_Start` (`0x2a`) и `PresentMultiplaneOverlay_Start` (`0x37`);
+- фильтр по `EventHeader.ProcessId == PID Roblox`;
+- счётчик `atomic.Uint64`, раз в секунду `Swap(0)`;
+- `ProcessTrace` работает на отдельном OS-потоке (`runtime.LockOSThread`);
+- `Stop` вызывает `ControlTraceW(STOP)` и `CloseTrace`.
+
+`StartTraceW` системной сессии требует admin/Performance Log Users. При
+`ERROR_ACCESS_DENIED` сэмплер не создаётся, печатается одна строка, HUD получает
+`N/A FPS`; UAC не запрашивается. См. `fps_ping_plan.md`.
+
+### Пинг
+
+`ping_windows.go`:
+
+1. `GetExtendedUdpTable` по PID Roblox. Важно: `MIB_UDPROW_OWNER_PID` не
+   содержит remote-адреса (только local addr/port и PID), поэтому таблица
+   используется лишь как проверка наличия IPv4 UDP-сокета. При ошибке API
+   проверка не блокирует лог.
+2. Основной источник IP — последний `%LOCALAPPDATA%\Roblox\logs\*Player_*.log`
+   (не CrashHandler): последний `serverId`/`UDMUX`/`Connection accepted`, сброс
+   при `Client:Disconnect`/`Closing connection`. Лог читается локально, раз
+   в 5 с.
+3. `IcmpSendEcho` на найденный IP, timeout 500 мс. ICMP не требует admin.
+4. Если IP нет или ICMP не прошёл — TCP-handshake до `www.roblox.com:443`
+   (timeout 700 мс, DNS-кэш 1 минута), в HUD метка `net`.
+5. Если ничего не доступно — `N/A ms`.
+
+Кастомные UDP/RakNet-пакеты не отправляются. `0 ms` — валидный результат для
+близкого сервера/VPN.
+
+### Пауза и остановка
+
+`hud.track` вызывает `svc.SetActive(true/false)` по видимости HUD. При `false`
+тикер не опрашивает пинг и сбрасывает FPS-счётчик; при `true` отправляется
+`refresh`, и снимок делается сразу. `StopAll()` в `main` останавливает все
+живые сервисы при авто-выходе; `Service.Stop` идемпотентен и закрывает
+`Updates`.
 
 ## Точка: нативное layered-окно
 
@@ -184,10 +264,13 @@ visible = IsWindow(target)
            || GetAncestor(GetForegroundWindow(), GA_ROOT) == target)
 ```
 
-- Alt+Tab / Win+D / другое приложение → `visible=false` → `ShowWindow(SW_HIDE)`.
-- Возврат в игру → `visible=true` → `SetWindowPos(..., SWP_SHOWWINDOW)`.
-- Сворачивание → `IsIconic` → скрыто.
-- Закрытие → `IsWindow`/`ClientRect` → скрыто; приложение продолжает ждать Enter.
+- Alt+Tab / Win+D / другое приложение → `visible=false` → `ShowWindow(SW_HIDE)`
+  и `svc.SetActive(false)`.
+- Возврат в игру → `visible=true` → `SetWindowPos(..., SWP_SHOWWINDOW)` и
+  `svc.SetActive(true)`.
+- Сворачивание → `IsIconic` → скрыто, метрики на паузе.
+- Закрытие → `IsWindow`/`ClientRect` → скрыто; `watchRoblox` закрывает `quit`,
+  `waitExit` возвращается, `metrics.StopAll()` останавливает ETW, процесс выходит.
 
 Функции `alive`/`isForeground` продублированы в `hud` и `indicator`. Если меняешь
 семантику фокуса, меняй обе копии и документируй.
@@ -226,14 +309,19 @@ HUD:    x = client.X + (client.W - hud.W) / 2
 
 | Поток/горутина | Что делает |
 |---|---|
-| Main | splash, поиск/фокус Roblox, запуск горутин, ожидание Enter |
+| Main | splash, поиск/фокус Roblox, запуск горутин, `watchRoblox`, `waitExit` |
 | HUD goroutine | COM STA, WebView2, `w.Run()`, message loop |
-| HUD track goroutine | позиция, фокус, click-through, 50 мс |
+| HUD track goroutine | позиция, фокус, click-through, `SetActive`, 50 мс |
+| HUD metrics updater | `svc.Updates()` → JSON → `w.Dispatch` (UI-поток) |
+| Metrics loop | раз в секунду: FPS `Swap`, ping `sample`, `emit`; пауза по `active` |
+| ETW `ProcessTrace` | отдельный OS-поток, callback считает DXGI present-события |
 | Indicator goroutine | Win32 layered-окно, DIB, позиция, 50 мс, message pump |
+| `watchRoblox` | `IsWindow` каждые 500 мс, закрывает `quit` |
 | `hideWhileLoading` | поиск окна HUD и увод за экран, 10 мс (короткоживущая) |
 
-`runtime.LockOSThread` обязателен для HUD (COM STA) и точки (Win32-окно).
-Главный поток не блокируется оверлеями.
+`runtime.LockOSThread` обязателен для HUD (COM STA), точки (Win32-окно) и
+`ProcessTrace`. Главный поток не блокируется оверлеями; `Stop` ждёт завершения
+цикла (ETW — до 2 секунд).
 
 ## Ошибки и деградация
 
@@ -243,9 +331,12 @@ HUD:    x = client.X + (client.W - hud.W) / 2
 | Ассеты HUD не читаются | `[hud] assets unavailable`; HUD не создаётся |
 | Окно Roblox не найдено | `[roblox] not running`; ожидание Enter |
 | Не удалось сфокусировать Roblox | Оверлеи не появятся, пока игра не станет foreground; фокус вручную |
-| Roblox закрыт | Оверлеи скрываются; приложение ждёт Enter |
+| Roblox закрыт | Оверлеи скрываются, `watchRoblox` завершает приложение, `StopAll` останавливает ETW |
+| ETW `StartTraceW` — access denied | FPS `N/A`, пинг/оверлеи работают; UAC не запрашивается |
+| UDP-таблица не даёт IP | Это норма: remote в ней нет, IP берётся из лога; если лог пуст — TCP `net`/`N/A` |
+| ICMP заблокирован | TCP `www.roblox.com:443` с меткой `net` |
 | Сбой создания окна точки | `Run` молча возвращается; HUD может работать |
-| Процесс убит | ОС уничтожает окна; graceful cleanup не выполняется |
+| Процесс убит | ОС уничтожает окна; graceful cleanup не выполняется, ETW-сессию может снять следующий запуск |
 
 ## Файловая карта
 
@@ -254,16 +345,19 @@ cmd/bssvisuals/main.go                 вход, флаги, запуск
 internal/console/console_windows.go    UTF-8, VT, title, IsTTY
 internal/splash/splash.go              баннер/шаги/Ready
 internal/splash/banner.txt             ASCII BSS
-internal/roblox/roblox.go              Find/Focus/ClientRect
-internal/hud/hud.go                    WebView2 lifecycle, track, click-through
-internal/hud/hud.html                  разметка/стили HUD, N/A
+internal/roblox/roblox.go              Find/Focus/ClientRect/PID
+internal/hud/hud.go                    WebView2 lifecycle, track, click-through, metrics bridge
+internal/hud/hud.html                  разметка/стили HUD, setMetrics
 internal/hud/stickers/*.webp           3 стикера (embed)
+internal/metrics/metrics.go            Service, Snapshot, форматирование, StopAll
+internal/metrics/fps_etw_windows.go    ETW DXGI present-счётчик
+internal/metrics/ping_windows.go       лог Roblox, UDP-проверка + ICMP/TCP
 internal/indicator/indicator.go        точка, layered-окно, drawDot
 internal/overlay/overlay.go            legacy ready-тост (не используется)
 internal/winapi/winapi.go              WinAPI bindings/constants/structs
 AGENTS.md                              правила агента
 docs/*.md                              документация
-fps_ping_plan.md                       план FPS/пинга (не реализация)
+fps_ping_plan.md                       реализация и ограничения FPS/пинга
 ```
 
 ## Зависимости
@@ -285,5 +379,11 @@ fps_ping_plan.md                       план FPS/пинга (не реали�
    отдельная задача.
 4. **Скрытие по foreground.** Решает проблему Alt+Tab/Win+D; и HUD, и точка
    используют одно правило.
-5. **Никаких инъекций/чтения памяти.** Внешний WinAPI-подход; FPS/пинг — тоже
-   должны оставаться внешними (см. `fps_ping_plan.md`).
+5. **Никаких инъекций/чтения памяти.** Внешний WinAPI/ETW/локальный лог;
+   кастомные UDP-пакеты не отправляются.
+6. **FPS — честный ETW или `N/A`.** При отсутствии admin не подделываем FPS
+   визуальным счётчиком и не показываем UAC.
+7. **Пинг — сервер, если известен.** UDP-таблица подтверждает сокет, IP берётся
+   из лога Roblox; затем ICMP. TCP `net` — только явный fallback.
+8. **Авто-выход.** `watchRoblox` + `StopAll` вместо `os.Exit`, чтобы штатно
+   закрыть ETW-сессию.

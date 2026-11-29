@@ -83,6 +83,21 @@
         window.hudSize(Math.ceil(r.width), Math.ceil(r.height));
       }
     }
+
+    // Вызывается из Go. Строки уже отформатированы: "45 ms", "net 45 ms",
+    // "120 FPS" или "N/A ...".
+    window.setMetrics = function (m) {
+      var ping = document.getElementById('ping');
+      var fps = document.getElementById('fps');
+      if (ping && m && typeof m.ping === 'string') {
+        ping.textContent = m.ping;
+      }
+      if (fps && m && typeof m.fps === 'string') {
+        fps.textContent = m.fps;
+      }
+      reportHudSize();
+    };
+
     reportHudSize();
     window.addEventListener('load', function () {
       reportHudSize();

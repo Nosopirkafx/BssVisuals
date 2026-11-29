@@ -8,6 +8,7 @@ import (
 	"bssvisuals/internal/console"
 	"bssvisuals/internal/hud"
 	"bssvisuals/internal/indicator"
+	"bssvisuals/internal/metrics"
 	"bssvisuals/internal/roblox"
 	"bssvisuals/internal/splash"
 	"bssvisuals/internal/winapi"
@@ -61,7 +62,7 @@ func main() {
 	if hwnd == 0 {
 		pr.Step("roblox", "not running")
 		pr.Note("start Roblox and run BSS Visuals again.")
-		waitExit()
+		waitExit(nil)
 		return
 	}
 
@@ -76,10 +77,43 @@ func main() {
 	pr.Step("hud", "watermark online")
 	go hud.Run(hud.Options{Target: hwnd, Top: int32(*hudTop)})
 
-	waitExit()
+	quit := watchRoblox(hwnd)
+	waitExit(quit)
+	metrics.StopAll()
 }
 
-func waitExit() {
+func waitExit(quit <-chan struct{}) {
 	fmt.Print("\n  press enter to exit...")
-	fmt.Scanln()
+	done := make(chan struct{})
+	go func() {
+		fmt.Scanln()
+		close(done)
+	}()
+	if quit == nil {
+		<-done
+		return
+	}
+
+	select {
+	case <-done:
+	case <-quit:
+		fmt.Println("\n  [roblox] closed, exiting")
+	}
+}
+
+// watchRoblox закрывает канал, когда окно игры уничтожено. Минимизация и
+// потеря фокуса не считаются закрытием.
+func watchRoblox(hwnd uintptr) <-chan struct{} {
+	quit := make(chan struct{})
+	go func() {
+		ticker := time.NewTicker(500 * time.Millisecond)
+		defer ticker.Stop()
+		for range ticker.C {
+			if v, _, _ := winapi.IsWindow.Call(hwnd); v == 0 {
+				close(quit)
+				return
+			}
+		}
+	}()
+	return quit
 }

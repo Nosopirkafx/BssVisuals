@@ -7,16 +7,19 @@ cmd/bssvisuals/main.go                 вход, флаги, запуск
 internal/console/console_windows.go    UTF-8, VT, title, IsTTY
 internal/splash/splash.go              баннер/шаги/Ready
 internal/splash/banner.txt             ASCII BSS
-internal/roblox/roblox.go              Find/Focus/ClientRect
-internal/hud/hud.go                    WebView2 lifecycle, track, click-through
-internal/hud/hud.html                  разметка/стили HUD
+internal/roblox/roblox.go              Find/Focus/ClientRect/PID
+internal/hud/hud.go                    WebView2 lifecycle, track, click-through, metrics bridge
+internal/hud/hud.html                  разметка/стили HUD, setMetrics
 internal/hud/stickers/*.webp           3 стикера (embed)
+internal/metrics/metrics.go            Service, Snapshot, форматирование, StopAll
+internal/metrics/fps_etw_windows.go    ETW DXGI present-счётчик
+internal/metrics/ping_windows.go       лог Roblox, UDP-проверка + ICMP/TCP
 internal/indicator/indicator.go        точка, layered-окно, drawDot
 internal/overlay/overlay.go            legacy ready-тост (не используется)
 internal/winapi/winapi.go              WinAPI bindings/constants/structs
 AGENTS.md                              правила агента
 docs/*.md                              документация
-fps_ping_plan.md                       план FPS/пинга
+fps_ping_plan.md                       реализация и ограничения FPS/пинга
 ```
 
 `.opencode/` и `SKILLS.md` — локальные скиллы/инструменты, не часть приложения.
@@ -121,16 +124,35 @@ hudTop := flag.Int("hud-top", 58, "watermark top offset in px from the Roblox cl
   `"GetWindowLong"+"PtrW"` намеренно. Не «исправляй» на цельный литерал.
 - После добавления — `go vet ./...`, сборка, проверка на реальном окне.
 
-### Будущие метрики (FPS/пинг)
+### Метрики (FPS/пинг)
 
-Только после утверждения плана `fps_ping_plan.md`.
+Реализация: `internal/metrics`, мост в `internal/hud`.
 
-- HUD уже принимает размер через `w.Bind("hudSize", ...)`.
-- Для обновления текста из Go используй `w.Dispatch(func(){ w.Eval(...) })`:
-  `Eval` должен выполняться на UI-потоке WebView2, не из произвольной горутины.
-- В HTML добавь функцию вида `window.setMetrics({ping, fps})`, которая меняет
-  `#ping`/`#fps`; до реальных данных оставь `N/A`.
-- Не добавляй сеть/ETW/новые зависимости без согласования.
+- `metrics.New(target)` получает PID; `Start` запускает ETW и пинг.
+- `hud.Run` запускает сервис только для `Target != 0`; демо не запускают метрики.
+- HUD обновляется через `w.Dispatch(func(){ w.Eval("window.setMetrics(...)") })`;
+  `Eval` только на UI-потоке WebView2, не из произвольной горутины.
+- `window.setMetrics({ping,fps})` меняет `#ping`/`#fps` и вызывает
+  `reportHudSize()`, иначе окно не расширится под `net 45 ms`.
+- `svc.SetActive(false)` обязателен при скрытии HUD; иначе пинг продолжает
+  ходить в фоне, а FPS считается впустую.
+- `metrics.StopAll()` вызывается в `main` после `waitExit`; не заменяй на
+  `os.Exit` без остановки ETW.
+- Отладка: `BSS_METRICS_DEBUG=1` печатает снимки и первые ETW-события.
+
+FPS: ETW `Microsoft-Windows-DXGI`, события `0x2a`/`0x37`, фильтр по PID.
+Без admin `StartTraceW` вернёт `ERROR_ACCESS_DENIED`; это нормальный fallback
+`N/A`, не пытайся обойти UAC.
+
+Пинг: IP — из последнего `%LOCALAPPDATA%\Roblox\logs\*Player_*.log`
+(`serverId`/`UDMUX`). `GetExtendedUdpTable` remote не содержит, поэтому она
+только подтверждает наличие IPv4 UDP-сокета; затем `IcmpSendEcho`. TCP
+`www.roblox.com:443` — только fallback с меткой `net`. Не отправляй UDP на
+игровой порт.
+
+Проверка: `go vet ./...`, сборка, запуск с Roblox, `0 ms`/`N` (в зависимости
+от admin), Alt+Tab → пауза, закрытие Roblox → авто-выход. Для FPS нужен
+отдельный запуск консоли от администратора.
 
 ## Ручная проверка координат
 
@@ -177,8 +199,24 @@ $p = New-Object W+POINT; [W]::ClientToScreen($h, [ref]$p) | Out-Null
 9. **Layered alpha.** BGRA premultiplied; иначе будут чёрные/светлые ореолы.
 10. **`--demo`/`--hud-demo`.** Живут 10 секунд; если убить процесс, окна
     уничтожаются ОС, но graceful cleanup не выполняется.
-11. **Консоль.** UTF-8 и VT включаются вручную; `--plain` отключает цвета.
-12. **Артефакты.** `BssVisuals.exe`, `dist/`, логи, `.opencode/` не коммитить.
+11. **ETW-структуры.** `WNODE_HEADER` — 48 байт (`Version/Linkage` — два
+    `ULONG`, не `ULONG64`), `EVENT_TRACE_PROPERTIES.LoggerNameOffset` — 120,
+    `EVENT_TRACE_HEADER` — 48, `EVENT_TRACE` — 88. Ошибка раскладки даёт
+    `StartTraceW: 161`; проверяй `unsafe.Sizeof/Offsetof` при правках.
+12. **ETW и admin.** Системная real-time сессия требует admin/Performance Log
+    Users. Не добавляй автоматический UAC; при отказе — `N/A FPS`.
+13. **UDP-таблица.** `MIB_UDPROW_OWNER_PID` не содержит remote-адреса; не
+    пытайся найти сервер в UDP-таблице. Она проверяет наличие сокета, IP
+    берётся из лога; не отправляй кастомные пакеты на игровой порт.
+14. **Лог Roblox.** Выбирается последний `*Player_*.log`; `serverId`/`UDMUX`
+    сбрасывается при `Client:Disconnect`/`Closing connection`. При нескольких
+    клиентах лог не привязан к PID — известное ограничение.
+15. **ICMP/TCP.** `IcmpSendEcho` без admin; TCP `net` — не пинг матча. `0 ms`
+    возможен. Все таймауты — в `ping_windows.go`.
+16. **Auto-exit.** `watchRoblox` проверяет `IsWindow`, а не foreground;
+    закрытие игры завершает процесс. Не добавляй авто-реконнект без задачи.
+17. **Консоль.** UTF-8 и VT включаются вручную; `--plain` отключает цвета.
+18. **Артефакты.** `BssVisuals.exe`, `dist/`, логи, `.opencode/` не коммитить.
 
 ## Обновление документации
 

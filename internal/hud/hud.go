@@ -5,6 +5,7 @@ package hud
 import (
 	"embed"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"math/rand"
 	"runtime"
@@ -16,6 +17,7 @@ import (
 
 	webview2 "github.com/jchv/go-webview2"
 
+	"bssvisuals/internal/metrics"
 	"bssvisuals/internal/roblox"
 	"bssvisuals/internal/winapi"
 )
@@ -101,7 +103,15 @@ func Run(opts Options) {
 	styleWindow(hwnd)
 
 	st := &sizeState{}
-	ready := make(chan struct{}, 1)
+	ready := make(chan struct{})
+	var readyOnce sync.Once
+
+	var svc *metrics.Service
+	if opts.Target != 0 {
+		svc = metrics.New(opts.Target)
+		svc.Start()
+		defer svc.Stop()
+	}
 
 	if err := w.Bind("hudSize", func(width, height int) {
 		if width <= 0 || height <= 0 {
@@ -110,10 +120,7 @@ func Run(opts Options) {
 		ww, hh := int32(width), int32(height)
 		st.set(ww, hh)
 		applyRegion(hwnd, ww, hh)
-		select {
-		case ready <- struct{}{}:
-		default:
-		}
+		readyOnce.Do(func() { close(ready) })
 	}); err != nil {
 		return
 	}
@@ -121,7 +128,44 @@ func Run(opts Options) {
 	w.SetHtml(html)
 
 	stop := make(chan struct{})
-	go track(opts, hwnd, st, ready, stop)
+	go track(opts, hwnd, st, ready, stop, svc)
+
+	if svc != nil {
+		go func() {
+			select {
+			case <-ready:
+			case <-stop:
+				return
+			}
+			for {
+				var snap metrics.Snapshot
+				var ok bool
+				select {
+				case <-stop:
+					return
+				case snap, ok = <-svc.Updates():
+					if !ok {
+						return
+					}
+				}
+				payload := struct {
+					Ping string `json:"ping"`
+					FPS  string `json:"fps"`
+				}{
+					Ping: metrics.FormatPing(snap),
+					FPS:  metrics.FormatFPS(snap),
+				}
+				data, err := json.Marshal(payload)
+				if err != nil {
+					continue
+				}
+				js := "window.setMetrics(" + string(data) + ")"
+				w.Dispatch(func() {
+					w.Eval(js)
+				})
+			}
+		}()
+	}
 
 	// Создание WebView2 забирает фокус — возвращаем его игре.
 	if opts.Target != 0 {
@@ -192,7 +236,7 @@ func applyRegion(hwnd uintptr, w, h int32) {
 }
 
 // track держит HUD по центру под верхними шкалами и скрывает его вместе с игрой.
-func track(opts Options, hwnd uintptr, st *sizeState, ready <-chan struct{}, stop <-chan struct{}) {
+func track(opts Options, hwnd uintptr, st *sizeState, ready <-chan struct{}, stop <-chan struct{}, svc *metrics.Service) {
 	select {
 	case <-ready:
 	case <-stop:
@@ -211,11 +255,15 @@ func track(opts Options, hwnd uintptr, st *sizeState, ready <-chan struct{}, sto
 
 		w, h := st.size()
 		if w <= 0 || h <= 0 {
+			if svc != nil {
+				svc.SetActive(false)
+			}
 			time.Sleep(50 * time.Millisecond)
 			continue
 		}
 
 		var x, y int32
+		active := false
 
 		if opts.Target != 0 {
 			if !alive(opts.Target) || !isForeground(opts.Target) {
@@ -223,21 +271,36 @@ func track(opts Options, hwnd uintptr, st *sizeState, ready <-chan struct{}, sto
 					winapi.ShowWindow.Call(hwnd, winapi.SW_HIDE)
 					shown = false
 				}
+				if svc != nil {
+					svc.SetActive(false)
+				}
 				time.Sleep(100 * time.Millisecond)
 				continue
 			}
 
 			r, ok := roblox.ClientRect(opts.Target)
 			if !ok || r.W <= 0 || r.H <= 0 {
+				if shown {
+					winapi.ShowWindow.Call(hwnd, winapi.SW_HIDE)
+					shown = false
+				}
+				if svc != nil {
+					svc.SetActive(false)
+				}
 				time.Sleep(50 * time.Millisecond)
 				continue
 			}
 			x = r.X + (r.W-w)/2
 			y = r.Y + opts.Top
+			active = true
 		} else {
 			sw, _, _ := winapi.GetSystemMetrics.Call(winapi.SM_CXSCREEN)
 			x = (int32(sw) - w) / 2
 			y = opts.Top
+		}
+
+		if svc != nil {
+			svc.SetActive(active)
 		}
 
 		winapi.SetWindowPos.Call(hwnd, winapi.HWND_TOPMOST,

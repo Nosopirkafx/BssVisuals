@@ -82,3 +82,10 @@ func ClientRect(hwnd uintptr) (Rect, bool) {
 		H: rc.Bottom - rc.Top,
 	}, true
 }
+
+// PID возвращает идентификатор процесса, которому принадлежит окно.
+func PID(hwnd uintptr) uint32 {
+	var pid uint32
+	winapi.GetWindowThreadProcessId.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+	return pid
+}
