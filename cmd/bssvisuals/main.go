@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"bssvisuals/internal/console"
+	"bssvisuals/internal/hud"
 	"bssvisuals/internal/overlay"
 	"bssvisuals/internal/roblox"
 	"bssvisuals/internal/splash"
@@ -19,6 +20,8 @@ func main() {
 	plain := flag.Bool("plain", false, "disable ANSI colors")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	demo := flag.Bool("demo", false, "show the ready overlay on the primary screen (UI test)")
+	hudDemo := flag.Bool("hud-demo", false, "show the watermark HUD on the primary screen (UI test)")
+	hudTop := flag.Int("hud-top", 48, "watermark top offset in px from the Roblox client top")
 	flag.Parse()
 
 	if *showVersion {
@@ -34,6 +37,11 @@ func main() {
 		sw, _, _ := winapi.GetSystemMetrics.Call(winapi.SM_CXSCREEN)
 		sh, _, _ := winapi.GetSystemMetrics.Call(winapi.SM_CYSCREEN)
 		overlay.Show(overlay.Target{W: int32(sw), H: int32(sh)}, "BSS Visuals • Ready", 2500*time.Millisecond)
+		return
+	}
+
+	if *hudDemo {
+		hud.Run(hud.Options{Top: int32(*hudTop), Duration: 10 * time.Second})
 		return
 	}
 
@@ -65,6 +73,9 @@ func main() {
 	pr.Ready("BSS Visuals • Ready")
 
 	overlay.Show(overlay.Target{Hwnd: hwnd}, "BSS Visuals • Ready", 2500*time.Millisecond)
+
+	pr.Step("hud", "watermark online")
+	go hud.Run(hud.Options{Target: hwnd, Top: int32(*hudTop)})
 
 	waitExit()
 }

@@ -40,6 +40,11 @@ var (
 	GetSystemMetrics              = user32.NewProc("GetSystemMetrics")
 	SetProcessDPIAware            = user32.NewProc("SetProcessDPIAware")
 	SetProcessDpiAwarenessContext = user32.NewProc("SetProcessDpiAwarenessContext")
+	GetWindowLong                 = user32.NewProc("GetWindowLong" + "PtrW")
+	SetWindowLong                 = user32.NewProc("SetWindowLong" + "PtrW")
+	FindWindowW                   = user32.NewProc("FindWindowW")
+	EnumChildWindows              = user32.NewProc("EnumChildWindows")
+	SetWindowRgn                  = user32.NewProc("SetWindowRgn")
 
 	GetModuleHandleW = kernel32.NewProc("GetModuleHandleW")
 
@@ -53,23 +58,38 @@ var (
 	SetTextColor          = gdi32.NewProc("SetTextColor")
 	TextOutW              = gdi32.NewProc("TextOutW")
 	GetTextExtentPoint32W = gdi32.NewProc("GetTextExtentPoint32W")
+	CreateRoundRectRgn    = gdi32.NewProc("CreateRoundRectRgn")
 )
 
 const (
+	SW_HIDE           = 0
 	SW_SHOW           = 5
 	SW_RESTORE        = 9
 	SW_SHOWNOACTIVATE = 4
 
-	WS_POPUP          = 0x80000000
+	WS_POPUP       = 0x80000000
+	WS_CAPTION     = 0x00C00000
+	WS_THICKFRAME  = 0x00040000
+	WS_MINIMIZEBOX = 0x00020000
+	WS_MAXIMIZEBOX = 0x00010000
+	WS_SYSMENU     = 0x00080000
+
 	WS_EX_LAYERED     = 0x00080000
 	WS_EX_TRANSPARENT = 0x00000020
 	WS_EX_TOPMOST     = 0x00000008
 	WS_EX_TOOLWINDOW  = 0x00000080
 	WS_EX_NOACTIVATE  = 0x08000000
 
-	HWND_TOPMOST   = ^uintptr(0)
-	SWP_NOACTIVATE = 0x0010
-	SWP_SHOWWINDOW = 0x0040
+	GWL_STYLE   = ^uintptr(15) // -16
+	GWL_EXSTYLE = ^uintptr(19) // -20
+
+	HWND_TOPMOST     = ^uintptr(0)
+	SWP_NOSIZE       = 0x0001
+	SWP_NOMOVE       = 0x0002
+	SWP_NOZORDER     = 0x0004
+	SWP_NOACTIVATE   = 0x0010
+	SWP_FRAMECHANGED = 0x0020
+	SWP_SHOWWINDOW   = 0x0040
 
 	ULW_ALPHA    = 0x00000002
 	AC_SRC_OVER  = 0x00
