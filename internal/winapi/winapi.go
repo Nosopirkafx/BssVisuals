@@ -1,0 +1,165 @@
+//go:build windows
+
+package winapi
+
+import (
+	"syscall"
+)
+
+var (
+	user32   = syscall.NewLazyDLL("user32.dll")
+	gdi32    = syscall.NewLazyDLL("gdi32.dll")
+	kernel32 = syscall.NewLazyDLL("kernel32.dll")
+)
+
+var (
+	EnumWindows                   = user32.NewProc("EnumWindows")
+	IsWindowVisible               = user32.NewProc("IsWindowVisible")
+	GetClassNameW                 = user32.NewProc("GetClassNameW")
+	GetWindowTextW                = user32.NewProc("GetWindowTextW")
+	ShowWindow                    = user32.NewProc("ShowWindow")
+	IsIconic                      = user32.NewProc("IsIconic")
+	SetForegroundWindow           = user32.NewProc("SetForegroundWindow")
+	GetForegroundWindow           = user32.NewProc("GetForegroundWindow")
+	BringWindowToTop              = user32.NewProc("BringWindowToTop")
+	SwitchToThisWindow            = user32.NewProc("SwitchToThisWindow")
+	GetClientRect                 = user32.NewProc("GetClientRect")
+	ClientToScreen                = user32.NewProc("ClientToScreen")
+	GetDC                         = user32.NewProc("GetDC")
+	ReleaseDC                     = user32.NewProc("ReleaseDC")
+	RegisterClassExW              = user32.NewProc("RegisterClassExW")
+	CreateWindowExW               = user32.NewProc("CreateWindowExW")
+	DestroyWindow                 = user32.NewProc("DestroyWindow")
+	DefWindowProcW                = user32.NewProc("DefWindowProcW")
+	PeekMessageW                  = user32.NewProc("PeekMessageW")
+	TranslateMessage              = user32.NewProc("TranslateMessage")
+	DispatchMessageW              = user32.NewProc("DispatchMessageW")
+	UpdateLayeredWindow           = user32.NewProc("UpdateLayeredWindow")
+	SetWindowPos                  = user32.NewProc("SetWindowPos")
+	GetSystemMetrics              = user32.NewProc("GetSystemMetrics")
+	SetProcessDPIAware            = user32.NewProc("SetProcessDPIAware")
+	SetProcessDpiAwarenessContext = user32.NewProc("SetProcessDpiAwarenessContext")
+
+	GetModuleHandleW = kernel32.NewProc("GetModuleHandleW")
+
+	CreateCompatibleDC    = gdi32.NewProc("CreateCompatibleDC")
+	CreateDIBSection      = gdi32.NewProc("CreateDIBSection")
+	SelectObject          = gdi32.NewProc("SelectObject")
+	DeleteObject          = gdi32.NewProc("DeleteObject")
+	DeleteDC              = gdi32.NewProc("DeleteDC")
+	CreateFontW           = gdi32.NewProc("CreateFontW")
+	SetBkMode             = gdi32.NewProc("SetBkMode")
+	SetTextColor          = gdi32.NewProc("SetTextColor")
+	TextOutW              = gdi32.NewProc("TextOutW")
+	GetTextExtentPoint32W = gdi32.NewProc("GetTextExtentPoint32W")
+)
+
+const (
+	SW_SHOW           = 5
+	SW_RESTORE        = 9
+	SW_SHOWNOACTIVATE = 4
+
+	WS_POPUP          = 0x80000000
+	WS_EX_LAYERED     = 0x00080000
+	WS_EX_TRANSPARENT = 0x00000020
+	WS_EX_TOPMOST     = 0x00000008
+	WS_EX_TOOLWINDOW  = 0x00000080
+	WS_EX_NOACTIVATE  = 0x08000000
+
+	HWND_TOPMOST   = ^uintptr(0)
+	SWP_NOACTIVATE = 0x0010
+	SWP_SHOWWINDOW = 0x0040
+
+	ULW_ALPHA    = 0x00000002
+	AC_SRC_OVER  = 0x00
+	AC_SRC_ALPHA = 0x01
+
+	DIB_RGB_COLORS = 0
+	BI_RGB         = 0
+
+	TRANSPARENT = 1
+	PM_REMOVE   = 0x0001
+
+	SM_CXSCREEN = 0
+	SM_CYSCREEN = 1
+
+	FW_SEMIBOLD         = 600
+	DEFAULT_CHARSET     = 1
+	OUT_DEFAULT_PRECIS  = 0
+	CLIP_DEFAULT_PRECIS = 0
+	ANTIALIASED_QUALITY = 4
+	DEFAULT_PITCH       = 0
+	FF_DONTCARE         = 0
+)
+
+type RECT struct {
+	Left, Top, Right, Bottom int32
+}
+
+type POINT struct {
+	X, Y int32
+}
+
+type SIZE struct {
+	CX, CY int32
+}
+
+type MSG struct {
+	Hwnd    uintptr
+	Message uint32
+	_       uint32
+	WParam  uintptr
+	LParam  uintptr
+	Time    uint32
+	Pt      POINT
+}
+
+type WNDCLASSEXW struct {
+	CbSize        uint32
+	Style         uint32
+	LpfnWndProc   uintptr
+	CbClsExtra    int32
+	CbWndExtra    int32
+	HInstance     uintptr
+	HIcon         uintptr
+	HCursor       uintptr
+	HbrBackground uintptr
+	LpszMenuName  *uint16
+	LpszClassName *uint16
+	HIconSm       uintptr
+}
+
+type BITMAPINFOHEADER struct {
+	BiSize          uint32
+	BiWidth         int32
+	BiHeight        int32
+	BiPlanes        uint16
+	BiBitCount      uint16
+	BiCompression   uint32
+	BiSizeImage     uint32
+	BiXPelsPerMeter int32
+	BiYPelsPerMeter int32
+	BiClrUsed       uint32
+	BiClrImportant  uint32
+}
+
+type BITMAPINFO struct {
+	BmiHeader BITMAPINFOHEADER
+	BmiColors [1]uint32
+}
+
+type BLENDFUNCTION struct {
+	BlendOp             byte
+	BlendFlags          byte
+	SourceConstantAlpha byte
+	AlphaFormat         byte
+}
+
+// SetDPIAware включает per-monitor v2, чтобы координаты окон были в физических пикселях.
+func SetDPIAware() {
+	const perMonitorV2 = ^uintptr(3) // -4
+	if r, _, _ := SetProcessDpiAwarenessContext.Call(perMonitorV2); r != 0 {
+		return
+	}
+	SetProcessDPIAware.Call()
+}

@@ -1,0 +1,10 @@
+# build
+/BssVisuals.exe
+/dist/
+*.exe
+
+# local environment
+/.opencode/
+/.idea/
+/.vscode/
+*.log
