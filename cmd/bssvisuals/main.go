@@ -7,7 +7,7 @@ import (
 
 	"bssvisuals/internal/console"
 	"bssvisuals/internal/hud"
-	"bssvisuals/internal/overlay"
+	"bssvisuals/internal/indicator"
 	"bssvisuals/internal/roblox"
 	"bssvisuals/internal/splash"
 	"bssvisuals/internal/winapi"
@@ -19,9 +19,9 @@ func main() {
 	fast := flag.Bool("fast", false, "speed up the startup animation")
 	plain := flag.Bool("plain", false, "disable ANSI colors")
 	showVersion := flag.Bool("version", false, "print version and exit")
-	demo := flag.Bool("demo", false, "show the ready overlay on the primary screen (UI test)")
+	demo := flag.Bool("demo", false, "show the running dot on the primary screen (UI test)")
 	hudDemo := flag.Bool("hud-demo", false, "show the watermark HUD on the primary screen (UI test)")
-	hudTop := flag.Int("hud-top", 48, "watermark top offset in px from the Roblox client top")
+	hudTop := flag.Int("hud-top", 58, "watermark top offset in px from the Roblox client top")
 	flag.Parse()
 
 	if *showVersion {
@@ -34,9 +34,7 @@ func main() {
 	console.SetTitle("BSS Visuals")
 
 	if *demo {
-		sw, _, _ := winapi.GetSystemMetrics.Call(winapi.SM_CXSCREEN)
-		sh, _, _ := winapi.GetSystemMetrics.Call(winapi.SM_CYSCREEN)
-		overlay.Show(overlay.Target{W: int32(sw), H: int32(sh)}, "BSS Visuals • Ready", 2500*time.Millisecond)
+		indicator.Run(indicator.Options{Duration: 10 * time.Second})
 		return
 	}
 
@@ -70,9 +68,10 @@ func main() {
 	pr.Step("roblox", "window found")
 	roblox.Focus(hwnd)
 	pr.Step("hud", "preparing overlay")
-	pr.Ready("BSS Visuals • Ready")
+	pr.Ready("BSS Visuals • Running")
 
-	overlay.Show(overlay.Target{Hwnd: hwnd}, "BSS Visuals • Ready", 2500*time.Millisecond)
+	// Точка-индикатор появляется сразу и живёт всё время работы.
+	go indicator.Run(indicator.Options{Target: hwnd})
 
 	pr.Step("hud", "watermark online")
 	go hud.Run(hud.Options{Target: hwnd, Top: int32(*hudTop)})
