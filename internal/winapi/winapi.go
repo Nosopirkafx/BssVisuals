@@ -43,6 +43,7 @@ var (
 	GetWindowLong                 = user32.NewProc("GetWindowLong" + "PtrW")
 	SetWindowLong                 = user32.NewProc("SetWindowLong" + "PtrW")
 	FindWindowW                   = user32.NewProc("FindWindowW")
+	GetAncestor                   = user32.NewProc("GetAncestor")
 	EnumChildWindows              = user32.NewProc("EnumChildWindows")
 	SetWindowRgn                  = user32.NewProc("SetWindowRgn")
 
@@ -103,6 +104,8 @@ const (
 
 	SM_CXSCREEN = 0
 	SM_CYSCREEN = 1
+
+	GA_ROOT = 2
 
 	FW_SEMIBOLD         = 600
 	DEFAULT_CHARSET     = 1

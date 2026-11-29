@@ -218,7 +218,7 @@ func track(opts Options, hwnd uintptr, st *sizeState, ready <-chan struct{}, sto
 		var x, y int32
 
 		if opts.Target != 0 {
-			if !alive(opts.Target) {
+			if !alive(opts.Target) || !isForeground(opts.Target) {
 				if shown {
 					winapi.ShowWindow.Call(hwnd, winapi.SW_HIDE)
 					shown = false
@@ -286,6 +286,20 @@ func alive(hwnd uintptr) bool {
 		return false
 	}
 	return true
+}
+
+// isForeground проверяет, что Roblox или его дочернее окно сейчас активны.
+// При Alt+Tab, Win+D и переходе в другое приложение HUD скрывается.
+func isForeground(hwnd uintptr) bool {
+	fg, _, _ := winapi.GetForegroundWindow.Call()
+	if fg == hwnd {
+		return true
+	}
+	if fg == 0 {
+		return false
+	}
+	root, _, _ := winapi.GetAncestor.Call(fg, winapi.GA_ROOT)
+	return root == hwnd
 }
 
 func buildHTML() (string, error) {
