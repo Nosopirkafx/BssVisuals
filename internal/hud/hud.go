@@ -125,7 +125,7 @@ func Run(opts Options) {
 
 	// Создание WebView2 забирает фокус — возвращаем его игре.
 	if opts.Target != 0 {
-		winapi.SetForegroundWindow.Call(opts.Target)
+		roblox.Focus(opts.Target)
 	}
 
 	if opts.Duration > 0 {
