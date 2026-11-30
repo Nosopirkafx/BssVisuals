@@ -120,22 +120,33 @@
             <input id="watermark-glow" type="checkbox" role="switch" disabled>
           </label>
           <h2>Blocks</h2>
-          <ol id="block-list" class="module-list" aria-label="Watermark blocks"></ol>
-          <label for="block-kind">Add a block</label>
-          <div class="block-controls">
-            <select id="block-kind" disabled>
+          <div class="block-builder">
+            <ol id="block-list" class="block-strip" aria-label="Watermark blocks"></ol>
+            <button id="open-block-picker" class="block-add" type="button" aria-label="Add a block" aria-expanded="false" aria-controls="block-picker" disabled>+</button>
+          </div>
+          <div id="block-picker" class="block-controls" hidden>
+            <select id="block-kind" aria-label="Block type" disabled>
               <option value="" disabled>All blocks added</option>
               <option value="image">Image</option>
               <option value="text">Custom text</option>
-              <option value="clock">Local time</option>
-              <option value="session">Session time</option>
-              <option value="latency">Roblox website latency</option>
+              <option value="clock">Local time · 21:42</option>
+              <option value="session">Session time · 12:05</option>
+              <option value="latency">Roblox website latency · 58 ms</option>
             </select>
             <button id="add-block" type="button" disabled>Add</button>
           </div>
-          <label for="watermark-text">Text</label>
-          <input id="watermark-text" type="text" value="Bss Visuals" maxlength="32" required disabled>
-          <p class="help" id="latency-note" hidden>Measures the connection to www.roblox.com. In-game latency may differ.</p>
+          <div id="block-settings" class="block-settings" hidden>
+            <h3 id="selected-block-title"></h3>
+            <label for="watermark-text">Text</label>
+            <input id="watermark-text" type="text" value="Bss Visuals" maxlength="32" disabled>
+            <button id="choose-block-image" type="button" hidden>Choose image</button>
+            <p class="help" id="latency-note" hidden>Measures the connection to www.roblox.com. In-game latency may differ.</p>
+            <div class="block-tools">
+              <button id="move-block-left" type="button">Move left</button>
+              <button id="move-block-right" type="button">Move right</button>
+              <button id="remove-block" type="button">Remove block</button>
+            </div>
+          </div>
         </form>
       </section>
       <section class="preview" aria-labelledby="preview-title">

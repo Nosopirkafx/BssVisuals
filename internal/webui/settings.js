@@ -78,48 +78,86 @@ let editTimer = null;
 const pendingEdits = new Set();
 let blocks = [];
 let libraryBusy = false;
+let selectedBlock = "text";
+const openBlockPicker = document.getElementById("open-block-picker");
+const blockPicker = document.getElementById("block-picker");
+const blockSettings = document.getElementById("block-settings");
+const chooseBlockImage = document.getElementById("choose-block-image");
+const moveBlockLeft = document.getElementById("move-block-left");
+const moveBlockRight = document.getElementById("move-block-right");
+const removeBlock = document.getElementById("remove-block");
+const blockNames = {
+  image: "Image",
+  text: "Custom text",
+  clock: "Local time",
+  session: "Session time",
+  latency: "Roblox website latency",
+};
+
+function setPicker(open) {
+  blockPicker.hidden = !open;
+  openBlockPicker.setAttribute("aria-expanded", String(open));
+  if (open) blockKind.focus();
+}
 
 function drawBlockList() {
+  const focusedKind = blockList.contains(document.activeElement) ? document.activeElement.dataset.kind : "";
   blockList.replaceChildren();
   for (const [index, kind] of blocks.entries()) {
     const row = document.createElement("li");
-    const title = document.createElement("span");
-    title.textContent = Array.from(blockKind.options).find((option) => option.value === kind).textContent;
-    row.append(title);
-    if (kind === "image") {
-      const choose = document.createElement("button");
-      choose.type = "button";
-      choose.textContent = "Choose image";
-      choose.addEventListener("click", () => {
-        imageLibrary.open = true;
-        imageLibrary.querySelector("summary").focus();
-      });
-      row.append(choose);
-    }
-    for (const [label, action, disabled] of [
-      ["Up", () => moveBlock(index, index - 1), index === 0],
-      ["Down", () => moveBlock(index, index + 1), index === blocks.length - 1],
-      ["Remove", () => { blocks.splice(index, 1); refreshBlocks(); }, false],
-    ]) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = label;
-      button.setAttribute("aria-label", label + " " + title.textContent);
-      button.disabled = disabled || busy || exited;
-      button.addEventListener("click", action);
-      row.append(button);
-    }
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "block-chip";
+    chip.dataset.kind = kind;
+    chip.textContent = kind === "text" ? text.value.trim() || blockNames.text : blockNames[kind];
+    chip.setAttribute("aria-pressed", String(kind === selectedBlock));
+    chip.disabled = busy || exited;
+    chip.draggable = !chip.disabled;
+    chip.addEventListener("click", () => {
+      selectedBlock = kind;
+      if (kind === "image") imageLibrary.open = true;
+      drawBlockList();
+    });
+    chip.addEventListener("dragstart", (event) => {
+      event.dataTransfer.setData("application/x-bss-block", kind);
+      event.dataTransfer.effectAllowed = "move";
+    });
+    row.addEventListener("dragover", (event) => {
+      if (!event.dataTransfer.types.includes("application/x-bss-block")) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      row.classList.add("drop-target");
+    });
+    row.addEventListener("dragleave", (event) => {
+      if (!row.contains(event.relatedTarget)) row.classList.remove("drop-target");
+    });
+    row.addEventListener("drop", (event) => {
+      event.preventDefault();
+      row.classList.remove("drop-target");
+      const from = blocks.indexOf(event.dataTransfer.getData("application/x-bss-block"));
+      if (!busy && from >= 0 && from !== index) moveBlock(from, index);
+    });
+    row.append(chip);
     blockList.append(row);
+    if (kind === focusedKind && !chip.disabled) chip.focus();
   }
+
   for (const option of blockKind.options) option.disabled = !option.value || blocks.includes(option.value);
   if (!blockKind.value || blockKind.selectedOptions[0]?.disabled) {
     blockKind.value = Array.from(blockKind.options).find((option) => !option.disabled)?.value || "";
   }
-  addBlock.disabled = busy || exited || !blockKind.value;
-  document.getElementById("latency-note").hidden = !blocks.includes("latency");
+  openBlockPicker.disabled = addBlock.disabled = busy || exited || !blockKind.value;
+  const selected = blocks.indexOf(selectedBlock);
+  blockSettings.hidden = selected < 0;
+  document.getElementById("selected-block-title").textContent = blockNames[selectedBlock] || "";
+  document.getElementById("latency-note").hidden = selectedBlock !== "latency";
   text.required = blocks.includes("text");
-  text.hidden = !text.required;
-  document.querySelector('label[for="watermark-text"]').hidden = !text.required;
+  text.hidden = selectedBlock !== "text";
+  document.querySelector('label[for="watermark-text"]').hidden = text.hidden;
+  chooseBlockImage.hidden = selectedBlock !== "image";
+  moveBlockLeft.disabled = busy || exited || selected <= 0;
+  moveBlockRight.disabled = busy || exited || selected < 0 || selected === blocks.length - 1;
+  removeBlock.disabled = busy || exited || selected < 0;
 }
 
 function moveBlock(from, to) {
@@ -287,9 +325,31 @@ async function update(change) {
 }
 
 toggle.addEventListener("change", () => update({ visible: toggle.checked }));
+openBlockPicker.addEventListener("click", () => setPicker(blockPicker.hidden));
+chooseBlockImage.addEventListener("click", () => {
+  imageLibrary.open = true;
+  imageLibrary.querySelector("summary").focus();
+});
+moveBlockLeft.addEventListener("click", () => {
+  const index = blocks.indexOf(selectedBlock);
+  if (index > 0) moveBlock(index, index - 1);
+});
+moveBlockRight.addEventListener("click", () => {
+  const index = blocks.indexOf(selectedBlock);
+  if (index >= 0 && index < blocks.length - 1) moveBlock(index, index + 1);
+});
+removeBlock.addEventListener("click", () => {
+  const index = blocks.indexOf(selectedBlock);
+  if (index < 0) return;
+  blocks.splice(index, 1);
+  selectedBlock = blocks[Math.min(index, blocks.length - 1)] || "";
+  refreshBlocks();
+});
 addBlock.addEventListener("click", () => {
   if (blockKind.value && !blocks.includes(blockKind.value)) {
-    blocks.push(blockKind.value);
+    selectedBlock = blockKind.value;
+    blocks.push(selectedBlock);
+    setPicker(false);
     refreshBlocks();
   }
 });
@@ -316,6 +376,7 @@ font.addEventListener("change", () => update({ font: font.value }));
 accent.addEventListener("change", () => update({ accent: accent.value }));
 text.addEventListener("input", () => {
   preview();
+  drawBlockList();
   scheduleEdit("text");
 });
 topOffset.addEventListener("input", () => scheduleEdit("top"));
