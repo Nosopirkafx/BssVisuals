@@ -114,6 +114,10 @@
           <input id="visible" type="checkbox" role="switch" aria-describedby="visibility-help" checked disabled>
         </label>
         <form id="watermark-form" class="watermark-form">
+          <label class="setting" for="watermark-glow">
+            <span><strong>Glow</strong><span class="help">Light up the edge, text and sticker.</span></span>
+            <input id="watermark-glow" type="checkbox" role="switch" disabled>
+          </label>
           <label for="watermark-text">Text</label>
           <input id="watermark-text" type="text" value="Bss Visuals" maxlength="32" required disabled>
           <button id="apply" class="primary-action" type="submit" disabled>Apply changes</button>
@@ -127,7 +131,7 @@
         <div class="preview-stage">
           <div class="watermark-preview">
             <div id="watermark" class="watermark" hidden>
-              <img id="sticker" width="22" height="22" alt="" hidden>
+              <img id="sticker" width="28" height="28" alt="" hidden>
               <span id="preview-text">Bss Visuals</span>
             </div>
           </div>

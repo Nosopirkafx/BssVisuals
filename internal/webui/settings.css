@@ -157,7 +157,7 @@ input[role="switch"]:checked::before { transform: translateX(18px); background: 
 .watermark-form { display: grid; gap: 9px; margin-top: 24px; }
 .watermark-form label { margin-top: 4px; font-size: 0.875rem; font-weight: 600; }
 .watermark-form label span { color: var(--muted); font-weight: 450; margin-left: 4px; }
-.watermark-form input, .watermark-form select {
+.watermark-form input:not([role="switch"]), .watermark-form select {
   width: 100%;
   min-height: 42px;
   padding: 8px 11px;
@@ -191,7 +191,7 @@ input[role="switch"]:checked::before { transform: translateX(18px); background: 
   height: 38px;
   padding: 0 16px;
   border: 1px solid color-mix(in srgb, var(--accent) 35%, #0f1014);
-  border-radius: 6px;
+  border-radius: 8px;
   background: #0f1014;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.65);
   color: var(--accent);
@@ -202,6 +202,17 @@ input[role="switch"]:checked::before { transform: translateX(18px); background: 
   max-width: 100%;
 }
 .watermark img { object-fit: contain; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 35%, transparent)); }
+.watermark[data-glow="true"] {
+  border-color: color-mix(in srgb, var(--accent) 85%, #0f1014);
+  box-shadow: inset 0 0 9px color-mix(in srgb, var(--accent) 38%, transparent),
+              inset 0 0 2px var(--accent);
+}
+.watermark[data-glow="true"] span {
+  text-shadow: 0 0 6px color-mix(in srgb, var(--accent) 65%, transparent);
+}
+.watermark[data-glow="true"] img {
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 70%, transparent));
+}
 .watermark span { overflow: hidden; text-overflow: ellipsis; }
 .status { margin-top: 20px; color: #efb2aa; font-size: 0.875rem; line-height: 1.5; }
 .status:empty { display: none; }

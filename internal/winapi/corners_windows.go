@@ -15,7 +15,7 @@ func RoundSmallCorners(hwnd uintptr) bool {
 		cornerPreference = 33 // DWMWA_WINDOW_CORNER_PREFERENCE
 		borderColor      = 34 // DWMWA_BORDER_COLOR
 	)
-	roundSmall := uint32(3) // DWMWCP_ROUNDSMALL
+	roundSmall := uint32(2) // DWMWCP_ROUND
 	result, _, _ := dwmSetWindowAttribute.Call(hwnd, cornerPreference,
 		uintptr(unsafe.Pointer(&roundSmall)), unsafe.Sizeof(roundSmall))
 	if int32(result) < 0 {

@@ -75,6 +75,12 @@ func TestWatermarkSession(t *testing.T) {
 	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"font":"unknown","accent":"lilac"}`); code != 400 || session.Watermark().Accent != "mint" {
 		t.Fatalf("invalid appearance accepted: HTTP %d", code)
 	}
+	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"glow":true}`); code != 200 || !session.Watermark().Glow {
+		t.Fatalf("glow not enabled: HTTP %d", code)
+	}
+	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"glow":false}`); code != 200 || session.Watermark().Glow {
+		t.Fatalf("glow not disabled: HTTP %d", code)
+	}
 	if code, _ := request("POST", "/api/exit", session.URL(), `{}`); code != 204 {
 		t.Fatalf("exit failed: HTTP %d", code)
 	}

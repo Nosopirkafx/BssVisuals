@@ -91,11 +91,12 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}) (*Se
 			Top     *int32  `json:"top"`
 			Font    *string `json:"font"`
 			Accent  *string `json:"accent"`
+			Glow    *bool   `json:"glow"`
 		}
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 		decoder.DisallowUnknownFields()
 		if decoder.Decode(&change) != nil || decoder.Decode(new(any)) != io.EOF ||
-			(change.Visible == nil && change.Text == nil && change.Top == nil && change.Font == nil && change.Accent == nil) {
+			(change.Visible == nil && change.Text == nil && change.Top == nil && change.Font == nil && change.Accent == nil && change.Glow == nil) {
 			http.Error(w, "Invalid watermark setting", http.StatusBadRequest)
 			return
 		}
@@ -140,6 +141,9 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}) (*Se
 		}
 		if change.Accent != nil {
 			s.watermark.Accent = *change.Accent
+		}
+		if change.Glow != nil {
+			s.watermark.Glow = *change.Glow
 		}
 		state := s.watermark
 		s.mu.Unlock()

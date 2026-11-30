@@ -223,7 +223,7 @@ func styleWindow(hwnd uintptr) {
 
 // applyRegion вырезает скруглённый прямоугольник, повторяющий border-radius 6px.
 func applyRegion(hwnd uintptr, w, h int32) {
-	rgn, _, _ := winapi.CreateRoundRectRgn.Call(0, 0, uintptr(w+1), uintptr(h+1), 12, 12)
+	rgn, _, _ := winapi.CreateRoundRectRgn.Call(0, 0, uintptr(w+1), uintptr(h+1), 16, 16)
 	if rgn != 0 {
 		if ok, _, _ := winapi.SetWindowRgn.Call(hwnd, rgn, 1); ok == 0 {
 			winapi.DeleteObject.Call(rgn)
@@ -245,17 +245,19 @@ func track(opts Options, hwnd uintptr, st *sizeState, ready, stop, sizeUpdates <
 	var lastClick time.Time
 	shown := false
 	lastText, lastFont, lastAccent := appearance.WatermarkText, appearance.FontInter, ""
+	lastGlow := false
 
 	for {
 		settings := appearance.Watermark{Visible: true, Text: appearance.WatermarkText, Top: opts.Top, Font: appearance.FontInter}
 		if opts.Watermark != nil {
 			settings = opts.Watermark()
 		}
-		if settings.Text != lastText || settings.Font != lastFont || settings.Accent != lastAccent {
-			js := "window.setWatermarkAppearance(" + strconv.Quote(settings.Text) + ", " + strconv.Quote(settings.Font) + ", " + strconv.Quote(settings.Accent) + ")"
+		if settings.Text != lastText || settings.Font != lastFont || settings.Accent != lastAccent || settings.Glow != lastGlow {
+			js := "window.setWatermarkAppearance(" + strconv.Quote(settings.Text) + ", " + strconv.Quote(settings.Font) + ", " + strconv.Quote(settings.Accent) + ", " + strconv.FormatBool(settings.Glow) + ")"
 			view.Dispatch(func() { view.Eval(js) })
 			lastText, lastFont = settings.Text, settings.Font
 			lastAccent = settings.Accent
+			lastGlow = settings.Glow
 		}
 		w, h := st.size()
 		next := roblox.Rect{W: w, H: h, Y: settings.Top}

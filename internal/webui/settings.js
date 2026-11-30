@@ -49,6 +49,7 @@ function navigate() {
 }
 
 const toggle = document.getElementById("visible");
+const glow = document.getElementById("watermark-glow");
 const form = document.getElementById("watermark-form");
 const hudForm = document.getElementById("hud-form");
 const generalForm = document.getElementById("general-form");
@@ -74,6 +75,8 @@ function preview() {
   document.documentElement.dataset.accent = state?.accent || "honey";
   font.value = state?.font || "inter";
   accent.value = state?.accent || "honey";
+  glow.checked = state?.glow || false;
+  watermark.dataset.glow = String(state?.glow || false);
   watermark.hidden = !state?.visible || exited;
   previewText.textContent = text.value.trim() || "Bss Visuals";
   previewStatus.textContent = exited ? "Session ended" : state?.visible ? "Visible" : "Hidden";
@@ -87,7 +90,7 @@ function setFields() {
 
 function setBusy(value) {
   busy = value;
-  for (const control of [toggle, text, topOffset, apply, applyHUD, font, accent, exit]) {
+  for (const control of [toggle, glow, text, topOffset, apply, applyHUD, font, accent, exit]) {
     control.disabled = value || exited;
   }
 }
@@ -141,6 +144,7 @@ async function update(change) {
 }
 
 toggle.addEventListener("change", () => update({ visible: toggle.checked }));
+glow.addEventListener("change", () => update({ glow: glow.checked }));
 generalForm.addEventListener("submit", (event) => event.preventDefault());
 font.addEventListener("change", () => update({ font: font.value }));
 accent.addEventListener("change", () => update({ accent: accent.value }));

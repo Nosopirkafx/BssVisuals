@@ -19,4 +19,5 @@ type Watermark struct {
 	Top     int32  `json:"top"`
 	Font    string `json:"font"`
 	Accent  string `json:"accent"`
+	Glow    bool   `json:"glow"`
 }

@@ -43,7 +43,7 @@
     gap: 10px;
     height: 38px;
     padding: 0 16px;
-    border-radius: 6px;
+    border-radius: 8px;
     background: #0F1014;
     border: 1px solid color-mix(in srgb, var(--accent) 35%, #0F1014);
     box-shadow: 0 4px 18px rgba(0, 0, 0, 0.65);
@@ -51,8 +51,8 @@
   }
 
   .wm img {
-    width: 22px;
-    height: 22px;
+    width: 28px;
+    height: 28px;
     object-fit: contain;
     filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 35%, transparent));
   }
@@ -66,6 +66,17 @@
 
   .ping-separator { color: rgba(255, 255, 255, 0.22); }
   #ping { font-size: 14px; font-weight: 500; color: #E2E4E9; }
+  body[data-glow="true"] .wm {
+    border-color: color-mix(in srgb, var(--accent) 85%, #0f1014);
+    box-shadow: inset 0 0 9px color-mix(in srgb, var(--accent) 38%, transparent),
+                inset 0 0 2px var(--accent);
+  }
+  body[data-glow="true"] .name {
+    text-shadow: 0 0 6px color-mix(in srgb, var(--accent) 65%, transparent);
+  }
+  body[data-glow="true"] .wm img {
+    filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 70%, transparent));
+  }
 </style>
 </head>
 <body>
@@ -84,10 +95,11 @@
       }
     }
 
-    window.setWatermarkAppearance = function (value, font, accent) {
+    window.setWatermarkAppearance = function (value, font, accent, glow) {
       document.getElementById('watermark-text').textContent = value;
       document.body.dataset.font = font;
       document.body.dataset.accent = accent;
+      document.body.dataset.glow = String(glow);
       reportHudSize();
       document.fonts.ready.then(reportHudSize);
     };
