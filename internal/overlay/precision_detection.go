@@ -28,12 +28,11 @@ func precisionSeconds(pixels []uint32, width, height int) int {
 				if precisionShape(pixels, width, lastStart, top, size) {
 					rows := 0
 					for y := bottom; y >= top; y-- {
-						leftPurple, rightPurple := false, false
+						leftPurple := false
 						for dx := 0; dx < size/2; dx++ {
 							leftPurple = leftPurple || purple(lastStart+dx, y)
-							rightPurple = rightPurple || purple(lastStart+size-1-dx, y)
 						}
-						if !leftPurple || !rightPurple {
+						if !leftPurple {
 							break
 						}
 						rows++
@@ -52,8 +51,8 @@ func precisionShape(pixels []uint32, stride, x, y, size int) bool {
 		p := pixels[(y+size*dy/100)*stride+x+size*dx/100]
 		return (int(p>>16&255)*3 + int(p>>8&255)*6 + int(p&255)) / 10
 	}
-	// Чёрный черенок остаётся видимым и сквозь полупрозрачный верх.
-	for _, row := range [...]int{47, 67, 82} {
+	// Счётчик стаков перекрывает нижнюю часть черенка.
+	for _, row := range [...]int{47, 57} {
 		if luma(50, row)+20 >= min(luma(23, row), luma(76, row)) {
 			return false
 		}
