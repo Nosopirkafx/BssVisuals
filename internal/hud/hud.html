@@ -77,6 +77,26 @@
   body[data-glow="true"] .wm img {
     filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 70%, transparent));
   }
+  body[data-glow="true"] .wm {
+    position: relative;
+  }
+  body[data-glow="true"] .wm::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow: inset 0 0 13px color-mix(in srgb, var(--accent) 60%, transparent),
+                inset 0 0 3px var(--accent);
+    animation: watermark-glow 3.6s ease-in-out infinite;
+  }
+  @keyframes watermark-glow {
+    0%, 100% { opacity: 0.25; }
+    50% { opacity: 0.85; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    body[data-glow="true"] .wm::after { animation: none; opacity: 0.55; }
+  }
 </style>
 </head>
 <body>
