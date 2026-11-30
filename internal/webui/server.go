@@ -55,6 +55,24 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}) (*Se
 		w.Header().Set("Content-Type", "font/woff2")
 		w.Write(appearance.Inter)
 	})
+	mux.HandleFunc("GET /fonts.css", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		io.WriteString(w, appearance.FontCSS(false))
+	})
+	mux.HandleFunc("GET /fonts/{name}", func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimSuffix(r.PathValue("name"), ".ttf")
+		if !appearance.ValidFont(name) {
+			http.NotFound(w, r)
+			return
+		}
+		data, err := appearance.Font(name)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "font/ttf")
+		w.Write(data)
+	})
 	mux.HandleFunc("GET /logo.webp", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/webp")
 		w.Write(logo)
@@ -94,9 +112,7 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}) (*Se
 			return
 		}
 		if change.Font != nil {
-			switch *change.Font {
-			case appearance.FontInter, appearance.FontSegoe, appearance.FontArial:
-			default:
+			if !appearance.ValidFont(*change.Font) {
 				http.Error(w, "Unknown font", http.StatusBadRequest)
 				return
 			}

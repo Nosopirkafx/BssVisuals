@@ -224,17 +224,18 @@ func track(opts Options, hwnd uintptr, st *sizeState, ready, stop, sizeUpdates <
 	var last roblox.Rect
 	var lastClick time.Time
 	shown := false
-	lastText, lastFont := appearance.WatermarkText, appearance.FontInter
+	lastText, lastFont, lastAccent := appearance.WatermarkText, appearance.FontInter, ""
 
 	for {
 		settings := appearance.Watermark{Visible: true, Text: appearance.WatermarkText, Top: opts.Top, Font: appearance.FontInter}
 		if opts.Watermark != nil {
 			settings = opts.Watermark()
 		}
-		if settings.Text != lastText || settings.Font != lastFont {
-			js := "window.setWatermarkAppearance(" + strconv.Quote(settings.Text) + ", " + strconv.Quote(settings.Font) + ")"
+		if settings.Text != lastText || settings.Font != lastFont || settings.Accent != lastAccent {
+			js := "window.setWatermarkAppearance(" + strconv.Quote(settings.Text) + ", " + strconv.Quote(settings.Font) + ", " + strconv.Quote(settings.Accent) + ")"
 			view.Dispatch(func() { view.Eval(js) })
 			lastText, lastFont = settings.Text, settings.Font
+			lastAccent = settings.Accent
 		}
 		w, h := st.size()
 		next := roblox.Rect{W: w, H: h, Y: settings.Top}
@@ -380,5 +381,6 @@ func buildHTML(sticker string) (string, error) {
 		"{{STICKER}}", image,
 		"{{PING}}", ping,
 		"{{INTER}}", base64.StdEncoding.EncodeToString(appearance.Inter),
+		"{{FONTS}}", appearance.FontCSS(true),
 	).Replace(string(tmpl)), nil
 }

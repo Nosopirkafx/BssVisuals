@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
+  {{FONTS}}
+  :root { --accent: #ffd23f; }
+  body[data-accent="mint"] { --accent: #79dfb6; }
+  body[data-accent="lilac"] { --accent: #c3a7ff; }
   @font-face {
     font-family: Inter;
     src: url("data:font/woff2;base64,{{INTER}}") format("woff2");
@@ -41,7 +45,7 @@
     padding: 0 16px;
     border-radius: 6px;
     background: #0F1014;
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, #0F1014);
     box-shadow: 0 4px 18px rgba(0, 0, 0, 0.65);
     white-space: nowrap;
   }
@@ -50,14 +54,14 @@
     width: 22px;
     height: 22px;
     object-fit: contain;
-    filter: drop-shadow(0 0 4px rgba(255, 200, 44, 0.35));
+    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 35%, transparent));
   }
 
   .name {
     font-size: 15px;
     font-weight: 600;
     letter-spacing: -0.01em;
-    color: #FFFFFF;
+    color: var(--accent);
   }
 
   .ping-separator { color: rgba(255, 255, 255, 0.22); }
@@ -80,9 +84,10 @@
       }
     }
 
-    window.setWatermarkAppearance = function (value, font) {
+    window.setWatermarkAppearance = function (value, font, accent) {
       document.getElementById('watermark-text').textContent = value;
       document.body.dataset.font = font;
+      document.body.dataset.accent = accent;
       reportHudSize();
       document.fonts.ready.then(reportHudSize);
     };

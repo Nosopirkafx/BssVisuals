@@ -63,7 +63,6 @@ const watermark = document.getElementById("watermark");
 const sticker = document.getElementById("sticker");
 const previewStatus = document.getElementById("preview-status");
 const previewText = document.getElementById("preview-text");
-const gameWindow = watermark.parentElement;
 const status = document.getElementById("status");
 const jsonHeaders = { "Content-Type": "application/json" };
 let state = null;
@@ -77,7 +76,6 @@ function preview() {
   accent.value = state?.accent || "honey";
   watermark.hidden = !state?.visible || exited;
   previewText.textContent = text.value.trim() || "Bss Visuals";
-  gameWindow.style.paddingTop = Math.max(0, Math.min(240, state?.top ?? 58)) + "px";
   previewStatus.textContent = exited ? "Session ended" : state?.visible ? "Visible" : "Hidden";
 }
 

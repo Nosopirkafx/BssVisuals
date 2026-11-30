@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Home · BSS Visuals</title>
   <link rel="stylesheet" href="/settings.css">
+  <link rel="stylesheet" href="/fonts.css">
   <script src="/settings.js" defer></script>
 </head>
 <body>
@@ -56,19 +57,24 @@
         </div>
         <aside>
           <h2>In game</h2>
-          <p>The overlay appears while Roblox is in focus. The yellow dot stays visible even when you hide the watermark.</p>
+          <p>The overlay appears while Roblox is in focus. The indicator stays visible even when you hide the watermark.</p>
         </aside>
       </div>
     </section>
     <section id="general-page" hidden>
       <div class="intro">
         <h1>General</h1>
-        <p>Choose the font for the overlay and settings, and the accent color for this page.</p>
+        <p>Choose the font and accent color for your settings and in-game overlays.</p>
       </div>
       <form id="general-form" class="watermark-form compact-form">
         <label for="visual-font">Font</label>
         <select id="visual-font" disabled>
           <option value="inter">Inter</option>
+          <option value="roboto">Roboto</option>
+          <option value="nunito">Nunito</option>
+          <option value="spacegrotesk">Space Grotesk</option>
+          <option value="cormorantgaramond">Cormorant Garamond</option>
+          <option value="jetbrainsmono">JetBrains Mono</option>
           <option value="segoe">Segoe UI</option>
           <option value="arial">Arial</option>
         </select>
@@ -119,7 +125,7 @@
           <span id="preview-status">Connecting</span>
         </div>
         <div class="preview-stage">
-          <div class="game-window">
+          <div class="watermark-preview">
             <div id="watermark" class="watermark" hidden>
               <img id="sticker" width="22" height="22" alt="" hidden>
               <span id="preview-text">Bss Visuals</span>

@@ -10,6 +10,7 @@ import (
 	"time"
 	"unsafe"
 
+	"bssvisuals/internal/appearance"
 	"bssvisuals/internal/roblox"
 	"bssvisuals/internal/winapi"
 )
@@ -31,6 +32,7 @@ type Options struct {
 	// Duration — авто-закрытие для демо. 0 — работать до выхода процесса.
 	Duration      time.Duration
 	WindowUpdates <-chan struct{}
+	Accent        func() string
 }
 
 var (
@@ -65,7 +67,7 @@ func Run(opts Options) {
 	}
 	defer winapi.DeleteDC.Call(memDC)
 
-	bmp, oldBmp, _ := newDotSurface(memDC)
+	bmp, oldBmp, bits := newDotSurface(memDC)
 	if bmp == 0 {
 		return
 	}
@@ -127,8 +129,19 @@ func Run(opts Options) {
 
 	shown := false
 	lastX, lastY := int32(0), int32(0)
+	lastColor := appearance.AccentRGB("")
 
 	for {
+		if opts.Accent != nil {
+			color := appearance.AccentRGB(opts.Accent())
+			if color != lastColor {
+				drawDot(bits, color)
+				winapi.UpdateLayeredWindow.Call(hwnd, screenDC, 0,
+					uintptr(unsafe.Pointer(&winSize)), memDC, uintptr(unsafe.Pointer(&ptSrc)),
+					0, uintptr(unsafe.Pointer(&blend)), uintptr(winapi.ULW_ALPHA))
+				lastColor = color
+			}
+		}
 		x, y, visible := position(opts.Target)
 		if visible {
 			if x != lastX || y != lastY || !shown {
@@ -226,21 +239,19 @@ func newDotSurface(dc uintptr) (bmp, old uintptr, bits unsafe.Pointer) {
 	}
 
 	old, _, _ = winapi.SelectObject.Call(dc, bmp)
-	drawDot(bits)
+	drawDot(bits, appearance.AccentRGB(""))
 	return
 }
 
 // drawDot рисует жёлтый круг с чёрной обводкой в премультиплицированном BGRA.
-func drawDot(bits unsafe.Pointer) {
+func drawDot(bits unsafe.Pointer, color uint32) {
 	if bits == nil {
 		return
 	}
 
-	const (
-		yellowR = 0xFF
-		yellowG = 0xD2
-		yellowB = 0x3F
-	)
+	red := float64((color >> 16) & 0xff)
+	green := float64((color >> 8) & 0xff)
+	blue := float64(color & 0xff)
 
 	pixels := unsafe.Slice((*uint32)(bits), dotSize*dotSize)
 	center := (float64(dotSize) - 1) / 2
@@ -261,9 +272,9 @@ func drawDot(bits unsafe.Pointer) {
 
 			inner := clamp(innerR-d+0.5, 0, 1)
 
-			r := yellowR * inner
-			g := yellowG * inner
-			b := yellowB * inner
+			r := red * inner
+			g := green * inner
+			b := blue * inner
 
 			pixels[y*dotSize+x] = uint32(a*255+0.5)<<24 |
 				uint32(r*a+0.5)<<16 |

@@ -92,7 +92,11 @@ func main() {
 	}
 
 	// Точка-индикатор появляется сразу и живёт всё время работы.
-	go indicator.Run(indicator.Options{Target: hwnd, WindowUpdates: dotUpdates})
+	dotOptions := indicator.Options{Target: hwnd, WindowUpdates: dotUpdates}
+	if settings != nil {
+		dotOptions.Accent = func() string { return settings.Watermark().Accent }
+	}
+	go indicator.Run(dotOptions)
 
 	pr.Step("hud", "watermark online")
 	go hud.Run(hudOptions)
