@@ -53,7 +53,7 @@
           <h2>Get started</h2>
           <ol>
             <li>Use Watermark to edit its text, or HUD to adjust its position.</li>
-            <li>Apply your changes and return to Roblox to see the overlay.</li>
+            <li>Changes apply automatically. Return to Roblox to see the overlay.</li>
           </ol>
           <a class="primary-action" href="#visuals/watermark">Open watermark editor</a>
         </div>
@@ -97,7 +97,6 @@
         <h2>Watermark position</h2>
         <label for="watermark-top">Top offset <span>px</span></label>
         <input id="watermark-top" type="number" min="0" max="240" step="1" required disabled>
-        <button id="apply-hud" class="primary-action" type="submit" disabled>Apply changes</button>
       </form>
     </section>
     <section id="editor-page" hidden>
@@ -137,7 +136,6 @@
           <label for="watermark-text">Text</label>
           <input id="watermark-text" type="text" value="Bss Visuals" maxlength="32" required disabled>
           <p class="help" id="latency-note" hidden>Measures the connection to www.roblox.com. In-game latency may differ.</p>
-          <button id="apply" class="primary-action" type="submit" disabled>Apply text</button>
         </form>
       </section>
       <section class="preview" aria-labelledby="preview-title">

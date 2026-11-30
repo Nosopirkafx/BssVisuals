@@ -59,8 +59,6 @@ const font = document.getElementById("visual-font");
 const accent = document.getElementById("visual-accent");
 const text = document.getElementById("watermark-text");
 const topOffset = document.getElementById("watermark-top");
-const apply = document.getElementById("apply");
-const applyHUD = document.getElementById("apply-hud");
 const exit = document.getElementById("exit");
 const watermark = document.getElementById("watermark");
 const blockList = document.getElementById("block-list");
@@ -76,6 +74,8 @@ const jsonHeaders = { "Content-Type": "application/json" };
 let state = null;
 let busy = false;
 let exited = false;
+let editTimer = null;
+const pendingEdits = new Set();
 let blocks = [];
 let libraryBusy = false;
 
@@ -209,10 +209,35 @@ function setFields() {
 
 function setBusy(value) {
   busy = value;
-  for (const control of [toggle, glow, text, topOffset, apply, applyHUD, font, accent, exit, blockKind]) {
+  for (const control of [toggle, glow, font, accent, exit, blockKind]) {
     control.disabled = value || exited;
   }
+  text.disabled = topOffset.disabled = !state || exited;
   drawBlockList();
+  if (!value && editTimer === null) flushEdits();
+}
+
+function scheduleEdit(field) {
+  pendingEdits.add(field);
+  clearTimeout(editTimer);
+  editTimer = setTimeout(() => {
+    editTimer = null;
+    flushEdits();
+  }, 250);
+}
+
+function flushEdits() {
+  if (busy || exited || !state || !pendingEdits.size) return;
+  const change = {};
+  const value = text.value.trim();
+  if (pendingEdits.has("text") && blocks.includes("text") && value && text.validity.valid && value !== state.text) {
+    change.text = value;
+  }
+  if (pendingEdits.has("top") && topOffset.validity.valid && topOffset.valueAsNumber !== state.top) {
+    change.top = topOffset.valueAsNumber;
+  }
+  pendingEdits.clear();
+  if (Object.keys(change).length) update(change);
 }
 
 async function load() {
@@ -249,8 +274,6 @@ async function update(change) {
     });
     if (!response.ok) throw new Error((await response.text()).trim());
     state = await response.json();
-    if ("text" in change) text.value = state.text;
-    if ("top" in change) topOffset.value = state.top;
   } catch (error) {
     status.textContent = error.message === "Failed to fetch"
       ? "Could not update the watermark. Check that BSS Visuals is running."
@@ -291,15 +314,13 @@ glow.addEventListener("change", () => update({ glow: glow.checked }));
 generalForm.addEventListener("submit", (event) => event.preventDefault());
 font.addEventListener("change", () => update({ font: font.value }));
 accent.addEventListener("change", () => update({ accent: accent.value }));
-form.addEventListener("input", preview);
-form.addEventListener("submit", (event) => {
-  event.preventDefault();
-  if (blocks.includes("text")) update({ text: text.value });
+text.addEventListener("input", () => {
+  preview();
+  scheduleEdit("text");
 });
-hudForm.addEventListener("submit", (event) => {
-  event.preventDefault();
-  update({ top: topOffset.valueAsNumber });
-});
+topOffset.addEventListener("input", () => scheduleEdit("top"));
+form.addEventListener("submit", (event) => event.preventDefault());
+hudForm.addEventListener("submit", (event) => event.preventDefault());
 
 exit.addEventListener("click", async () => {
   setBusy(true);
