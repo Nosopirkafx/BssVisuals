@@ -28,6 +28,7 @@ type Session struct {
 	once        sync.Once
 	images      []libraryImage
 	pinnedImage string
+	nextImageID int
 }
 
 // Start открывает настройки на локальном порту до завершения приложения.
@@ -55,6 +56,10 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 	mux.HandleFunc("GET /blocks.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		io.WriteString(w, appearance.BlockRenderer)
+	})
+	mux.HandleFunc("GET /watermark.css", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		io.WriteString(w, appearance.WatermarkCSS)
 	})
 	for path, name := range map[string]string{
 		"/{$}": "index.html", "/settings.css": "settings.css", "/settings.js": "settings.js",

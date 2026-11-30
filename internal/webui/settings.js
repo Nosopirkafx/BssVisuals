@@ -5,7 +5,6 @@ const pages = {
   "visuals/general": ["General", ""],
   "visuals/hud": ["HUD", ""],
   "visuals/watermark": ["Watermark", ""],
-  "visuals/library": ["Library", ""],
   "visuals/buffs": ["Buffs", "Track Precise, Super Smoothie and other boosts during a run."],
   "tools/pre-farm": ["Pre-farm Check", "Get ready for a red or white pollen run."],
   "tools/crafting": ["Crafting Calculator", "See what materials you still need for your next item."],
@@ -19,7 +18,8 @@ const categoryLinks = document.querySelectorAll("[data-category]");
 const subnavs = document.querySelectorAll("[data-subnav]");
 
 function navigate() {
-  const requested = location.hash.slice(1);
+  const legacyLibrary = location.hash === "#visuals/library";
+  const requested = legacyLibrary ? "visuals/watermark" : location.hash.slice(1);
   const route = Object.hasOwn(pages, requested) ? requested : "home";
   const [title, description] = pages[route];
   const category = route.split("/")[0];
@@ -27,8 +27,7 @@ function navigate() {
 
   homePage.hidden = route !== "home";
   editorPage.hidden = route !== "visuals/watermark";
-  document.getElementById("library-page").hidden = route !== "visuals/library";
-  if (route === "visuals/library") loadLibrary();
+  if (legacyLibrary) imageLibrary.open = true;
   document.getElementById("general-page").hidden = route !== "visuals/general";
   document.getElementById("hud-page").hidden = route !== "visuals/hud";
   placeholder.hidden = !description;
@@ -68,6 +67,7 @@ const blockList = document.getElementById("block-list");
 const blockKind = document.getElementById("block-kind");
 const addBlock = document.getElementById("add-block");
 const images = document.getElementById("library-images");
+const imageLibrary = document.getElementById("image-library");
 const randomImage = document.getElementById("random-image");
 const uploadImage = document.getElementById("upload-image");
 const previewStatus = document.getElementById("preview-status");
@@ -78,7 +78,6 @@ let busy = false;
 let exited = false;
 let blocks = [];
 let libraryBusy = false;
-let blocksDirty = false;
 
 function drawBlockList() {
   blockList.replaceChildren();
@@ -87,6 +86,16 @@ function drawBlockList() {
     const title = document.createElement("span");
     title.textContent = Array.from(blockKind.options).find((option) => option.value === kind).textContent;
     row.append(title);
+    if (kind === "image") {
+      const choose = document.createElement("button");
+      choose.type = "button";
+      choose.textContent = "Choose image";
+      choose.addEventListener("click", () => {
+        imageLibrary.open = true;
+        imageLibrary.querySelector("summary").focus();
+      });
+      row.append(choose);
+    }
     for (const [label, action, disabled] of [
       ["Up", () => moveBlock(index, index - 1), index === 0],
       ["Down", () => moveBlock(index, index + 1), index === blocks.length - 1],
@@ -120,18 +129,19 @@ function moveBlock(from, to) {
 }
 
 function refreshBlocks() {
-  blocksDirty = true;
-  drawBlockList();
-  preview();
+  update({ blocks });
 }
 
-async function loadLibrary(change) {
+async function loadLibrary(change, remove) {
   if (libraryBusy || exited) return;
   libraryBusy = true;
   randomImage.disabled = uploadImage.disabled = true;
   for (const control of images.querySelectorAll("button, input")) control.disabled = true;
   try {
-    const response = await fetch("/api/library", change ? {
+    const address = remove ? "/api/library?id=" + encodeURIComponent(remove) : "/api/library";
+    const response = await fetch(address, remove ? {
+      method: "DELETE", headers: jsonHeaders,
+    } : change ? {
       method: "PUT", headers: jsonHeaders, body: JSON.stringify(change),
     } : {});
     if (!response.ok) throw new Error((await response.text()).trim());
@@ -160,7 +170,12 @@ async function loadLibrary(change) {
       use.textContent = library.pinned === item.id ? "Selected" : "Use this image";
       use.disabled = library.pinned === item.id;
       use.addEventListener("click", () => loadLibrary({ id: item.id, pin: true }));
-      card.append(image, name, label, use);
+      const removeImage = document.createElement("button");
+      removeImage.type = "button";
+      removeImage.textContent = "Remove";
+      removeImage.setAttribute("aria-label", "Remove " + item.name);
+      removeImage.addEventListener("click", () => loadLibrary(null, item.id));
+      card.append(image, name, label, use, removeImage);
       images.append(card);
     }
     status.textContent = "";
@@ -202,13 +217,16 @@ function setBusy(value) {
 
 async function load() {
   if (busy || exited) return;
-  const draft = state && (blocksDirty || text.value !== state.text || topOffset.valueAsNumber !== state.top);
+  const draft = state && (text.value !== state.text || topOffset.valueAsNumber !== state.top);
   setBusy(true);
   try {
     const response = await fetch("/api/watermark");
     if (!response.ok) throw new Error();
     state = await response.json();
-    if (draft) toggle.checked = state.visible;
+    if (draft) {
+      toggle.checked = state.visible;
+      blocks = [...state.blocks];
+    }
     else setFields();
     status.textContent = "";
   } catch {
@@ -232,7 +250,6 @@ async function update(change) {
     if (!response.ok) throw new Error((await response.text()).trim());
     state = await response.json();
     if ("text" in change) text.value = state.text;
-    if ("blocks" in change) { blocks = [...state.blocks]; blocksDirty = false; }
     if ("top" in change) topOffset.value = state.top;
   } catch (error) {
     status.textContent = error.message === "Failed to fetch"
@@ -240,6 +257,7 @@ async function update(change) {
       : error.message;
   } finally {
     toggle.checked = state.visible;
+    blocks = [...state.blocks];
     preview();
     setBusy(false);
   }
@@ -253,6 +271,9 @@ addBlock.addEventListener("click", () => {
   }
 });
 randomImage.addEventListener("click", () => loadLibrary({ pin: false }));
+imageLibrary.addEventListener("toggle", () => {
+  if (imageLibrary.open) loadLibrary();
+});
 uploadImage.addEventListener("change", () => {
   const file = uploadImage.files[0];
   uploadImage.value = "";
@@ -273,9 +294,7 @@ accent.addEventListener("change", () => update({ accent: accent.value }));
 form.addEventListener("input", preview);
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-  const change = { blocks };
-  if (blocks.includes("text")) change.text = text.value;
-  update(change);
+  if (blocks.includes("text")) update({ text: text.value });
 });
 hudForm.addEventListener("submit", (event) => {
   event.preventDefault();

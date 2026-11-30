@@ -102,6 +102,13 @@ func TestWatermarkSession(t *testing.T) {
 		!strings.Contains(body, "Pixel.png") {
 		t.Fatalf("custom image was not added: HTTP %d %s", code, body)
 	}
+	if code, _ := request("PUT", "/api/library", session.URL(), `{"id":"custom-1","pin":true}`); code != 200 {
+		t.Fatalf("custom image not selected: HTTP %d", code)
+	}
+	if code, body := request("DELETE", "/api/library?id=custom-1", session.URL(), ""); code != 200 ||
+		strings.Contains(body, "Pixel.png") || strings.Contains(session.Watermark().Sticker, "image/png") {
+		t.Fatalf("selected image not removed: HTTP %d %s", code, body)
+	}
 	if code, _ := request("POST", "/api/exit", session.URL(), `{}`); code != 204 {
 		t.Fatalf("exit failed: HTTP %d", code)
 	}

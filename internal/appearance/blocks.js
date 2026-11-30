@@ -38,7 +38,9 @@ function updateWatermarkClocks(container, started) {
   }
   if (session) {
     const seconds = Math.max(0, Math.floor((Date.now() - started) / 1000));
-    session.textContent = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
-      .map((part) => String(part).padStart(2, "0")).join(":");
+    const minutes = Math.floor(seconds / 60);
+    const major = minutes < 60 ? minutes : Math.floor(minutes / 60);
+    const minor = minutes < 60 ? seconds % 60 : minutes % 60;
+    session.textContent = major + ":" + String(minor).padStart(2, "0");
   }
 }

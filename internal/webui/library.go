@@ -7,6 +7,7 @@ import (
 	"io"
 	"math/rand"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -57,7 +58,8 @@ func (s *Session) registerLibrary(mux *http.ServeMux, builtins map[string]string
 				http.Error(w, "Choose a PNG, JPEG, WebP or GIF up to 512 KB. The library holds up to 16 images.", http.StatusBadRequest)
 				return
 			}
-			s.images = append(s.images, libraryImage{ID: fmt.Sprintf("custom-%d", len(s.images)), Name: name, Src: change.Src, Enabled: true})
+			s.nextImageID++
+			s.images = append(s.images, libraryImage{ID: fmt.Sprintf("custom-%d", s.nextImageID), Name: name, Src: change.Src, Enabled: true})
 		case change.Src == "" && change.Pin != nil && !*change.Pin && change.Enabled == nil:
 			s.pinnedImage = ""
 			s.watermark.Sticker = ""
@@ -88,6 +90,29 @@ func (s *Session) registerLibrary(mux *http.ServeMux, builtins map[string]string
 		default:
 			http.Error(w, "Invalid library setting", http.StatusBadRequest)
 			return
+		}
+		s.chooseSticker()
+		select {
+		case updates <- struct{}{}:
+		default:
+		}
+		s.writeLibrary(w)
+	})
+	mux.HandleFunc("DELETE /api/library", func(w http.ResponseWriter, r *http.Request) {
+		id := r.URL.Query().Get("id")
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		index := slices.IndexFunc(s.images, func(item libraryImage) bool { return item.ID == id })
+		if index < 0 {
+			http.Error(w, "Image not found", http.StatusNotFound)
+			return
+		}
+		if s.pinnedImage == id {
+			s.pinnedImage = ""
+		}
+		s.images = slices.Delete(s.images, index, index+1)
+		if len(s.images) == 0 {
+			s.watermark.Sticker = ""
 		}
 		s.chooseSticker()
 		select {

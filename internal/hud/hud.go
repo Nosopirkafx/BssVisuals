@@ -415,6 +415,7 @@ func buildHTML(sticker string) (string, error) {
 	return strings.NewReplacer(
 		"{{STICKER}}", image,
 		"{{RENDERER}}", appearance.BlockRenderer,
+		"{{WATERMARK_CSS}}", appearance.WatermarkCSS,
 		"{{INTER}}", base64.StdEncoding.EncodeToString(appearance.Inter),
 		"{{FONTS}}", appearance.FontCSS(true),
 	).Replace(string(tmpl)), nil
