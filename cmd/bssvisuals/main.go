@@ -8,9 +8,9 @@ import (
 	"bssvisuals/internal/console"
 	"bssvisuals/internal/hud"
 	"bssvisuals/internal/indicator"
-	"bssvisuals/internal/metrics"
 	"bssvisuals/internal/roblox"
 	"bssvisuals/internal/splash"
+	"bssvisuals/internal/webui"
 	"bssvisuals/internal/winapi"
 )
 
@@ -40,7 +40,7 @@ func main() {
 	}
 
 	if *hudDemo {
-		hud.Run(hud.Options{Top: int32(*hudTop), Duration: 10 * time.Second})
+		hud.Run(hud.Options{Top: int32(*hudTop), Duration: 10 * time.Second, Sticker: hud.RandomSticker()})
 		return
 	}
 
@@ -62,7 +62,6 @@ func main() {
 	if hwnd == 0 {
 		pr.Step("roblox", "not running")
 		pr.Note("start Roblox and run BSS Visuals again.")
-		waitExit(nil)
 		return
 	}
 
@@ -71,31 +70,63 @@ func main() {
 	pr.Step("hud", "preparing overlay")
 	pr.Ready("BSS Visuals • Running")
 
+	hudUpdates := make(chan struct{}, 1)
+	dotUpdates := make(chan struct{}, 1)
+	stopWatching := roblox.WatchWindow(hwnd, hudUpdates, dotUpdates)
+	defer stopWatching()
+	quit := watchRoblox(hwnd)
+
+	sticker := hud.RandomSticker()
+	settings, err := webui.Start(sticker, hud.Logo(), int32(*hudTop), hudUpdates)
+	if err != nil {
+		fmt.Printf("  [webui] settings unavailable: %v\n", err)
+	}
+	hudReady := make(chan struct{})
+	hudOptions := hud.Options{
+		Target: hwnd, Top: int32(*hudTop), WindowUpdates: hudUpdates, Sticker: sticker,
+		OnReady: func() { close(hudReady) },
+	}
+	if settings != nil {
+		defer settings.Close()
+		hudOptions.Watermark = settings.Watermark
+	}
+
 	// Точка-индикатор появляется сразу и живёт всё время работы.
-	go indicator.Run(indicator.Options{Target: hwnd})
+	go indicator.Run(indicator.Options{Target: hwnd, WindowUpdates: dotUpdates})
 
 	pr.Step("hud", "watermark online")
-	go hud.Run(hud.Options{Target: hwnd, Top: int32(*hudTop)})
+	go hud.Run(hudOptions)
 
-	quit := watchRoblox(hwnd)
-	waitExit(quit)
-	metrics.StopAll()
+	var webExit <-chan struct{}
+	if settings != nil {
+		webExit = settings.Exit()
+		wait := time.NewTimer(3 * time.Second)
+		defer wait.Stop()
+		select {
+		case <-quit:
+			return
+		case <-hudReady:
+		case <-wait.C:
+		}
+		fmt.Printf("  [webui] settings: %s\n", settings.URL())
+		if !winapi.OpenBrowser(settings.URL()) {
+			fmt.Println("  [webui] open the address in your browser")
+		}
+	}
+	waitExit(quit, webExit)
 }
 
-func waitExit(quit <-chan struct{}) {
+func waitExit(quit, webExit <-chan struct{}) {
 	fmt.Print("\n  press enter to exit...")
 	done := make(chan struct{})
 	go func() {
 		fmt.Scanln()
 		close(done)
 	}()
-	if quit == nil {
-		<-done
-		return
-	}
-
 	select {
 	case <-done:
+	case <-webExit:
+		fmt.Println("\n  [webui] exiting")
 	case <-quit:
 		fmt.Println("\n  [roblox] closed, exiting")
 	}

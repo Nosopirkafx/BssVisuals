@@ -29,7 +29,8 @@ type Options struct {
 	// Target — окно Roblox. 0 означает демо-режим (первичный экран).
 	Target uintptr
 	// Duration — авто-закрытие для демо. 0 — работать до выхода процесса.
-	Duration time.Duration
+	Duration      time.Duration
+	WindowUpdates <-chan struct{}
 }
 
 var (
@@ -115,19 +116,19 @@ func Run(opts Options) {
 		uintptr(winapi.ULW_ALPHA),
 	)
 
-	var deadline time.Time
+	var timeout <-chan time.Time
 	if opts.Duration > 0 {
-		deadline = time.Now().Add(opts.Duration)
+		timer := time.NewTimer(opts.Duration)
+		defer timer.Stop()
+		timeout = timer.C
 	}
+	ticker := time.NewTicker(roblox.WindowCheckInterval)
+	defer ticker.Stop()
 
 	shown := false
 	lastX, lastY := int32(0), int32(0)
 
 	for {
-		if !deadline.IsZero() && time.Now().After(deadline) {
-			return
-		}
-
 		x, y, visible := position(opts.Target)
 		if visible {
 			if x != lastX || y != lastY || !shown {
@@ -148,7 +149,12 @@ func Run(opts Options) {
 		}
 
 		pump()
-		time.Sleep(50 * time.Millisecond)
+		select {
+		case <-timeout:
+			return
+		case <-opts.WindowUpdates:
+		case <-ticker.C:
+		}
 	}
 }
 

@@ -15,11 +15,19 @@ type Rect struct {
 	X, Y, W, H int32
 }
 
-// Find ищет видимое окно Roblox по классу или заголовку.
+// Find ищет видимое окно, принадлежащее процессу Roblox.
 func Find() uintptr {
+	pids := playerPIDs()
+	if len(pids) == 0 {
+		return 0
+	}
+
 	var found uintptr
 
 	callback := syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
+		if _, ok := pids[PID(hwnd)]; !ok {
+			return 1
+		}
 		if visible, _, _ := winapi.IsWindowVisible.Call(hwnd); visible == 0 {
 			return 1
 		}
@@ -45,22 +53,28 @@ func Find() uintptr {
 	return found
 }
 
-// Focus разворачивает окно и пытается вывести его на передний план.
+func playerPIDs() map[uint32]struct{} {
+	snapshot, err := syscall.CreateToolhelp32Snapshot(syscall.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return nil
+	}
+	defer syscall.CloseHandle(snapshot)
+
+	pids := make(map[uint32]struct{})
+	var entry syscall.ProcessEntry32
+	entry.Size = uint32(unsafe.Sizeof(entry))
+	for err := syscall.Process32First(snapshot, &entry); err == nil; err = syscall.Process32Next(snapshot, &entry) {
+		switch strings.ToLower(syscall.UTF16ToString(entry.ExeFile[:])) {
+		case "robloxplayerbeta.exe", "windows10universal.exe":
+			pids[entry.ProcessID] = struct{}{}
+		}
+	}
+	return pids
+}
+
+// Focus пытается вернуть фокус без изменения режима окна.
 func Focus(hwnd uintptr) bool {
-	if iconic, _, _ := winapi.IsIconic.Call(hwnd); iconic != 0 {
-		winapi.ShowWindow.Call(hwnd, winapi.SW_RESTORE)
-	} else {
-		winapi.ShowWindow.Call(hwnd, winapi.SW_SHOW)
-	}
-
-	winapi.BringWindowToTop.Call(hwnd)
 	winapi.SetForegroundWindow.Call(hwnd)
-
-	if fg, _, _ := winapi.GetForegroundWindow.Call(); fg == hwnd {
-		return true
-	}
-
-	winapi.SwitchToThisWindow.Call(hwnd, 1)
 	fg, _, _ := winapi.GetForegroundWindow.Call()
 	return fg == hwnd
 }

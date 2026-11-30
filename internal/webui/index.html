@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Home · BSS Visuals</title>
+  <link rel="stylesheet" href="/settings.css">
+  <script src="/settings.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#home" aria-label="BSS Visuals home">
+        <img class="brand-mark" src="/logo.webp" width="30" height="30" alt="">
+        BSS Visuals
+      </a>
+      <button id="exit" class="exit" type="button" disabled>Exit BSS Visuals</button>
+    </div>
+  </header>
+  <nav class="navigation" aria-label="Main navigation">
+    <div class="nav-inner">
+      <a data-category="home" href="#home">Home</a>
+      <a data-category="visuals" href="#visuals/watermark">Visuals</a>
+      <a data-category="tools" href="#tools/pre-farm">Tools</a>
+      <a data-category="config" href="#config/profiles">Config</a>
+    </div>
+  </nav>
+  <main>
+    <nav class="subnav" data-subnav="visuals" aria-label="Visuals" hidden>
+      <a href="#visuals/hud">HUD</a>
+      <a href="#visuals/watermark">Watermark</a>
+      <a href="#visuals/buffs">Buffs</a>
+    </nav>
+    <nav class="subnav" data-subnav="tools" aria-label="Tools" hidden>
+      <a href="#tools/pre-farm">Pre-farm Check</a>
+      <a href="#tools/crafting">Crafting Calculator</a>
+    </nav>
+    <nav class="subnav" data-subnav="config" aria-label="Config" hidden>
+      <a href="#config/profiles">Profiles</a>
+      <a href="#config/import-export">Import / Export</a>
+    </nav>
+    <section id="home-page">
+      <div class="intro">
+        <h1>Make farming easier</h1>
+        <p>BSS Visuals is a companion for players who farm red or white pollen by hand in Bee Swarm Simulator.</p>
+      </div>
+      <div class="home-guide">
+        <div>
+          <h2>Get started</h2>
+          <ol>
+            <li>Open the watermark editor and adjust the text or position.</li>
+            <li>Apply your changes and return to Roblox to see the overlay.</li>
+          </ol>
+          <a class="primary-action" href="#visuals/watermark">Open watermark editor</a>
+        </div>
+        <aside>
+          <h2>In game</h2>
+          <p>The overlay appears while Roblox is in focus. The yellow dot stays visible even when you hide the watermark.</p>
+        </aside>
+      </div>
+    </section>
+    <section id="editor-page" hidden>
+    <div class="intro">
+      <h1>Watermark</h1>
+      <p>Control what appears over Bee Swarm Simulator.</p>
+    </div>
+    <div class="workspace">
+      <section class="settings" aria-label="Watermark settings">
+        <h2>Visibility</h2>
+        <label class="setting">
+          <span>
+            <strong>Show watermark</strong>
+            <span id="visibility-help" class="help">Changes apply to this session.</span>
+          </span>
+          <input id="visible" type="checkbox" role="switch" aria-describedby="visibility-help" checked disabled>
+        </label>
+        <form id="watermark-form" class="watermark-form">
+          <label for="watermark-text">Text</label>
+          <input id="watermark-text" type="text" value="Bss Visuals" maxlength="32" required disabled>
+          <label for="watermark-top">Top offset <span>px</span></label>
+          <input id="watermark-top" type="number" min="0" max="240" step="1" required disabled>
+          <button id="apply" class="primary-action" type="submit" disabled>Apply changes</button>
+        </form>
+      </section>
+      <section class="preview" aria-labelledby="preview-title">
+        <div class="preview-header">
+          <h2 id="preview-title">Preview</h2>
+          <span id="preview-status">Connecting</span>
+        </div>
+        <div class="preview-stage">
+          <div class="game-window">
+            <div id="watermark" class="watermark" hidden>
+              <img id="sticker" width="22" height="22" alt="" hidden>
+              <span id="preview-text">Bss Visuals</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+    </section>
+    <section id="placeholder-page" hidden>
+      <div class="intro">
+        <h1 id="placeholder-title"></h1>
+        <p id="placeholder-description"></p>
+      </div>
+      <p class="placeholder-note">This section is planned for a future update.</p>
+    </section>
+    <p id="status" class="status" role="status"></p>
+  </main>
+</body>
+</html>

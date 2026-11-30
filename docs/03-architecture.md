@@ -113,7 +113,7 @@ window.hudSize(Math.ceil(r.width), Math.ceil(r.height))
 `r` — `getBoundingClientRect()` элемента `.wm`. JS вызывает это при загрузке,
 в `load`, в `requestAnimationFrame` и после `document.fonts.ready`.
 
-`track` ждёт `ready`, затем каждые 50 мс:
+`track` ждёт `ready`, затем обновляется по уведомлениям Windows или по запасному таймеру раз в 250 мс:
 
 - если `Target != 0`:
   - `alive(Target) && isForeground(Target)` иначе скрыть и продолжить;
@@ -223,7 +223,7 @@ hud.Run(target)
 5. Создаёт окно `10×10` с `WS_POPUP` и ex-styles
    `LAYERED|TRANSPARENT|TOPMOST|TOOLWINDOW|NOACTIVATE`.
 6. `UpdateLayeredWindow(..., ULW_ALPHA)` — задаёт содержимое и размер.
-7. Каждые 50 мс:
+7. По уведомлению Windows или раз в 250 мс по запасному таймеру:
    - `position(Target)`:
      - `Target == 0` (демо): `x = screenWidth - 20`, `y = 10`, видима;
      - иначе: `alive && isForeground`, затем
@@ -275,6 +275,13 @@ visible = IsWindow(target)
 Функции `alive`/`isForeground` продублированы в `hud` и `indicator`. Если меняешь
 семантику фокуса, меняй обе копии и документируй.
 
+## Уведомления об окне Roblox
+
+`roblox.WatchWindow` получает внешние WinEvent-уведомления о геометрии окна,
+фокусе и сворачивании на отдельном потоке с очередью сообщений. HUD и точка
+получают сигналы по своим каналам с буфером на одно обновление. При переносе
+HUD без изменения размеров используется `SWP_NOSIZE`. При выходе подписки снимаются.
+
 ## Геометрия и DPI
 
 `winapi.SetDPIAware()` включает per-monitor v2, поэтому координаты — физические
@@ -311,11 +318,11 @@ HUD:    x = client.X + (client.W - hud.W) / 2
 |---|---|
 | Main | splash, поиск/фокус Roblox, запуск горутин, `watchRoblox`, `waitExit` |
 | HUD goroutine | COM STA, WebView2, `w.Run()`, message loop |
-| HUD track goroutine | позиция, фокус, click-through, `SetActive`, 50 мс |
+| HUD track goroutine | позиция, фокус, click-through, уведомления Windows |
 | HUD metrics updater | `svc.Updates()` → JSON → `w.Dispatch` (UI-поток) |
 | Metrics loop | раз в секунду: FPS `Swap`, ping `sample`, `emit`; пауза по `active` |
 | ETW `ProcessTrace` | отдельный OS-поток, callback считает DXGI present-события |
-| Indicator goroutine | Win32 layered-окно, DIB, позиция, 50 мс, message pump |
+| Indicator goroutine | Win32 layered-окно, DIB, позиция, уведомления Windows, message pump |
 | `watchRoblox` | `IsWindow` каждые 500 мс, закрывает `quit` |
 | `hideWhileLoading` | поиск окна HUD и увод за экран, 10 мс (короткоживущая) |
 

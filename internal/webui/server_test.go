@@ -1,0 +1,77 @@
+package webui
+
+import (
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestWatermarkSession(t *testing.T) {
+	session, err := Start("data:image/webp;base64,AA==", []byte("logo"), 58, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+
+	client := &http.Client{Timeout: time.Second}
+	request := func(method, path, origin, body string) (int, string) {
+		t.Helper()
+		req, err := http.NewRequest(method, session.URL()+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		data, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode, string(data)
+	}
+
+	if code, body := request("GET", "/", "", ""); code != 200 || !strings.Contains(body, "Show watermark") {
+		t.Fatalf("settings page unavailable: HTTP %d", code)
+	}
+	if !session.Watermark().Visible {
+		t.Fatal("watermark must start enabled")
+	}
+	if code, _ := request("PUT", "/api/watermark", "https://example.com", `{"visible":false}`); code != 403 {
+		t.Fatalf("cross-origin change: HTTP %d", code)
+	}
+	if code, _ := request("PUT", "/api/watermark", session.URL(), `{}`); code != 400 {
+		t.Fatalf("missing visible setting: HTTP %d", code)
+	}
+	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"visible":false}`); code != 200 || session.Watermark().Visible {
+		t.Fatalf("watermark not disabled: HTTP %d", code)
+	}
+	if code, body := request("GET", "/api/watermark", "", ""); code != 200 || !strings.Contains(body, `"visible":false`) {
+		t.Fatalf("state not updated: HTTP %d %s", code, body)
+	}
+	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"visible":true,"text":"Flower run","top":74}`); code != 200 || !session.Watermark().Visible {
+		t.Fatalf("watermark not restored: HTTP %d", code)
+	}
+	if settings := session.Watermark(); settings.Text != "Flower run" || settings.Top != 74 {
+		t.Fatalf("editor settings not applied: %+v", settings)
+	}
+	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"top":256}`); code != 400 || session.Watermark().Top != 74 {
+		t.Fatalf("invalid offset accepted: HTTP %d", code)
+	}
+	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"text":" "}`); code != 400 || session.Watermark().Text != "Flower run" {
+		t.Fatalf("empty text accepted: HTTP %d", code)
+	}
+	if code, _ := request("POST", "/api/exit", session.URL(), `{}`); code != 204 {
+		t.Fatalf("exit failed: HTTP %d", code)
+	}
+	select {
+	case <-session.Exit():
+	case <-time.After(time.Second):
+		t.Fatal("exit signal not delivered")
+	}
+}

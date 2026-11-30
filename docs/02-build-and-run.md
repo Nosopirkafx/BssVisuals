@@ -95,7 +95,7 @@ BSS Visuals 0.1.0
 4. Если Roblox не найден:
    - `[roblox] not running`
    - `start Roblox and run BSS Visuals again.`
-   - ожидание Enter.
+   - выход из приложения.
 5. Если найден:
    - `[roblox] window found`
    - попытка фокуса/restore окна;
@@ -104,7 +104,7 @@ BSS Visuals 0.1.0
    - запуск точки-индикатора;
    - `[hud] watermark online`
    - запуск HUD в отдельной горутине;
-   - запуск метрик (ETW + пинг);
+   - вывод локального адреса настроек и открытие страницы `Watermark` в браузере;
    - `press enter to exit...`.
 
 HUD появляется не мгновенно: сначала инициализируется WebView2. Точка появляется

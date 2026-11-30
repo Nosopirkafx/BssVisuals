@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
+  @font-face {
+    font-family: Inter;
+    src: url("data:font/woff2;base64,{{INTER}}") format("woff2");
+    font-weight: 100 900;
+    font-display: swap;
+  }
+
   * { box-sizing: border-box; }
 
   html, body {
@@ -50,29 +57,15 @@
     color: #FFFFFF;
   }
 
-  .sep {
-    font-size: 15px;
-    font-weight: 300;
-    color: rgba(255, 255, 255, 0.22);
-  }
-
-  .stat {
-    font-size: 14px;
-    font-weight: 500;
-    color: #E2E4E9;
-    font-variant-numeric: tabular-nums;
-    font-feature-settings: "tnum" 1;
-  }
+  .ping-separator { color: rgba(255, 255, 255, 0.22); }
+  #ping { font-size: 14px; font-weight: 500; color: #E2E4E9; }
 </style>
 </head>
 <body>
   <div class="wm" id="wm">
-    <img src="{{STICKER}}" alt="">
-    <span class="name">Bss Visuals</span>
-    <span class="sep">|</span>
-    <span class="stat" id="ping">N/A ms</span>
-    <span class="sep">|</span>
-    <span class="stat" id="fps">N/A FPS</span>
+    {{STICKER}}
+    <span class="name" id="watermark-text">Bss Visuals</span>
+    {{PING}}
   </div>
   <script>
     function reportHudSize() {
@@ -84,17 +77,15 @@
       }
     }
 
-    // Вызывается из Go. Строки уже отформатированы: "45 ms", "net 45 ms",
-    // "120 FPS" или "N/A ...".
-    window.setMetrics = function (m) {
-      var ping = document.getElementById('ping');
-      var fps = document.getElementById('fps');
-      if (ping && m && typeof m.ping === 'string') {
-        ping.textContent = m.ping;
-      }
-      if (fps && m && typeof m.fps === 'string') {
-        fps.textContent = m.fps;
-      }
+    window.setWatermarkText = function (value) {
+      document.getElementById('watermark-text').textContent = value;
+      reportHudSize();
+    };
+
+    window.setWebsitePing = function (value) {
+      var el = document.getElementById('ping');
+      if (!el) return;
+      el.textContent = value;
       reportHudSize();
     };
 

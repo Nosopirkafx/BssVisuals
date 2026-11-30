@@ -5,10 +5,10 @@ package hud
 import (
 	"embed"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"math/rand"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -17,7 +17,7 @@ import (
 
 	webview2 "github.com/jchv/go-webview2"
 
-	"bssvisuals/internal/metrics"
+	"bssvisuals/internal/appearance"
 	"bssvisuals/internal/roblox"
 	"bssvisuals/internal/winapi"
 )
@@ -33,6 +33,13 @@ var (
 
 // Options задаёт цель и положение HUD.
 type Options struct {
+	WindowUpdates <-chan struct{}
+	// Sticker — выбранный на сеанс стикер. Пустое значение даёт текстовую плашку.
+	Sticker string
+	// Watermark отдаёт настройки плашки на текущий запуск.
+	Watermark func() appearance.Watermark
+	// OnReady вызывается после первого показа ватермарки.
+	OnReady func()
 	// Target — окно Roblox. 0 означает демо-режим (первичный экран).
 	Target uintptr
 	// Top — отступ от верхней границы клиентской области (или экрана в демо).
@@ -70,7 +77,7 @@ func Run(opts Options) {
 	coInitializeEx.Call(0, 2) // COINIT_APARTMENTTHREADED
 	defer coUninitialize.Call()
 
-	html, err := buildHTML()
+	html, err := buildHTML(opts.Sticker)
 	if err != nil {
 		fmt.Println("  [hud] assets unavailable")
 		return
@@ -104,14 +111,8 @@ func Run(opts Options) {
 
 	st := &sizeState{}
 	ready := make(chan struct{})
+	sizeUpdates := make(chan struct{}, 1)
 	var readyOnce sync.Once
-
-	var svc *metrics.Service
-	if opts.Target != 0 {
-		svc = metrics.New(opts.Target)
-		svc.Start()
-		defer svc.Stop()
-	}
 
 	if err := w.Bind("hudSize", func(width, height int) {
 		if width <= 0 || height <= 0 {
@@ -121,6 +122,10 @@ func Run(opts Options) {
 		st.set(ww, hh)
 		applyRegion(hwnd, ww, hh)
 		readyOnce.Do(func() { close(ready) })
+		select {
+		case sizeUpdates <- struct{}{}:
+		default:
+		}
 	}); err != nil {
 		return
 	}
@@ -128,44 +133,10 @@ func Run(opts Options) {
 	w.SetHtml(html)
 
 	stop := make(chan struct{})
-	go track(opts, hwnd, st, ready, stop, svc)
-
-	if svc != nil {
-		go func() {
-			select {
-			case <-ready:
-			case <-stop:
-				return
-			}
-			for {
-				var snap metrics.Snapshot
-				var ok bool
-				select {
-				case <-stop:
-					return
-				case snap, ok = <-svc.Updates():
-					if !ok {
-						return
-					}
-				}
-				payload := struct {
-					Ping string `json:"ping"`
-					FPS  string `json:"fps"`
-				}{
-					Ping: metrics.FormatPing(snap),
-					FPS:  metrics.FormatFPS(snap),
-				}
-				data, err := json.Marshal(payload)
-				if err != nil {
-					continue
-				}
-				js := "window.setMetrics(" + string(data) + ")"
-				w.Dispatch(func() {
-					w.Eval(js)
-				})
-			}
-		}()
+	if showWebsitePing && opts.Target != 0 {
+		go updateWebsitePing(opts.Target, ready, stop, w)
 	}
+	go track(opts, hwnd, st, ready, stop, sizeUpdates, w)
 
 	// Создание WebView2 забирает фокус — возвращаем его игре.
 	if opts.Target != 0 {
@@ -236,89 +207,78 @@ func applyRegion(hwnd uintptr, w, h int32) {
 }
 
 // track держит HUD по центру под верхними шкалами и скрывает его вместе с игрой.
-func track(opts Options, hwnd uintptr, st *sizeState, ready <-chan struct{}, stop <-chan struct{}, svc *metrics.Service) {
+func track(opts Options, hwnd uintptr, st *sizeState, ready, stop, sizeUpdates <-chan struct{}, view webview2.WebView) {
 	select {
 	case <-ready:
 	case <-stop:
 		return
 	}
 
-	shown := false
+	ticker := time.NewTicker(roblox.WindowCheckInterval)
+	defer ticker.Stop()
+	var last roblox.Rect
 	var lastClick time.Time
+	shown := false
+	lastText := appearance.WatermarkText
 
 	for {
+		settings := appearance.Watermark{Visible: true, Text: appearance.WatermarkText, Top: opts.Top}
+		if opts.Watermark != nil {
+			settings = opts.Watermark()
+		}
+		if settings.Text != lastText {
+			text := settings.Text
+			view.Dispatch(func() { view.Eval("window.setWatermarkText(" + strconv.Quote(text) + ")") })
+			lastText = text
+		}
+		w, h := st.size()
+		next := roblox.Rect{W: w, H: h, Y: settings.Top}
+		visible := w > 0 && h > 0 && settings.Visible
+		if opts.Target != 0 {
+			if visible && alive(opts.Target) && isForeground(opts.Target) {
+				r, ok := roblox.ClientRect(opts.Target)
+				visible = ok && r.W > 0 && r.H > 0
+				next.X = r.X + (r.W-w)/2
+				next.Y += r.Y
+			} else {
+				visible = false
+			}
+		} else {
+			sw, _, _ := winapi.GetSystemMetrics.Call(winapi.SM_CXSCREEN)
+			next.X = (int32(sw) - w) / 2
+		}
+
+		if visible {
+			if !shown || next != last {
+				flags := uintptr(winapi.SWP_NOACTIVATE | winapi.SWP_SHOWWINDOW)
+				if shown && next.W == last.W && next.H == last.H {
+					flags |= winapi.SWP_NOSIZE
+				}
+				winapi.SetWindowPos.Call(hwnd, winapi.HWND_TOPMOST,
+					uintptr(next.X), uintptr(next.Y), uintptr(next.W), uintptr(next.H), flags)
+				last = next
+			}
+			if !shown || time.Since(lastClick) >= 500*time.Millisecond {
+				makeClickThrough(hwnd)
+				lastClick = time.Now()
+			}
+			shown = true
+			if opts.OnReady != nil {
+				opts.OnReady()
+				opts.OnReady = nil
+			}
+		} else if shown {
+			winapi.ShowWindow.Call(hwnd, winapi.SW_HIDE)
+			shown = false
+		}
+
 		select {
 		case <-stop:
 			return
-		default:
+		case <-opts.WindowUpdates:
+		case <-sizeUpdates:
+		case <-ticker.C:
 		}
-
-		w, h := st.size()
-		if w <= 0 || h <= 0 {
-			if svc != nil {
-				svc.SetActive(false)
-			}
-			time.Sleep(50 * time.Millisecond)
-			continue
-		}
-
-		var x, y int32
-		active := false
-
-		if opts.Target != 0 {
-			if !alive(opts.Target) || !isForeground(opts.Target) {
-				if shown {
-					winapi.ShowWindow.Call(hwnd, winapi.SW_HIDE)
-					shown = false
-				}
-				if svc != nil {
-					svc.SetActive(false)
-				}
-				time.Sleep(100 * time.Millisecond)
-				continue
-			}
-
-			r, ok := roblox.ClientRect(opts.Target)
-			if !ok || r.W <= 0 || r.H <= 0 {
-				if shown {
-					winapi.ShowWindow.Call(hwnd, winapi.SW_HIDE)
-					shown = false
-				}
-				if svc != nil {
-					svc.SetActive(false)
-				}
-				time.Sleep(50 * time.Millisecond)
-				continue
-			}
-			x = r.X + (r.W-w)/2
-			y = r.Y + opts.Top
-			active = true
-		} else {
-			sw, _, _ := winapi.GetSystemMetrics.Call(winapi.SM_CXSCREEN)
-			x = (int32(sw) - w) / 2
-			y = opts.Top
-		}
-
-		if svc != nil {
-			svc.SetActive(active)
-		}
-
-		winapi.SetWindowPos.Call(hwnd, winapi.HWND_TOPMOST,
-			uintptr(x), uintptr(y), uintptr(w), uintptr(h),
-			uintptr(winapi.SWP_NOACTIVATE|winapi.SWP_SHOWWINDOW))
-
-		if !shown {
-			winapi.ShowWindow.Call(hwnd, winapi.SW_SHOWNOACTIVATE)
-			shown = true
-		}
-
-		// Дочерние окна Chromium создаются после навигации — обновляем стили.
-		if time.Since(lastClick) > 500*time.Millisecond {
-			makeClickThrough(hwnd)
-			lastClick = time.Now()
-		}
-
-		time.Sleep(50 * time.Millisecond)
 	}
 }
 
@@ -365,10 +325,17 @@ func isForeground(hwnd uintptr) bool {
 	return root == hwnd
 }
 
-func buildHTML() (string, error) {
+// Logo возвращает стикер Photon Bee для шапки настроек.
+func Logo() []byte {
+	data, _ := assets.ReadFile("stickers/Hivesticker_flying_photon_bee.webp")
+	return data
+}
+
+// RandomSticker выбирает стикер для HUD и его предпросмотра.
+func RandomSticker() string {
 	entries, err := assets.ReadDir("stickers")
 	if err != nil {
-		return "", err
+		return ""
 	}
 
 	names := make([]string, 0, len(entries))
@@ -378,21 +345,35 @@ func buildHTML() (string, error) {
 		}
 	}
 	if len(names) == 0 {
-		return "", fmt.Errorf("no stickers")
+		return ""
 	}
 
 	name := names[rand.Intn(len(names))]
 	data, err := assets.ReadFile("stickers/" + name)
 	if err != nil {
-		return "", err
+		return ""
 	}
 
-	src := "data:image/webp;base64," + base64.StdEncoding.EncodeToString(data)
+	return "data:image/webp;base64," + base64.StdEncoding.EncodeToString(data)
+}
 
+func buildHTML(sticker string) (string, error) {
 	tmpl, err := assets.ReadFile("hud.html")
 	if err != nil {
 		return "", err
 	}
 
-	return strings.ReplaceAll(string(tmpl), "{{STICKER}}", src), nil
+	image := ""
+	if sticker != "" {
+		image = `<img src="` + sticker + `" alt="">`
+	}
+	ping := ""
+	if showWebsitePing {
+		ping = `<span class="ping-separator">|</span><span id="ping">N/A</span>`
+	}
+	return strings.NewReplacer(
+		"{{STICKER}}", image,
+		"{{PING}}", ping,
+		"{{INTER}}", base64.StdEncoding.EncodeToString(appearance.Inter),
+	).Replace(string(tmpl)), nil
 }
