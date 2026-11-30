@@ -30,7 +30,7 @@ type Watermark struct {
 }
 
 func ValidWatermarkScale(scale int) bool {
-	return scale >= 75 && scale <= 150 && scale%25 == 0
+	return scale >= 75 && scale <= 150
 }
 
 func DefaultBlocks() []string { return []string{"image", "text"} }

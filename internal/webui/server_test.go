@@ -180,7 +180,7 @@ func TestWatermarkSession(t *testing.T) {
 	if code, _ := request("PUT", "/api/library", session.URL(), `{"id":"custom-2","pin":true}`); code != 200 {
 		t.Fatalf("pin for restart test: HTTP %d", code)
 	}
-	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"visible":false,"glow":true,"bottom":true,"scale":125}`); code != 200 {
+	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"visible":false,"glow":true,"bottom":true,"scale":117}`); code != 200 {
 		t.Fatalf("save before restart: HTTP %d", code)
 	}
 	if code, _ := request("POST", "/api/exit", session.URL(), `{}`); code != 204 {
@@ -198,7 +198,7 @@ func TestWatermarkSession(t *testing.T) {
 	}
 	defer restarted.Close()
 	if state := restarted.Watermark(); !state.Visible || !state.Glow || state.Text != "Flower run" ||
-		state.Font != "segoe" || state.Accent != "mint" || state.Top != 74 || !state.Bottom || state.Scale != 125 || state.Sticker != image ||
+		state.Font != "segoe" || state.Accent != "mint" || state.Top != 74 || !state.Bottom || state.Scale != 117 || state.Sticker != image ||
 		strings.Join(state.Blocks, ",") != "clock,image,text,latency" {
 		t.Fatalf("wrong state after restart: %+v", state)
 	}

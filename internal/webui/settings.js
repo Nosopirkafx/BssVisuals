@@ -64,6 +64,10 @@ const accent = document.getElementById("visual-accent");
 const text = document.getElementById("watermark-text");
 const position = document.getElementById("watermark-position");
 const scale = document.getElementById("watermark-scale");
+const scaleValue = document.getElementById("watermark-scale-value");
+const hudScene = document.getElementById("hud-scene");
+const hudWatermark = document.getElementById("hud-watermark");
+const hudAnchor = hudWatermark.parentElement;
 const topOffset = document.getElementById("watermark-top");
 const exit = document.getElementById("exit");
 const watermark = document.getElementById("watermark");
@@ -234,6 +238,21 @@ async function loadLibrary(change, remove) {
   }
 }
 
+function updateHudPreviewGeometry() {
+  const size = scale.valueAsNumber;
+  scaleValue.value = (size / 100).toFixed(2) + "×";
+  scale.setAttribute("aria-valuetext", size + "%");
+  watermark.style.zoom = hudWatermark.style.zoom = size / 100;
+  const bottom = state?.bottom ?? false;
+  hudAnchor.classList.toggle("at-bottom", bottom);
+  const offset = bottom ? 150 : (topOffset.validity.valid ? topOffset.valueAsNumber : state?.top ?? 100);
+  hudAnchor.style.setProperty("--hud-offset", (offset / 1078 * 100) + "%");
+}
+
+new ResizeObserver(() => {
+  hudAnchor.style.setProperty("--hud-preview-scale", hudScene.clientWidth / 1919);
+}).observe(hudScene);
+
 function preview() {
   document.documentElement.dataset.font = state?.font || "inter";
   document.documentElement.dataset.accent = state?.accent || "honey";
@@ -244,10 +263,12 @@ function preview() {
   position.value = state?.bottom ? "bottom" : "top";
   scale.value = state?.scale ?? 100;
   topOffset.disabled = !state || exited || state.bottom;
-  watermark.style.zoom = (state?.scale ?? 100) / 100;
-  watermark.dataset.glow = String(state?.glow || false);
-  if (state) renderWatermarkBlocks(watermark, { ...state, blocks, text: text.value.trim() || "Bss Visuals" });
-  watermark.hidden = !state?.visible || exited || !watermark.childElementCount;
+  updateHudPreviewGeometry();
+  for (const surface of [watermark, hudWatermark]) {
+    surface.dataset.glow = String(state?.glow || false);
+    if (state) renderWatermarkBlocks(surface, { ...state, blocks, text: text.value.trim() || "Bss Visuals" });
+    surface.hidden = !state?.visible || exited || !surface.childElementCount;
+  }
   previewStatus.textContent = exited ? "Session ended" : state?.visible ? "Visible" : "Hidden";
 }
 
@@ -395,8 +416,12 @@ text.addEventListener("input", () => {
   scheduleEdit("text");
 });
 position.addEventListener("change", () => update({ bottom: position.value === "bottom" }));
+scale.addEventListener("input", updateHudPreviewGeometry);
 scale.addEventListener("change", () => update({ scale: Number(scale.value) }));
-topOffset.addEventListener("input", () => scheduleEdit("top"));
+topOffset.addEventListener("input", () => {
+  updateHudPreviewGeometry();
+  scheduleEdit("top");
+});
 form.addEventListener("submit", (event) => event.preventDefault());
 hudForm.addEventListener("submit", (event) => event.preventDefault());
 
@@ -434,7 +459,9 @@ window.addEventListener("focus", () => {
   else refreshProfiles();
 });
 setInterval(() => {
-  if (state && !watermark.hidden) updateWatermarkClocks(watermark, state.started);
+  for (const surface of [watermark, hudWatermark]) {
+    if (state && !surface.hidden) updateWatermarkClocks(surface, state.started);
+  }
 }, 1000);
 navigate();
 load();

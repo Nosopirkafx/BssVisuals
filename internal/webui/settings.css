@@ -157,7 +157,7 @@ input[role="switch"]:checked::before { transform: translateX(18px); background: 
 .watermark-form { display: grid; gap: 9px; margin-top: 24px; }
 .watermark-form label { margin-top: 4px; font-size: 0.875rem; font-weight: 600; }
 .watermark-form label span { color: var(--muted); font-weight: 450; margin-left: 4px; }
-.watermark-form input:not([role="switch"]), .watermark-form select {
+.watermark-form input:not([role="switch"]):not([type="range"]), .watermark-form select {
   width: 100%;
   min-height: 42px;
   padding: 8px 11px;
@@ -169,6 +169,32 @@ input[role="switch"]:checked::before { transform: translateX(18px); background: 
 }
 .watermark-form button { justify-self: start; margin-top: 9px; }
 .compact-form { max-width: 420px; }
+.hud-layout { display: grid; grid-template-columns: minmax(0, 0.6fr) minmax(0, 1fr); gap: 44px; align-items: start; }
+.hud-layout .watermark-form, .hud-preview { margin: 0; min-width: 0; }
+.hud-size-label { display: flex; justify-content: space-between; align-items: baseline; }
+.hud-size-label output { color: var(--accent); font-variant-numeric: tabular-nums; }
+#watermark-scale { width: 100%; margin: 0; min-height: 32px; accent-color: var(--accent); }
+.hud-scene {
+  position: relative;
+  aspect-ratio: 1919 / 1078;
+  overflow: hidden;
+  border-radius: 8px;
+  outline: 1px solid var(--line);
+  background: #19171b;
+}
+.hud-scene svg { display: block; width: 100%; height: 100%; fill: #54515a; }
+.hud-scene-labels { fill: #d3cfd7; font-size: 24px; text-anchor: middle; dominant-baseline: middle; }
+.hud-preview-anchor {
+  position: absolute;
+  left: 50%;
+  top: var(--hud-offset);
+  width: max-content;
+  transform: translateX(-50%) scale(var(--hud-preview-scale, 0));
+  transform-origin: top center;
+  pointer-events: none;
+}
+.hud-preview-anchor.at-bottom { top: auto; bottom: var(--hud-offset); transform-origin: bottom center; }
+.hud-preview-anchor .watermark { display: flex; box-shadow: inset 0 0 0 1px var(--accent); }
 .preview-header { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .preview-header span { color: var(--muted); font-size: 0.75rem; }
 .preview-stage {
@@ -269,7 +295,7 @@ input[role="switch"]:checked::before { transform: translateX(18px); background: 
   main { padding-block: 44px 32px; }
   h1 { font-size: 2.375rem; }
   .intro { margin-bottom: 28px; }
-  .workspace, .home-guide { grid-template-columns: 1fr; gap: 28px; }
+  .hud-layout, .workspace, .home-guide { grid-template-columns: 1fr; gap: 28px; }
   .preview-stage { padding: 12px; }
   .exit { gap: 6px; }
 }

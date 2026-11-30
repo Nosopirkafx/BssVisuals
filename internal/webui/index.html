@@ -23,7 +23,7 @@
   <nav class="navigation" aria-label="Main navigation">
     <div class="nav-inner">
       <a data-category="home" href="#home">Home</a>
-      <a data-category="visuals" href="#visuals/watermark">Visuals</a>
+      <a data-category="visuals" href="#visuals/general">Visuals</a>
       <a data-category="tools" href="#tools/pre-farm">Tools</a>
       <a data-category="config" href="#config">Config</a>
     </div>
@@ -106,7 +106,8 @@
         <h1>HUD</h1>
         <p>Adjust where elements appear over the Roblox window.</p>
       </div>
-      <form id="hud-form" class="watermark-form compact-form">
+      <div class="hud-layout">
+      <form id="hud-form" class="watermark-form">
         <h2>Watermark</h2>
         <label for="watermark-position">Position</label>
         <select id="watermark-position" disabled>
@@ -115,14 +116,40 @@
         </select>
         <label for="watermark-top">Top offset <span>px</span></label>
         <input id="watermark-top" type="number" min="0" max="240" step="1" required disabled>
-        <label for="watermark-scale">Size</label>
-        <select id="watermark-scale" disabled>
-          <option value="75">0.75×</option>
-          <option value="100">1×</option>
-          <option value="125">1.25×</option>
-          <option value="150">1.5×</option>
-        </select>
+        <label class="hud-size-label" for="watermark-scale">Size <output id="watermark-scale-value" for="watermark-scale">1.00×</output></label>
+        <input id="watermark-scale" type="range" min="75" max="150" step="1" value="100" disabled>
       </form>
+      <figure class="hud-preview">
+        <figcaption class="preview-header"><strong>HUD preview</strong><span>16:9 reference</span></figcaption>
+        <div id="hud-scene" class="hud-scene">
+          <svg viewBox="0 0 1919 1078" role="img" aria-label="Bee Swarm Simulator layout with Honey and Pollen bars above, inventory on the left, and hotbar and passives below">
+            <defs>
+              <pattern id="hud-buff-grid" width="38" height="38" patternUnits="userSpaceOnUse" x="0" y="58"><rect width="34" height="34" rx="4"/></pattern>
+              <pattern id="hud-menu-grid" width="56" height="56" patternUnits="userSpaceOnUse" x="4" y="101"><rect width="46" height="50" rx="12"/></pattern>
+              <pattern id="hud-inventory-grid" width="322" height="90" patternUnits="userSpaceOnUse" x="0" y="168"><rect width="322" height="82" rx="5"/></pattern>
+              <pattern id="hud-passive-grid" width="40" height="40" patternUnits="userSpaceOnUse" x="702" y="936"><circle cx="18" cy="19" r="17"/></pattern>
+              <pattern id="hud-hotbar-grid" width="75" height="72" patternUnits="userSpaceOnUse" x="698" y="977"><rect width="69" height="69" rx="13"/></pattern>
+              <pattern id="hud-ability-grid" width="31" height="31" patternUnits="userSpaceOnUse" x="1222" y="955"><circle cx="14" cy="14" r="13"/></pattern>
+            </defs>
+            <circle cx="38" cy="34" r="22"/><rect x="68" y="12" width="96" height="44" rx="22"/>
+            <rect x="660" y="22" width="294" height="36" rx="7"/><rect x="960" y="22" width="294" height="36" rx="7"/>
+            <rect x="0" y="58" width="380" height="38" fill="url(#hud-buff-grid)"/>
+            <rect x="4" y="101" width="326" height="56" fill="url(#hud-menu-grid)"/>
+            <rect x="0" y="168" width="322" height="804" fill="url(#hud-inventory-grid)"/>
+            <circle cx="1845" cy="124" r="17"/><circle cx="27" cy="1051" r="14"/>
+            <rect x="702" y="936" width="400" height="40" fill="url(#hud-passive-grid)"/>
+            <rect x="698" y="977" width="525" height="72" fill="url(#hud-hotbar-grid)"/>
+            <rect x="1222" y="955" width="62" height="31" fill="url(#hud-ability-grid)"/>
+            <rect x="1222" y="986" width="124" height="92" fill="url(#hud-ability-grid)"/>
+            <g class="hud-scene-labels">
+              <text x="807" y="40">Honey</text><text x="1107" y="40">Pollen</text>
+              <text x="161" y="562">Inventory</text>
+            </g>
+          </svg>
+          <div class="hud-preview-anchor"><div id="hud-watermark" class="watermark watermark-surface" hidden></div></div>
+        </div>
+      </figure>
+      </div>
     </section>
     <section id="editor-page" hidden>
     <div class="intro">
