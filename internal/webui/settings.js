@@ -5,7 +5,7 @@ const pages = {
   "visuals/general": ["General", ""],
   "visuals/hud": ["HUD", ""],
   "visuals/watermark": ["Watermark", ""],
-  "visuals/buffs": ["Buffs", "Track Precise, Super Smoothie and other boosts during a run."],
+  "visuals/buffs": ["Buffs", ""],
   "tools/pre-farm": ["Pre-farm Check", "Get ready for a red or white pollen run."],
   "tools/crafting": ["Crafting Calculator", "See what materials you still need for your next item."],
   config: ["Config", ""],
@@ -30,6 +30,7 @@ function navigate() {
   if (legacyLibrary) imageLibrary.open = true;
   document.getElementById("general-page").hidden = route !== "visuals/general";
   document.getElementById("hud-page").hidden = route !== "visuals/hud";
+  document.getElementById("buffs-page").hidden = route !== "visuals/buffs";
   document.getElementById("config-page").hidden = route !== "config";
   if (route === "config") refreshProfiles();
   placeholder.hidden = !description;
@@ -54,6 +55,7 @@ function navigate() {
 
 const toggle = document.getElementById("visible");
 const glow = document.getElementById("watermark-glow");
+const precision = document.getElementById("precision-detection");
 const form = document.getElementById("watermark-form");
 const hudForm = document.getElementById("hud-form");
 const generalForm = document.getElementById("general-form");
@@ -236,6 +238,7 @@ function preview() {
   font.value = state?.font || "inter";
   accent.value = state?.accent || "honey";
   glow.checked = state?.glow || false;
+  precision.checked = state?.precision || false;
   watermark.dataset.glow = String(state?.glow || false);
   if (state) renderWatermarkBlocks(watermark, { ...state, blocks, text: text.value.trim() || "Bss Visuals" });
   watermark.hidden = !state?.visible || exited || !watermark.childElementCount;
@@ -251,7 +254,7 @@ function setFields() {
 
 function setBusy(value) {
   busy = value;
-  for (const control of [toggle, glow, font, accent, exit, blockKind]) {
+  for (const control of [toggle, glow, precision, font, accent, exit, blockKind]) {
     control.disabled = value || exited;
   }
   text.disabled = topOffset.disabled = !state || exited;
@@ -375,6 +378,7 @@ uploadImage.addEventListener("change", () => {
   reader.readAsDataURL(file);
 });
 glow.addEventListener("change", () => update({ glow: glow.checked }));
+precision.addEventListener("change", () => update({ precision: precision.checked }));
 generalForm.addEventListener("submit", (event) => event.preventDefault());
 font.addEventListener("change", () => update({ font: font.value }));
 accent.addEventListener("change", () => update({ accent: accent.value }));

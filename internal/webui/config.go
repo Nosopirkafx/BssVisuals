@@ -29,16 +29,17 @@ type savedImage struct {
 }
 
 type savedConfig struct {
-	Version int          `json:"version"`
-	Text    string       `json:"text"`
-	Top     int32        `json:"top"`
-	Font    string       `json:"font"`
-	Accent  string       `json:"accent"`
-	Glow    bool         `json:"glow"`
-	Blocks  []string     `json:"blocks"`
-	Images  []savedImage `json:"images"`
-	Pinned  string       `json:"pinned"`
-	NextID  int          `json:"nextImageId"`
+	Version   int          `json:"version"`
+	Text      string       `json:"text"`
+	Top       int32        `json:"top"`
+	Font      string       `json:"font"`
+	Accent    string       `json:"accent"`
+	Glow      bool         `json:"glow"`
+	Precision bool         `json:"precision"`
+	Blocks    []string     `json:"blocks"`
+	Images    []savedImage `json:"images"`
+	Pinned    string       `json:"pinned"`
+	NextID    int          `json:"nextImageId"`
 }
 
 func (s *Session) loadConfig() error {
@@ -129,6 +130,7 @@ func (s *Session) applyAppearance(config savedConfig) {
 	s.watermark.Font = config.Font
 	s.watermark.Accent = config.Accent
 	s.watermark.Glow = config.Glow
+	s.watermark.Precision = config.Precision
 	s.watermark.Blocks = config.Blocks
 }
 
@@ -143,7 +145,7 @@ func (s *Session) saveProfile(path string) error {
 	state := s.watermark
 	config := savedConfig{
 		Version: 1, Text: state.Text, Top: state.Top, Font: state.Font,
-		Accent: state.Accent, Glow: state.Glow, Blocks: state.Blocks,
+		Accent: state.Accent, Glow: state.Glow, Precision: state.Precision, Blocks: state.Blocks,
 		Images: make([]savedImage, 0, len(s.images)), Pinned: s.pinnedImage, NextID: s.nextImageID,
 	}
 	for _, item := range s.images {

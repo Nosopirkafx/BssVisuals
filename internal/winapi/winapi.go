@@ -56,6 +56,8 @@ var (
 	GetCurrentThreadId = kernel32.NewProc("GetCurrentThreadId")
 
 	CreateCompatibleDC    = gdi32.NewProc("CreateCompatibleDC")
+	BitBlt                = gdi32.NewProc("BitBlt")
+	GdiFlush              = gdi32.NewProc("GdiFlush")
 	CreateDIBSection      = gdi32.NewProc("CreateDIBSection")
 	SelectObject          = gdi32.NewProc("SelectObject")
 	DeleteObject          = gdi32.NewProc("DeleteObject")
@@ -110,6 +112,7 @@ const (
 	AC_SRC_ALPHA = 0x01
 
 	DIB_RGB_COLORS = 0
+	SRCCOPY        = 0x00cc0020
 	BI_RGB         = 0
 
 	TRANSPARENT = 1

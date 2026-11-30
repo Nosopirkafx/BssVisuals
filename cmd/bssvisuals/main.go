@@ -10,6 +10,7 @@ import (
 	"bssvisuals/internal/console"
 	"bssvisuals/internal/hud"
 	"bssvisuals/internal/indicator"
+	"bssvisuals/internal/overlay"
 	"bssvisuals/internal/roblox"
 	"bssvisuals/internal/splash"
 	"bssvisuals/internal/webui"
@@ -101,6 +102,9 @@ func main() {
 	if settings != nil {
 		defer settings.Close()
 		hudOptions.Watermark = settings.Watermark
+		stopPrecision := make(chan struct{})
+		defer close(stopPrecision)
+		go overlay.RunPrecision(hwnd, func() bool { return settings.Watermark().Precision }, stopPrecision)
 	}
 
 	// Точка-индикатор появляется сразу и живёт всё время работы.

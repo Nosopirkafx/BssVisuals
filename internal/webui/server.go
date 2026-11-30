@@ -100,18 +100,19 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 	})
 	mux.HandleFunc("PUT /api/watermark", func(w http.ResponseWriter, r *http.Request) {
 		var change struct {
-			Visible *bool     `json:"visible"`
-			Text    *string   `json:"text"`
-			Top     *int32    `json:"top"`
-			Font    *string   `json:"font"`
-			Accent  *string   `json:"accent"`
-			Glow    *bool     `json:"glow"`
-			Blocks  *[]string `json:"blocks"`
+			Visible   *bool     `json:"visible"`
+			Text      *string   `json:"text"`
+			Top       *int32    `json:"top"`
+			Font      *string   `json:"font"`
+			Accent    *string   `json:"accent"`
+			Glow      *bool     `json:"glow"`
+			Precision *bool     `json:"precision"`
+			Blocks    *[]string `json:"blocks"`
 		}
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 		decoder.DisallowUnknownFields()
 		if decoder.Decode(&change) != nil || decoder.Decode(new(any)) != io.EOF ||
-			(change.Visible == nil && change.Text == nil && change.Top == nil && change.Font == nil && change.Accent == nil && change.Glow == nil && change.Blocks == nil) {
+			(change.Visible == nil && change.Text == nil && change.Top == nil && change.Font == nil && change.Accent == nil && change.Glow == nil && change.Blocks == nil && change.Precision == nil) {
 			http.Error(w, "Invalid watermark setting", http.StatusBadRequest)
 			return
 		}
@@ -161,10 +162,13 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		if change.Glow != nil {
 			s.watermark.Glow = *change.Glow
 		}
+		if change.Precision != nil {
+			s.watermark.Precision = *change.Precision
+		}
 		if change.Blocks != nil {
 			s.watermark.Blocks = *change.Blocks
 		}
-		if change.Text != nil || change.Top != nil || change.Font != nil || change.Accent != nil || change.Glow != nil || change.Blocks != nil {
+		if change.Text != nil || change.Top != nil || change.Font != nil || change.Accent != nil || change.Glow != nil || change.Blocks != nil || change.Precision != nil {
 			if err := s.saveConfig(); err != nil {
 				s.watermark = previous
 				s.mu.Unlock()
