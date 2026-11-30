@@ -62,6 +62,8 @@ const generalForm = document.getElementById("general-form");
 const font = document.getElementById("visual-font");
 const accent = document.getElementById("visual-accent");
 const text = document.getElementById("watermark-text");
+const position = document.getElementById("watermark-position");
+const scale = document.getElementById("watermark-scale");
 const topOffset = document.getElementById("watermark-top");
 const exit = document.getElementById("exit");
 const watermark = document.getElementById("watermark");
@@ -239,6 +241,10 @@ function preview() {
   accent.value = state?.accent || "honey";
   glow.checked = state?.glow || false;
   precision.checked = state?.precision || false;
+  position.value = state?.bottom ? "bottom" : "top";
+  scale.value = state?.scale ?? 100;
+  topOffset.disabled = !state || exited || state.bottom;
+  watermark.style.zoom = (state?.scale ?? 100) / 100;
   watermark.dataset.glow = String(state?.glow || false);
   if (state) renderWatermarkBlocks(watermark, { ...state, blocks, text: text.value.trim() || "Bss Visuals" });
   watermark.hidden = !state?.visible || exited || !watermark.childElementCount;
@@ -254,10 +260,11 @@ function setFields() {
 
 function setBusy(value) {
   busy = value;
-  for (const control of [toggle, glow, precision, font, accent, exit, blockKind]) {
+  for (const control of [toggle, glow, precision, font, accent, exit, blockKind, position, scale]) {
     control.disabled = value || exited;
   }
-  text.disabled = topOffset.disabled = !state || exited;
+  text.disabled = !state || exited;
+  topOffset.disabled = !state || exited || state.bottom;
   drawBlockList();
   if (!value && editTimer === null) flushEdits();
 }
@@ -387,6 +394,8 @@ text.addEventListener("input", () => {
   drawBlockList();
   scheduleEdit("text");
 });
+position.addEventListener("change", () => update({ bottom: position.value === "bottom" }));
+scale.addEventListener("change", () => update({ scale: Number(scale.value) }));
 topOffset.addEventListener("input", () => scheduleEdit("top"));
 form.addEventListener("submit", (event) => event.preventDefault());
 hudForm.addEventListener("submit", (event) => event.preventDefault());

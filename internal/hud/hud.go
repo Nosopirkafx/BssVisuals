@@ -232,7 +232,7 @@ func applyRegion(hwnd uintptr, w, h int32) {
 	}
 }
 
-// track держит HUD по центру под верхними шкалами и скрывает его вместе с игрой.
+// track размещает HUD по центру клиента и скрывает его вместе с игрой.
 func track(opts Options, hwnd uintptr, st *sizeState, ready, stop, sizeUpdates <-chan struct{}, view webview2.WebView) {
 	select {
 	case <-ready:
@@ -248,13 +248,13 @@ func track(opts Options, hwnd uintptr, st *sizeState, ready, stop, sizeUpdates <
 	var lastAppearance appearance.Watermark
 
 	for {
-		settings := appearance.Watermark{Visible: true, Text: appearance.WatermarkText, Top: opts.Top, Font: appearance.FontInter,
+		settings := appearance.Watermark{Visible: true, Text: appearance.WatermarkText, Top: opts.Top, Scale: 100, Font: appearance.FontInter,
 			Blocks: appearance.DefaultBlocks(), Sticker: opts.Sticker}
 		if opts.Watermark != nil {
 			settings = opts.Watermark()
 		}
 		if settings.Text != lastAppearance.Text || settings.Font != lastAppearance.Font || settings.Accent != lastAppearance.Accent ||
-			settings.Glow != lastAppearance.Glow || settings.Sticker != lastAppearance.Sticker || !slices.Equal(settings.Blocks, lastAppearance.Blocks) {
+			settings.Scale != lastAppearance.Scale || settings.Glow != lastAppearance.Glow || settings.Sticker != lastAppearance.Sticker || !slices.Equal(settings.Blocks, lastAppearance.Blocks) {
 			payload, _ := json.Marshal(settings)
 			js := "window.setWatermarkAppearance(" + string(payload) + ")"
 			view.Dispatch(func() { view.Eval(js) })
@@ -269,6 +269,11 @@ func track(opts Options, hwnd uintptr, st *sizeState, ready, stop, sizeUpdates <
 				r, ok := roblox.ClientRect(opts.Target)
 				visible = ok && r.W > 0 && r.H > 0
 				next.X = r.X + (r.W-w)/2
+				if settings.Bottom {
+					// На клиенте 1920×1080 пассивки начинаются примерно в 140 px от низа.
+					const hotbarClearance = 150
+					next.Y = max(0, r.H-h-hotbarClearance)
+				}
 				next.Y += r.Y
 			} else {
 				visible = false

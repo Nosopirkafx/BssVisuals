@@ -44,7 +44,7 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		url: "http://" + host, exit: make(chan struct{}),
 		configDir: configDir,
 		watermark: appearance.Watermark{
-			Visible: true, Text: appearance.WatermarkText, Top: top,
+			Visible: true, Text: appearance.WatermarkText, Top: top, Scale: 100,
 			Font: appearance.FontInter, Accent: appearance.AccentHoney,
 			Blocks: appearance.DefaultBlocks(), Sticker: sticker, Started: time.Now().UnixMilli(),
 		},
@@ -103,6 +103,8 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 			Visible   *bool     `json:"visible"`
 			Text      *string   `json:"text"`
 			Top       *int32    `json:"top"`
+			Bottom    *bool     `json:"bottom"`
+			Scale     *int      `json:"scale"`
 			Font      *string   `json:"font"`
 			Accent    *string   `json:"accent"`
 			Glow      *bool     `json:"glow"`
@@ -112,7 +114,7 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 		decoder.DisallowUnknownFields()
 		if decoder.Decode(&change) != nil || decoder.Decode(new(any)) != io.EOF ||
-			(change.Visible == nil && change.Text == nil && change.Top == nil && change.Font == nil && change.Accent == nil && change.Glow == nil && change.Blocks == nil && change.Precision == nil) {
+			(change.Visible == nil && change.Text == nil && change.Top == nil && change.Bottom == nil && change.Scale == nil && change.Font == nil && change.Accent == nil && change.Glow == nil && change.Blocks == nil && change.Precision == nil) {
 			http.Error(w, "Invalid watermark setting", http.StatusBadRequest)
 			return
 		}
@@ -126,6 +128,10 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		}
 		if change.Top != nil && (*change.Top < 0 || *change.Top > 240) {
 			http.Error(w, "Use a top offset between 0 and 240 px", http.StatusBadRequest)
+			return
+		}
+		if change.Scale != nil && !appearance.ValidWatermarkScale(*change.Scale) {
+			http.Error(w, "Unknown watermark scale", http.StatusBadRequest)
 			return
 		}
 		if change.Font != nil {
@@ -153,6 +159,12 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		if change.Top != nil {
 			s.watermark.Top = *change.Top
 		}
+		if change.Bottom != nil {
+			s.watermark.Bottom = *change.Bottom
+		}
+		if change.Scale != nil {
+			s.watermark.Scale = *change.Scale
+		}
 		if change.Font != nil {
 			s.watermark.Font = *change.Font
 		}
@@ -168,7 +180,7 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		if change.Blocks != nil {
 			s.watermark.Blocks = *change.Blocks
 		}
-		if change.Text != nil || change.Top != nil || change.Font != nil || change.Accent != nil || change.Glow != nil || change.Blocks != nil || change.Precision != nil {
+		if change.Text != nil || change.Top != nil || change.Bottom != nil || change.Scale != nil || change.Font != nil || change.Accent != nil || change.Glow != nil || change.Blocks != nil || change.Precision != nil {
 			if err := s.saveConfig(); err != nil {
 				s.watermark = previous
 				s.mu.Unlock()

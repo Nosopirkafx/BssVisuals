@@ -61,7 +61,7 @@ Go, один `.exe`, `CGO_ENABLED=0`. Без инъекций, чтения па
 | UI | WebView2 Runtime; проверено на `158.0.4370.45` |
 | HUD | HTML/CSS, непрозрачный `#0F1014`, WebView2, topmost, click-through |
 | Точка | нативное layered-окно `10×10`, жёлтая с чёрной обводкой |
-| Верх HUD | `--hud-top 58` по умолчанию (фиксированный отступ) |
+| Позиция и размер HUD | `Top` (100 px для новых настроек) или `Bottom`, размер от `0.75×` до `1.5×` |
 | Фокус | HUD и точка видны только при foreground Roblox; метрики на паузе |
 | FPS | ETW DXGI; при отсутствии admin — `N/A FPS`, без UAC |
 | Пинг | IP из лога Roblox + ICMP; UDP-таблица — проверка сокета; fallback TCP `net`; иначе `N/A` |

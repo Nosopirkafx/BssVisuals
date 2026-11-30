@@ -32,6 +32,8 @@ type savedConfig struct {
 	Version   int          `json:"version"`
 	Text      string       `json:"text"`
 	Top       int32        `json:"top"`
+	Bottom    bool         `json:"bottom"`
+	Scale     int          `json:"scale"`
 	Font      string       `json:"font"`
 	Accent    string       `json:"accent"`
 	Glow      bool         `json:"glow"`
@@ -112,13 +114,13 @@ func (s *Session) loadConfig() error {
 }
 
 func decodeConfig(data []byte) (savedConfig, error) {
-	var config savedConfig
+	config := savedConfig{Scale: 100}
 	if err := json.Unmarshal(data, &config); err != nil {
 		return config, err
 	}
 	if config.Version != 1 || config.Blocks == nil || config.Images == nil ||
 		!validBlocks(config.Blocks) || !validWatermarkText(config.Text) ||
-		!appearance.ValidFont(config.Font) || !validAccent(config.Accent) {
+		!appearance.ValidWatermarkScale(config.Scale) || !appearance.ValidFont(config.Font) || !validAccent(config.Accent) {
 		return config, errors.New("invalid or unsupported configuration")
 	}
 	return config, nil
@@ -127,6 +129,8 @@ func decodeConfig(data []byte) (savedConfig, error) {
 func (s *Session) applyAppearance(config savedConfig) {
 	s.watermark.Text = config.Text
 	s.watermark.Top = config.Top
+	s.watermark.Bottom = config.Bottom
+	s.watermark.Scale = config.Scale
 	s.watermark.Font = config.Font
 	s.watermark.Accent = config.Accent
 	s.watermark.Glow = config.Glow
@@ -144,7 +148,7 @@ func (s *Session) saveConfig() error {
 func (s *Session) saveProfile(path string) error {
 	state := s.watermark
 	config := savedConfig{
-		Version: 1, Text: state.Text, Top: state.Top, Font: state.Font,
+		Version: 1, Text: state.Text, Top: state.Top, Bottom: state.Bottom, Scale: state.Scale, Font: state.Font,
 		Accent: state.Accent, Glow: state.Glow, Precision: state.Precision, Blocks: state.Blocks,
 		Images: make([]savedImage, 0, len(s.images)), Pinned: s.pinnedImage, NextID: s.nextImageID,
 	}

@@ -39,6 +39,7 @@
 
   .wm {
     display: inline-flex;
+    flex: none;
     align-items: center;
     gap: 10px;
     height: 38px;
@@ -88,6 +89,7 @@
       document.body.dataset.font = state.font;
       document.body.dataset.accent = state.accent;
       document.getElementById('wm').dataset.glow = String(state.glow);
+      document.getElementById('wm').style.zoom = state.scale / 100;
       reportHudSize();
       document.fonts.ready.then(reportHudSize);
     };

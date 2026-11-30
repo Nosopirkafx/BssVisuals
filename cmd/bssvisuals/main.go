@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"bssvisuals/internal/appearance"
 	"bssvisuals/internal/console"
 	"bssvisuals/internal/hud"
 	"bssvisuals/internal/indicator"
@@ -25,7 +26,7 @@ func main() {
 	showVersion := flag.Bool("version", false, "print version and exit")
 	demo := flag.Bool("demo", false, "show the running dot on the primary screen (UI test)")
 	hudDemo := flag.Bool("hud-demo", false, "show the watermark HUD on the primary screen (UI test)")
-	hudTop := flag.Int("hud-top", 58, "watermark top offset in px from the Roblox client top")
+	hudTop := flag.Int("hud-top", appearance.DefaultWatermarkTop, "watermark top offset in px from the Roblox client top")
 	flag.Parse()
 
 	if *showVersion {

@@ -64,7 +64,7 @@ go build -trimpath -ldflags "-s -w" -o BssVisuals.exe ./cmd/bssvisuals
 Файл: `cmd/bssvisuals/main.go`, флаг:
 
 ```go
-hudTop := flag.Int("hud-top", 58, "watermark top offset in px from the Roblox client top")
+hudTop := flag.Int("hud-top", appearance.DefaultWatermarkTop, "watermark top offset in px from the Roblox client top")
 ```
 
 - `Top` — фиксированный отступ от верха клиента, не auto-anchor.
