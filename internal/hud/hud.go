@@ -7,6 +7,9 @@ import (
 	"encoding/base64"
 	"fmt"
 	"math/rand"
+	"net/url"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -133,7 +136,24 @@ func Run(opts Options) {
 		return
 	}
 
-	w.SetHtml(html)
+	// NavigateToString ограничен 2 МБ. Встроенные шрифты загружаем
+	// вместе со страницей из временного локального файла.
+	page, err := os.CreateTemp("", "bssvisuals-hud-*.html")
+	if err != nil {
+		fmt.Println("  [hud] page unavailable")
+		w.Destroy()
+		return
+	}
+	defer os.Remove(page.Name())
+	_, writeErr := page.WriteString(html)
+	closeErr := page.Close()
+	if writeErr != nil || closeErr != nil {
+		fmt.Println("  [hud] page unavailable")
+		w.Destroy()
+		return
+	}
+	address := url.URL{Scheme: "file", Path: "/" + filepath.ToSlash(page.Name())}
+	w.Navigate(address.String())
 
 	stop := make(chan struct{})
 	if showWebsitePing && opts.Target != 0 {
