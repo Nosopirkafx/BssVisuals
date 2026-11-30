@@ -9,7 +9,9 @@ import (
 )
 
 func TestWatermarkSession(t *testing.T) {
-	session, err := Start("data:image/webp;base64,AA==", []byte("logo"), 58, nil)
+	session, err := Start("data:image/webp;base64,AA==", []byte("logo"), 58, nil, map[string]string{
+		"Bee": "data:image/webp;base64,AA==", "Bear": "data:image/webp;base64,AQ==",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,6 +82,25 @@ func TestWatermarkSession(t *testing.T) {
 	}
 	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"glow":false}`); code != 200 || session.Watermark().Glow {
 		t.Fatalf("glow not disabled: HTTP %d", code)
+	}
+	if code, body := request("PUT", "/api/watermark", session.URL(), `{"blocks":["clock","image","text","latency"]}`); code != 200 ||
+		!strings.Contains(body, `"blocks":["clock","image","text","latency"]`) {
+		t.Fatalf("block order not applied: HTTP %d %s", code, body)
+	}
+	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"blocks":["clock","clock"]}`); code != 400 {
+		t.Fatalf("duplicate block accepted: HTTP %d", code)
+	}
+	if code, _ := request("PUT", "/api/library", session.URL(), `{"id":"Bee","enabled":false}`); code != 200 ||
+		session.Watermark().Sticker != "data:image/webp;base64,AQ==" {
+		t.Fatalf("disabled image was selected: HTTP %d", code)
+	}
+	if code, _ := request("PUT", "/api/library", session.URL(), `{"id":"Bee","pin":true}`); code != 200 ||
+		session.Watermark().Sticker != "data:image/webp;base64,AA==" {
+		t.Fatalf("pinned image was not selected: HTTP %d", code)
+	}
+	if code, body := request("PUT", "/api/library", session.URL(), `{"name":"Pixel.png","src":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP1sAAAAASUVORK5CYII="}`); code != 200 ||
+		!strings.Contains(body, "Pixel.png") {
+		t.Fatalf("custom image was not added: HTTP %d %s", code, body)
 	}
 	if code, _ := request("POST", "/api/exit", session.URL(), `{}`); code != 204 {
 		t.Fatalf("exit failed: HTTP %d", code)

@@ -77,7 +77,7 @@ func main() {
 	quit := watchRoblox(hwnd)
 
 	sticker := hud.RandomSticker()
-	settings, err := webui.Start(sticker, hud.Logo(), int32(*hudTop), hudUpdates)
+	settings, err := webui.Start(sticker, hud.Logo(), int32(*hudTop), hudUpdates, hud.Stickers())
 	if err != nil {
 		fmt.Printf("  [webui] settings unavailable: %v\n", err)
 	}

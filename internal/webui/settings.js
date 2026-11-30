@@ -5,6 +5,7 @@ const pages = {
   "visuals/general": ["General", ""],
   "visuals/hud": ["HUD", ""],
   "visuals/watermark": ["Watermark", ""],
+  "visuals/library": ["Library", ""],
   "visuals/buffs": ["Buffs", "Track Precise, Super Smoothie and other boosts during a run."],
   "tools/pre-farm": ["Pre-farm Check", "Get ready for a red or white pollen run."],
   "tools/crafting": ["Crafting Calculator", "See what materials you still need for your next item."],
@@ -26,6 +27,8 @@ function navigate() {
 
   homePage.hidden = route !== "home";
   editorPage.hidden = route !== "visuals/watermark";
+  document.getElementById("library-page").hidden = route !== "visuals/library";
+  if (route === "visuals/library") loadLibrary();
   document.getElementById("general-page").hidden = route !== "visuals/general";
   document.getElementById("hud-page").hidden = route !== "visuals/hud";
   placeholder.hidden = !description;
@@ -61,14 +64,114 @@ const apply = document.getElementById("apply");
 const applyHUD = document.getElementById("apply-hud");
 const exit = document.getElementById("exit");
 const watermark = document.getElementById("watermark");
-const sticker = document.getElementById("sticker");
+const blockList = document.getElementById("block-list");
+const blockKind = document.getElementById("block-kind");
+const addBlock = document.getElementById("add-block");
+const images = document.getElementById("library-images");
+const randomImage = document.getElementById("random-image");
+const uploadImage = document.getElementById("upload-image");
 const previewStatus = document.getElementById("preview-status");
-const previewText = document.getElementById("preview-text");
 const status = document.getElementById("status");
 const jsonHeaders = { "Content-Type": "application/json" };
 let state = null;
 let busy = false;
 let exited = false;
+let blocks = [];
+let libraryBusy = false;
+let blocksDirty = false;
+
+function drawBlockList() {
+  blockList.replaceChildren();
+  for (const [index, kind] of blocks.entries()) {
+    const row = document.createElement("li");
+    const title = document.createElement("span");
+    title.textContent = Array.from(blockKind.options).find((option) => option.value === kind).textContent;
+    row.append(title);
+    for (const [label, action, disabled] of [
+      ["Up", () => moveBlock(index, index - 1), index === 0],
+      ["Down", () => moveBlock(index, index + 1), index === blocks.length - 1],
+      ["Remove", () => { blocks.splice(index, 1); refreshBlocks(); }, false],
+    ]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.setAttribute("aria-label", label + " " + title.textContent);
+      button.disabled = disabled || busy || exited;
+      button.addEventListener("click", action);
+      row.append(button);
+    }
+    blockList.append(row);
+  }
+  for (const option of blockKind.options) option.disabled = !option.value || blocks.includes(option.value);
+  if (!blockKind.value || blockKind.selectedOptions[0]?.disabled) {
+    blockKind.value = Array.from(blockKind.options).find((option) => !option.disabled)?.value || "";
+  }
+  addBlock.disabled = busy || exited || !blockKind.value;
+  document.getElementById("latency-note").hidden = !blocks.includes("latency");
+  text.required = blocks.includes("text");
+  text.hidden = !text.required;
+  document.querySelector('label[for="watermark-text"]').hidden = !text.required;
+}
+
+function moveBlock(from, to) {
+  const [block] = blocks.splice(from, 1);
+  blocks.splice(to, 0, block);
+  refreshBlocks();
+}
+
+function refreshBlocks() {
+  blocksDirty = true;
+  drawBlockList();
+  preview();
+}
+
+async function loadLibrary(change) {
+  if (libraryBusy || exited) return;
+  libraryBusy = true;
+  randomImage.disabled = uploadImage.disabled = true;
+  for (const control of images.querySelectorAll("button, input")) control.disabled = true;
+  try {
+    const response = await fetch("/api/library", change ? {
+      method: "PUT", headers: jsonHeaders, body: JSON.stringify(change),
+    } : {});
+    if (!response.ok) throw new Error((await response.text()).trim());
+    const library = await response.json();
+    if (state) {
+      state.sticker = library.sticker;
+      preview();
+    }
+    images.replaceChildren();
+    for (const item of library.images || []) {
+      const card = document.createElement("div");
+      card.className = "library-card";
+      const image = document.createElement("img");
+      image.src = item.src;
+      image.alt = "";
+      const name = document.createElement("strong");
+      name.textContent = item.name;
+      const label = document.createElement("label");
+      const enabled = document.createElement("input");
+      enabled.type = "checkbox";
+      enabled.checked = item.enabled;
+      label.append(enabled, " Include in random selection");
+      enabled.addEventListener("change", () => loadLibrary({ id: item.id, enabled: enabled.checked }));
+      const use = document.createElement("button");
+      use.type = "button";
+      use.textContent = library.pinned === item.id ? "Selected" : "Use this image";
+      use.disabled = library.pinned === item.id;
+      use.addEventListener("click", () => loadLibrary({ id: item.id, pin: true }));
+      card.append(image, name, label, use);
+      images.append(card);
+    }
+    status.textContent = "";
+  } catch (error) {
+    status.textContent = error.message;
+    for (const control of images.querySelectorAll("button, input")) control.disabled = false;
+  } finally {
+    libraryBusy = false;
+    randomImage.disabled = uploadImage.disabled = exited;
+  }
+}
 
 function preview() {
   document.documentElement.dataset.font = state?.font || "inter";
@@ -77,27 +180,29 @@ function preview() {
   accent.value = state?.accent || "honey";
   glow.checked = state?.glow || false;
   watermark.dataset.glow = String(state?.glow || false);
-  watermark.hidden = !state?.visible || exited;
-  previewText.textContent = text.value.trim() || "Bss Visuals";
+  if (state) renderWatermarkBlocks(watermark, { ...state, blocks, text: text.value.trim() || "Bss Visuals" });
+  watermark.hidden = !state?.visible || exited || !watermark.childElementCount;
   previewStatus.textContent = exited ? "Session ended" : state?.visible ? "Visible" : "Hidden";
 }
 
 function setFields() {
   toggle.checked = state.visible;
   text.value = state.text;
+  blocks = [...state.blocks];
   topOffset.value = state.top;
 }
 
 function setBusy(value) {
   busy = value;
-  for (const control of [toggle, glow, text, topOffset, apply, applyHUD, font, accent, exit]) {
+  for (const control of [toggle, glow, text, topOffset, apply, applyHUD, font, accent, exit, blockKind]) {
     control.disabled = value || exited;
   }
+  drawBlockList();
 }
 
 async function load() {
   if (busy || exited) return;
-  const draft = state && (text.value !== state.text || topOffset.valueAsNumber !== state.top);
+  const draft = state && (blocksDirty || text.value !== state.text || topOffset.valueAsNumber !== state.top);
   setBusy(true);
   try {
     const response = await fetch("/api/watermark");
@@ -105,10 +210,6 @@ async function load() {
     state = await response.json();
     if (draft) toggle.checked = state.visible;
     else setFields();
-    if (state.sticker) {
-      sticker.src = state.sticker;
-      sticker.hidden = false;
-    }
     status.textContent = "";
   } catch {
     exited = true;
@@ -131,6 +232,7 @@ async function update(change) {
     if (!response.ok) throw new Error((await response.text()).trim());
     state = await response.json();
     if ("text" in change) text.value = state.text;
+    if ("blocks" in change) { blocks = [...state.blocks]; blocksDirty = false; }
     if ("top" in change) topOffset.value = state.top;
   } catch (error) {
     status.textContent = error.message === "Failed to fetch"
@@ -144,6 +246,26 @@ async function update(change) {
 }
 
 toggle.addEventListener("change", () => update({ visible: toggle.checked }));
+addBlock.addEventListener("click", () => {
+  if (blockKind.value && !blocks.includes(blockKind.value)) {
+    blocks.push(blockKind.value);
+    refreshBlocks();
+  }
+});
+randomImage.addEventListener("click", () => loadLibrary({ pin: false }));
+uploadImage.addEventListener("change", () => {
+  const file = uploadImage.files[0];
+  uploadImage.value = "";
+  if (!file) return;
+  if (file.size > 512 * 1024) {
+    status.textContent = "Choose an image up to 512 KB.";
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => loadLibrary({ name: file.name, src: reader.result });
+  reader.onerror = () => { status.textContent = "Could not read the image."; };
+  reader.readAsDataURL(file);
+});
 glow.addEventListener("change", () => update({ glow: glow.checked }));
 generalForm.addEventListener("submit", (event) => event.preventDefault());
 font.addEventListener("change", () => update({ font: font.value }));
@@ -151,7 +273,9 @@ accent.addEventListener("change", () => update({ accent: accent.value }));
 form.addEventListener("input", preview);
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-  update({ text: text.value });
+  const change = { blocks };
+  if (blocks.includes("text")) change.text = text.value;
+  update(change);
 });
 hudForm.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -180,5 +304,8 @@ exit.addEventListener("click", async () => {
 
 window.addEventListener("hashchange", navigate);
 window.addEventListener("focus", load);
+setInterval(() => {
+  if (state && !watermark.hidden) updateWatermarkClocks(watermark, state.started);
+}, 1000);
 navigate();
 load();

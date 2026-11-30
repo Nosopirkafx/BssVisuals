@@ -20,16 +20,18 @@ import (
 var assets embed.FS
 
 type Session struct {
-	url       string
-	server    *http.Server
-	mu        sync.Mutex
-	watermark appearance.Watermark
-	exit      chan struct{}
-	once      sync.Once
+	url         string
+	server      *http.Server
+	mu          sync.Mutex
+	watermark   appearance.Watermark
+	exit        chan struct{}
+	once        sync.Once
+	images      []libraryImage
+	pinnedImage string
 }
 
 // Start открывает настройки на локальном порту до завершения приложения.
-func Start(sticker string, logo []byte, top int32, updates chan<- struct{}) (*Session, error) {
+func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, builtins ...map[string]string) (*Session, error) {
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
@@ -40,10 +42,20 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}) (*Se
 		watermark: appearance.Watermark{
 			Visible: true, Text: appearance.WatermarkText, Top: top,
 			Font: appearance.FontInter, Accent: appearance.AccentHoney,
+			Blocks: appearance.DefaultBlocks(), Sticker: sticker, Started: time.Now().UnixMilli(),
 		},
 	}
 
 	mux := http.NewServeMux()
+	if len(builtins) != 0 {
+		s.registerLibrary(mux, builtins[0], updates)
+	} else {
+		s.registerLibrary(mux, nil, updates)
+	}
+	mux.HandleFunc("GET /blocks.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		io.WriteString(w, appearance.BlockRenderer)
+	})
 	for path, name := range map[string]string{
 		"/{$}": "index.html", "/settings.css": "settings.css", "/settings.js": "settings.js",
 	} {
@@ -79,24 +91,22 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}) (*Se
 	})
 	mux.HandleFunc("GET /api/watermark", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(struct {
-			appearance.Watermark
-			Sticker string `json:"sticker"`
-		}{s.Watermark(), sticker})
+		json.NewEncoder(w).Encode(s.Watermark())
 	})
 	mux.HandleFunc("PUT /api/watermark", func(w http.ResponseWriter, r *http.Request) {
 		var change struct {
-			Visible *bool   `json:"visible"`
-			Text    *string `json:"text"`
-			Top     *int32  `json:"top"`
-			Font    *string `json:"font"`
-			Accent  *string `json:"accent"`
-			Glow    *bool   `json:"glow"`
+			Visible *bool     `json:"visible"`
+			Text    *string   `json:"text"`
+			Top     *int32    `json:"top"`
+			Font    *string   `json:"font"`
+			Accent  *string   `json:"accent"`
+			Glow    *bool     `json:"glow"`
+			Blocks  *[]string `json:"blocks"`
 		}
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 		decoder.DisallowUnknownFields()
 		if decoder.Decode(&change) != nil || decoder.Decode(new(any)) != io.EOF ||
-			(change.Visible == nil && change.Text == nil && change.Top == nil && change.Font == nil && change.Accent == nil && change.Glow == nil) {
+			(change.Visible == nil && change.Text == nil && change.Top == nil && change.Font == nil && change.Accent == nil && change.Glow == nil && change.Blocks == nil) {
 			http.Error(w, "Invalid watermark setting", http.StatusBadRequest)
 			return
 		}
@@ -126,6 +136,20 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}) (*Se
 				return
 			}
 		}
+		if change.Blocks != nil {
+			seen := map[string]bool{}
+			for _, kind := range *change.Blocks {
+				switch kind {
+				case "image", "text", "clock", "session", "latency":
+					if !seen[kind] {
+						seen[kind] = true
+						continue
+					}
+				}
+				http.Error(w, "Choose each supported block at most once", http.StatusBadRequest)
+				return
+			}
+		}
 		s.mu.Lock()
 		if change.Visible != nil {
 			s.watermark.Visible = *change.Visible
@@ -144,6 +168,9 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}) (*Se
 		}
 		if change.Glow != nil {
 			s.watermark.Glow = *change.Glow
+		}
+		if change.Blocks != nil {
+			s.watermark.Blocks = *change.Blocks
 		}
 		state := s.watermark
 		s.mu.Unlock()

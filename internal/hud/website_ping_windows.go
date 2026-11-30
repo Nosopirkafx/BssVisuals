@@ -6,16 +6,15 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"time"
 
+	"bssvisuals/internal/appearance"
 	webview2 "github.com/jchv/go-webview2"
 )
 
-// showWebsitePing включает задержку до сайта Roblox в ватермарке.
-const showWebsitePing = false
-
-func updateWebsitePing(target uintptr, ready, stop <-chan struct{}, w webview2.WebView) {
+func updateWebsitePing(target uintptr, ready, stop <-chan struct{}, w webview2.WebView, watermark func() appearance.Watermark) {
 	select {
 	case <-stop:
 		return
@@ -30,7 +29,8 @@ func updateWebsitePing(target uintptr, ready, stop <-chan struct{}, w webview2.W
 			return
 		case <-ticker.C:
 		}
-		if !alive(target) || !isForeground(target) {
+		state := watermark()
+		if !state.Visible || !slices.Contains(state.Blocks, "latency") || !alive(target) || !isForeground(target) {
 			continue
 		}
 		label := websitePingLabel()

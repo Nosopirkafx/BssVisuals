@@ -5,13 +5,14 @@ package hud
 import (
 	"embed"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"math/rand"
 	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -156,8 +157,8 @@ func Run(opts Options) {
 	w.Navigate(address.String())
 
 	stop := make(chan struct{})
-	if showWebsitePing && opts.Target != 0 {
-		go updateWebsitePing(opts.Target, ready, stop, w)
+	if opts.Target != 0 && opts.Watermark != nil {
+		go updateWebsitePing(opts.Target, ready, stop, w, opts.Watermark)
 	}
 	go track(opts, hwnd, st, ready, stop, sizeUpdates, w)
 
@@ -244,24 +245,25 @@ func track(opts Options, hwnd uintptr, st *sizeState, ready, stop, sizeUpdates <
 	var last roblox.Rect
 	var lastClick time.Time
 	shown := false
-	lastText, lastFont, lastAccent := appearance.WatermarkText, appearance.FontInter, ""
-	lastGlow := false
+	var lastAppearance appearance.Watermark
 
 	for {
-		settings := appearance.Watermark{Visible: true, Text: appearance.WatermarkText, Top: opts.Top, Font: appearance.FontInter}
+		settings := appearance.Watermark{Visible: true, Text: appearance.WatermarkText, Top: opts.Top, Font: appearance.FontInter,
+			Blocks: appearance.DefaultBlocks(), Sticker: opts.Sticker}
 		if opts.Watermark != nil {
 			settings = opts.Watermark()
 		}
-		if settings.Text != lastText || settings.Font != lastFont || settings.Accent != lastAccent || settings.Glow != lastGlow {
-			js := "window.setWatermarkAppearance(" + strconv.Quote(settings.Text) + ", " + strconv.Quote(settings.Font) + ", " + strconv.Quote(settings.Accent) + ", " + strconv.FormatBool(settings.Glow) + ")"
+		if settings.Text != lastAppearance.Text || settings.Font != lastAppearance.Font || settings.Accent != lastAppearance.Accent ||
+			settings.Glow != lastAppearance.Glow || settings.Sticker != lastAppearance.Sticker || !slices.Equal(settings.Blocks, lastAppearance.Blocks) {
+			payload, _ := json.Marshal(settings)
+			js := "window.setWatermarkAppearance(" + string(payload) + ")"
 			view.Dispatch(func() { view.Eval(js) })
-			lastText, lastFont = settings.Text, settings.Font
-			lastAccent = settings.Accent
-			lastGlow = settings.Glow
+			lastAppearance = settings
 		}
 		w, h := st.size()
 		next := roblox.Rect{W: w, H: h, Y: settings.Top}
-		visible := w > 0 && h > 0 && settings.Visible
+		visible := w > 0 && h > 0 && settings.Visible && (len(settings.Blocks) > 1 ||
+			(len(settings.Blocks) == 1 && (settings.Blocks[0] != "image" || settings.Sticker != "")))
 		if opts.Target != 0 {
 			if visible && alive(opts.Target) && isForeground(opts.Target) {
 				r, ok := roblox.ClientRect(opts.Target)
@@ -359,6 +361,21 @@ func Logo() []byte {
 	return data
 }
 
+// Stickers возвращает встроенные изображения для библиотеки настроек.
+func Stickers() map[string]string {
+	result := make(map[string]string)
+	for name, file := range map[string]string{
+		"Photon Bee":         "Hivesticker_flying_photon_bee.webp",
+		"Honey Bee Bear":     "Hivesticker_honey_bee_bear.webp",
+		"Festive Pufferfish": "Hivesticker_festive_pufferfish.webp",
+	} {
+		if data, err := assets.ReadFile("stickers/" + file); err == nil {
+			result[name] = "data:image/webp;base64," + base64.StdEncoding.EncodeToString(data)
+		}
+	}
+	return result
+}
+
 // RandomSticker выбирает стикер для HUD и его предпросмотра.
 func RandomSticker() string {
 	entries, err := assets.ReadDir("stickers")
@@ -395,13 +412,9 @@ func buildHTML(sticker string) (string, error) {
 	if sticker != "" {
 		image = `<img src="` + sticker + `" alt="">`
 	}
-	ping := ""
-	if showWebsitePing {
-		ping = `<span class="ping-separator">|</span><span id="ping">N/A</span>`
-	}
 	return strings.NewReplacer(
 		"{{STICKER}}", image,
-		"{{PING}}", ping,
+		"{{RENDERER}}", appearance.BlockRenderer,
 		"{{INTER}}", base64.StdEncoding.EncodeToString(appearance.Inter),
 		"{{FONTS}}", appearance.FontCSS(true),
 	).Replace(string(tmpl)), nil

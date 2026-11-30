@@ -6,6 +6,7 @@
   <title>Home · BSS Visuals</title>
   <link rel="stylesheet" href="/settings.css">
   <link rel="stylesheet" href="/fonts.css">
+  <script src="/blocks.js" defer></script>
   <script src="/settings.js" defer></script>
 </head>
 <body>
@@ -31,6 +32,7 @@
       <a href="#visuals/general">General</a>
       <a href="#visuals/hud">HUD</a>
       <a href="#visuals/watermark">Watermark</a>
+      <a href="#visuals/library">Library</a>
       <a href="#visuals/buffs">Buffs</a>
     </nav>
     <nav class="subnav" data-subnav="tools" aria-label="Tools" hidden>
@@ -120,6 +122,20 @@
           </label>
           <label for="watermark-text">Text</label>
           <input id="watermark-text" type="text" value="Bss Visuals" maxlength="32" required disabled>
+          <label for="block-kind">Add a block</label>
+          <div class="block-controls">
+            <select id="block-kind" disabled>
+              <option value="" disabled>All blocks added</option>
+              <option value="image">Image</option>
+              <option value="text">Custom text</option>
+              <option value="clock">Local time</option>
+              <option value="session">Session time</option>
+              <option value="latency">Roblox website latency</option>
+            </select>
+            <button id="add-block" type="button" disabled>Add</button>
+          </div>
+          <ol id="block-list" class="module-list" aria-label="Watermark blocks"></ol>
+          <p class="help" id="latency-note" hidden>Measures the connection to www.roblox.com. In-game latency may differ.</p>
           <button id="apply" class="primary-action" type="submit" disabled>Apply changes</button>
         </form>
       </section>
@@ -130,14 +146,23 @@
         </div>
         <div class="preview-stage">
           <div class="watermark-preview">
-            <div id="watermark" class="watermark" hidden>
-              <img id="sticker" width="28" height="28" alt="" hidden>
-              <span id="preview-text">Bss Visuals</span>
-            </div>
+            <div id="watermark" class="watermark" hidden></div>
           </div>
         </div>
       </section>
     </div>
+    </section>
+    <section id="library-page" hidden>
+      <div class="intro">
+        <h1>Library</h1>
+        <p>Choose an image for the watermark or let it pick from the enabled images.</p>
+      </div>
+      <div class="library-actions">
+        <button id="random-image" type="button" class="primary-action" disabled>Use random image</button>
+        <label class="upload-label">Upload image <input id="upload-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled></label>
+      </div>
+      <p class="help">PNG, JPEG, WebP or GIF · up to 512 KB · current session</p>
+      <div id="library-images" class="library-grid"></div>
     </section>
     <section id="placeholder-page" hidden>
       <div class="intro">

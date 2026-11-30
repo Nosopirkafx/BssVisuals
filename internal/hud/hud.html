@@ -57,12 +57,13 @@
     filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 35%, transparent));
   }
 
-  .name {
+  .name, .block-label {
     font-size: 15px;
     font-weight: 600;
     letter-spacing: -0.01em;
     color: var(--accent);
   }
+  .block-separator { color: rgba(255, 255, 255, 0.55); }
 
   .ping-separator { color: rgba(255, 255, 255, 0.22); }
   #ping { font-size: 14px; font-weight: 500; color: #E2E4E9; }
@@ -71,7 +72,7 @@
     box-shadow: inset 0 0 9px color-mix(in srgb, var(--accent) 38%, transparent),
                 inset 0 0 2px var(--accent);
   }
-  body[data-glow="true"] .name {
+  body[data-glow="true"] :is(.name, .block-label) {
     text-shadow: 0 0 6px color-mix(in srgb, var(--accent) 65%, transparent);
   }
   body[data-glow="true"] .wm img {
@@ -103,9 +104,10 @@
   <div class="wm" id="wm">
     {{STICKER}}
     <span class="name" id="watermark-text">Bss Visuals</span>
-    {{PING}}
   </div>
   <script>
+    {{RENDERER}}
+    var started = Date.now();
     function reportHudSize() {
       var el = document.getElementById('wm');
       if (!el) return;
@@ -115,21 +117,29 @@
       }
     }
 
-    window.setWatermarkAppearance = function (value, font, accent, glow) {
-      document.getElementById('watermark-text').textContent = value;
-      document.body.dataset.font = font;
-      document.body.dataset.accent = accent;
-      document.body.dataset.glow = String(glow);
+    window.setWatermarkAppearance = function (state) {
+      started = state.started || Date.now();
+      renderWatermarkBlocks(document.getElementById('wm'), state);
+      document.body.dataset.font = state.font;
+      document.body.dataset.accent = state.accent;
+      document.body.dataset.glow = String(state.glow);
       reportHudSize();
       document.fonts.ready.then(reportHudSize);
     };
 
     window.setWebsitePing = function (value) {
-      var el = document.getElementById('ping');
+      var el = document.querySelector('[data-block="latency"]');
       if (!el) return;
       el.textContent = value;
       reportHudSize();
     };
+    setInterval(function () {
+      var wm = document.getElementById('wm');
+      if (wm.querySelector('[data-block="clock"], [data-block="session"]')) {
+        updateWatermarkClocks(wm, started);
+        reportHudSize();
+      }
+    }, 1000);
 
     reportHudSize();
     window.addEventListener('load', function () {
