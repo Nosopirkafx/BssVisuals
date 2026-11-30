@@ -42,10 +42,19 @@
     <section id="config-page" hidden>
       <div class="intro">
         <h1>Config</h1>
-        <p>Load a profile to apply its appearance. Edits are saved to Default.json.</p>
+        <p>Save your current setup as a profile or load one from the list.</p>
       </div>
-      <button id="open-profiles-folder" type="button" class="primary-action">Open profiles folder</button>
+      <div class="profile-toolbar">
+        <button id="new-profile" type="button" class="primary-action" aria-expanded="false" aria-controls="new-profile-form">New profile</button>
+        <button id="open-profiles-folder" type="button" class="profile-action">Open profiles folder</button>
+      </div>
+      <form id="new-profile-form" class="profile-edit" hidden>
+        <input id="new-profile-name" aria-label="New profile name" placeholder="Profile name" maxlength="100" required>
+        <button type="submit" class="profile-action">Create</button>
+        <button id="cancel-new-profile" type="button" class="profile-action">Cancel</button>
+      </form>
       <ul id="profile-files" class="profile-files" aria-label="Configuration files"></ul>
+      <p id="profile-result" class="status profile-result" role="status"></p>
     </section>
     <section id="home-page">
       <div class="intro">

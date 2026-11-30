@@ -279,7 +279,7 @@ function flushEdits() {
     change.top = topOffset.valueAsNumber;
   }
   pendingEdits.clear();
-  if (Object.keys(change).length) update(change);
+  if (Object.keys(change).length) return update(change);
 }
 
 async function load() {
@@ -426,6 +426,7 @@ setInterval(() => {
 navigate();
 load();
 async function refreshProfiles() {
+  if (profileFiles.querySelector('.profile-edit')) return;
   try {
     const response = await fetch("/api/profiles");
     if (!response.ok) throw new Error((await response.text()).trim());
@@ -436,18 +437,24 @@ async function refreshProfiles() {
       const label = document.createElement("span");
       label.textContent = name;
       row.append(label);
-      if (name.toLowerCase() === "default.json") {
-        const current = document.createElement("small");
-        current.textContent = "Current settings";
-        row.append(current);
-      } else {
+      const actions = document.createElement("div");
+      actions.className = "profile-actions";
+      for (const action of ["Load", "Save", "Rename", "Delete"]) {
         const button = document.createElement("button");
         button.type = "button";
-        button.textContent = "Load";
-        button.setAttribute("aria-label", "Load " + name);
-        button.addEventListener("click", () => loadProfile(name, button));
-        row.append(button);
+        button.textContent = action;
+        button.setAttribute("aria-label", action + " " + name);
+        button.addEventListener("click", async () => {
+          if (action === "Rename") {
+            editProfileName(name, row);
+            return;
+          }
+          if (action === "Delete" && !confirm("Delete " + name + "?")) return;
+          await changeProfile(action.toLowerCase(), { name });
+        });
+        actions.append(button);
       }
+      row.append(actions);
       profileFiles.append(row);
     }
     if (!names.length) {
@@ -460,26 +467,94 @@ async function refreshProfiles() {
   }
 }
 
-async function loadProfile(name, button) {
+function profileName(value) {
+  const name = value.trim();
+  return /\.json$/i.test(name) ? name : name + ".json";
+}
+
+function editProfileName(name, row) {
   if (busy || exited) return;
-  setBusy(true);
-  button.disabled = true;
-  try {
-    const response = await fetch("/api/profiles/load", {
-      method: "POST", headers: jsonHeaders, body: JSON.stringify({ name }),
-    });
-    if (!response.ok) throw new Error((await response.text()).trim());
-    state = await response.json();
+  const form = document.createElement("form");
+  form.className = "profile-edit";
+  const input = document.createElement("input");
+  input.value = name.replace(/\.json$/i, "");
+  input.maxLength = 100;
+  input.required = true;
+  input.setAttribute("aria-label", "Rename " + name);
+  const save = document.createElement("button");
+  save.type = "submit";
+  save.textContent = "Rename";
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.textContent = "Cancel";
+  const close = () => {
+    form.remove();
+    refreshProfiles();
+  };
+  cancel.addEventListener("click", close);
+  form.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") close();
+  });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (await changeProfile("rename", { name, newName: profileName(input.value) })) close();
+  });
+  form.append(input, save, cancel);
+  row.replaceChildren(form);
+  input.focus();
+  input.select();
+}
+
+async function changeProfile(action, payload) {
+  if (busy || exited) return false;
+  if (action === "create" || action === "save") {
     clearTimeout(editTimer);
     editTimer = null;
-    pendingEdits.clear();
-    setFields();
-    preview();
-    status.textContent = "Loaded " + name + ".";
+    await flushEdits();
+    if (busy || exited) return false;
+  }
+  setBusy(true);
+  const resultMessage = document.getElementById("profile-result");
+  resultMessage.textContent = "";
+  status.textContent = "";
+  try {
+    const response = await fetch("/api/profiles/" + action, {
+      method: "POST", headers: jsonHeaders, body: JSON.stringify(payload),
+    });
+    if (!response.ok) throw new Error((await response.text()).trim());
+    if (action === "load") {
+      state = await response.json();
+      clearTimeout(editTimer);
+      editTimer = null;
+      pendingEdits.clear();
+      setFields();
+      preview();
+    }
+    const result = { create: "Created", save: "Saved", load: "Loaded", rename: "Renamed to", delete: "Deleted" };
+    resultMessage.textContent = result[action] + " " + (payload.newName || payload.name) + ".";
+    if (action !== "rename") await refreshProfiles();
+    return true;
   } catch (error) {
     status.textContent = error.message;
+    return false;
   } finally {
     setBusy(false);
-    button.disabled = false;
   }
 }
+
+const newProfile = document.getElementById("new-profile");
+const newProfileForm = document.getElementById("new-profile-form");
+const newProfileName = document.getElementById("new-profile-name");
+
+function showNewProfileForm(open) {
+  newProfileForm.hidden = !open;
+  newProfile.setAttribute("aria-expanded", String(open));
+  if (open) newProfileName.focus();
+  else newProfileForm.reset();
+}
+newProfile.addEventListener("click", () => showNewProfileForm(newProfileForm.hidden));
+document.getElementById("cancel-new-profile").addEventListener("click", () => showNewProfileForm(false));
+newProfileForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (await changeProfile("create", { name: profileName(newProfileName.value) })) showNewProfileForm(false);
+});

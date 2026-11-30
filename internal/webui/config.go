@@ -48,8 +48,15 @@ func (s *Session) loadConfig() error {
 	if err := PrepareConfigDir(s.configDir); err != nil {
 		return err
 	}
-	data, err := os.ReadFile(s.profilePath())
+	data, err := os.ReadFile(s.currentPath())
+	migrate := errors.Is(err, os.ErrNotExist)
+	if migrate {
+		data, err = os.ReadFile(filepath.Join(s.profilesDir(), "Default.json"))
+	}
 	if errors.Is(err, os.ErrNotExist) {
+		if err := s.saveProfile(filepath.Join(s.profilesDir(), "Default.json")); err != nil {
+			return err
+		}
 		return s.saveConfig()
 	}
 	if err != nil {
@@ -97,6 +104,9 @@ func (s *Session) loadConfig() error {
 	}
 	s.watermark.Sticker = ""
 	s.applyAppearance(config)
+	if migrate {
+		return s.saveConfig()
+	}
 	return nil
 }
 
@@ -126,6 +136,10 @@ func (s *Session) saveConfig() error {
 	if s.configDir == "" {
 		return nil
 	}
+	return s.saveProfile(s.currentPath())
+}
+
+func (s *Session) saveProfile(path string) error {
 	state := s.watermark
 	config := savedConfig{
 		Version: 1, Text: state.Text, Top: state.Top, Font: state.Font,
@@ -139,11 +153,15 @@ func (s *Session) saveConfig() error {
 	if err != nil {
 		return err
 	}
-	return writeConfigFile(s.profilePath(), data)
+	return writeConfigFile(path, data)
 }
 
-func (s *Session) profilePath() string {
-	return filepath.Join(s.configDir, "Profiles", "Default.json")
+func (s *Session) profilesDir() string {
+	return filepath.Join(s.configDir, "Profiles")
+}
+
+func (s *Session) currentPath() string {
+	return filepath.Join(s.configDir, "Current.json")
 }
 
 func (s *Session) imagePath(id string) string {

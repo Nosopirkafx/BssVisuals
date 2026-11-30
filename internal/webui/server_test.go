@@ -80,6 +80,28 @@ func TestWatermarkSession(t *testing.T) {
 		session.Watermark().Text != "Other profile" {
 		t.Fatalf("profile not loaded: HTTP %d", code)
 	}
+	if code, _ := request("POST", "/api/profiles/create", session.URL(), `{"name":"Farm.json"}`); code != 204 {
+		t.Fatalf("create profile: HTTP %d", code)
+	}
+	if code, _ := request("POST", "/api/profiles/create", session.URL(), `{"name":"Farm.json"}`); code != 409 {
+		t.Fatalf("duplicate profile accepted: HTTP %d", code)
+	}
+	if code, _ := request("POST", "/api/profiles/rename", session.URL(), `{"name":"Farm.json","newName":"Other.json"}`); code != 409 {
+		t.Fatalf("rename overwrote a profile: HTTP %d", code)
+	}
+	if code, _ := request("POST", "/api/profiles/rename", session.URL(), `{"name":"Default.json","newName":"Starter.json"}`); code != 204 {
+		t.Fatalf("rename default profile: HTTP %d", code)
+	}
+	if code, _ := request("POST", "/api/profiles/save", session.URL(), `{"name":"Starter.json"}`); code != 204 {
+		t.Fatalf("save renamed profile: HTTP %d", code)
+	}
+	renamed, err := os.ReadFile(filepath.Join(profilesDir, "Starter.json"))
+	if err != nil || !strings.Contains(string(renamed), "Other profile") {
+		t.Fatalf("saved profile has wrong data: %v", err)
+	}
+	if code, _ := request("POST", "/api/profiles/delete", session.URL(), `{"name":"Starter.json"}`); code != 204 {
+		t.Fatalf("delete renamed profile: HTTP %d", code)
+	}
 	if !session.Watermark().Visible {
 		t.Fatal("watermark must start enabled")
 	}
@@ -180,8 +202,11 @@ func TestWatermarkSession(t *testing.T) {
 		strings.Join(state.Blocks, ",") != "clock,image,text,latency" {
 		t.Fatalf("wrong state after restart: %+v", state)
 	}
-	profile, err := os.ReadFile(filepath.Join(configDir, "Profiles", "Default.json"))
+	profile, err := os.ReadFile(filepath.Join(configDir, "Current.json"))
 	if err != nil || strings.Contains(string(profile), "data:image") || strings.Contains(string(profile), "visible") {
 		t.Fatalf("invalid file separation: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(profilesDir, "Default.json")); !os.IsNotExist(err) {
+		t.Fatalf("default profile recreated after restart: %v", err)
 	}
 }

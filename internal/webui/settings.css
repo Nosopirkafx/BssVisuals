@@ -281,7 +281,22 @@ input[role="switch"]:checked::before { transform: translateX(18px); background: 
 
 .image-library { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 16px; }
 .image-library summary { cursor: pointer; font-weight: 650; }
-.profile-files { list-style: none; padding: 0; margin: 20px 0 0; max-width: 620px; }
+.profile-files { list-style: none; padding: 0; margin: 20px 0 0; max-width: 760px; }
+.profile-toolbar, .profile-edit, .profile-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.profile-edit { margin: 8px 0; }
+.profile-edit input {
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: inherit;
+}
 .profile-files li {
   display: flex;
   justify-content: space-between;
@@ -290,9 +305,9 @@ input[role="switch"]:checked::before { transform: translateX(18px); background: 
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
+  flex-wrap: wrap;
 }
-.profile-files small { color: var(--muted); }
-.profile-files button {
+.profile-files button, .profile-action {
   padding: 6px 12px;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -300,5 +315,7 @@ input[role="switch"]:checked::before { transform: translateX(18px); background: 
   color: inherit;
   cursor: pointer;
 }
+.profile-action:hover, .profile-files button:hover { border-color: var(--accent); }
+.profile-result { color: var(--muted); }
 .image-library .library-actions { margin-top: 14px; }
 .block-controls { margin-bottom: 5px; }
