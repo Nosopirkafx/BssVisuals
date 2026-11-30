@@ -108,6 +108,7 @@ func Run(opts Options) {
 	// Окно уже уведено за экран в hideWhileLoading; оставляем его visible,
 	// чтобы WebView2 успел отрисовать страницу.
 	styleWindow(hwnd)
+	dwmCorners := winapi.RoundSmallCorners(hwnd)
 
 	st := &sizeState{}
 	ready := make(chan struct{})
@@ -120,7 +121,9 @@ func Run(opts Options) {
 		}
 		ww, hh := int32(width), int32(height)
 		st.set(ww, hh)
-		applyRegion(hwnd, ww, hh)
+		if !dwmCorners {
+			applyRegion(hwnd, ww, hh)
+		}
 		readyOnce.Do(func() { close(ready) })
 		select {
 		case sizeUpdates <- struct{}{}:
@@ -202,7 +205,9 @@ func styleWindow(hwnd uintptr) {
 func applyRegion(hwnd uintptr, w, h int32) {
 	rgn, _, _ := winapi.CreateRoundRectRgn.Call(0, 0, uintptr(w+1), uintptr(h+1), 12, 12)
 	if rgn != 0 {
-		winapi.SetWindowRgn.Call(hwnd, rgn, 1)
+		if ok, _, _ := winapi.SetWindowRgn.Call(hwnd, rgn, 1); ok == 0 {
+			winapi.DeleteObject.Call(rgn)
+		}
 	}
 }
 
@@ -219,17 +224,17 @@ func track(opts Options, hwnd uintptr, st *sizeState, ready, stop, sizeUpdates <
 	var last roblox.Rect
 	var lastClick time.Time
 	shown := false
-	lastText := appearance.WatermarkText
+	lastText, lastFont := appearance.WatermarkText, appearance.FontInter
 
 	for {
-		settings := appearance.Watermark{Visible: true, Text: appearance.WatermarkText, Top: opts.Top}
+		settings := appearance.Watermark{Visible: true, Text: appearance.WatermarkText, Top: opts.Top, Font: appearance.FontInter}
 		if opts.Watermark != nil {
 			settings = opts.Watermark()
 		}
-		if settings.Text != lastText {
-			text := settings.Text
-			view.Dispatch(func() { view.Eval("window.setWatermarkText(" + strconv.Quote(text) + ")") })
-			lastText = text
+		if settings.Text != lastText || settings.Font != lastFont {
+			js := "window.setWatermarkAppearance(" + strconv.Quote(settings.Text) + ", " + strconv.Quote(settings.Font) + ")"
+			view.Dispatch(func() { view.Eval(js) })
+			lastText, lastFont = settings.Text, settings.Font
 		}
 		w, h := st.size()
 		next := roblox.Rect{W: w, H: h, Y: settings.Top}

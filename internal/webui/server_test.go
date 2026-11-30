@@ -66,6 +66,15 @@ func TestWatermarkSession(t *testing.T) {
 	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"text":" "}`); code != 400 || session.Watermark().Text != "Flower run" {
 		t.Fatalf("empty text accepted: HTTP %d", code)
 	}
+	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"font":"segoe","accent":"mint"}`); code != 200 {
+		t.Fatalf("appearance update failed: HTTP %d", code)
+	}
+	if settings := session.Watermark(); settings.Font != "segoe" || settings.Accent != "mint" || settings.Top != 74 {
+		t.Fatalf("unexpected appearance: %+v", settings)
+	}
+	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"font":"unknown","accent":"lilac"}`); code != 400 || session.Watermark().Accent != "mint" {
+		t.Fatalf("invalid appearance accepted: HTTP %d", code)
+	}
 	if code, _ := request("POST", "/api/exit", session.URL(), `{}`); code != 204 {
 		t.Fatalf("exit failed: HTTP %d", code)
 	}

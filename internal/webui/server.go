@@ -37,7 +37,10 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}) (*Se
 	host := listener.Addr().String()
 	s := &Session{
 		url: "http://" + host, exit: make(chan struct{}),
-		watermark: appearance.Watermark{Visible: true, Text: appearance.WatermarkText, Top: top},
+		watermark: appearance.Watermark{
+			Visible: true, Text: appearance.WatermarkText, Top: top,
+			Font: appearance.FontInter, Accent: appearance.AccentHoney,
+		},
 	}
 
 	mux := http.NewServeMux()
@@ -68,11 +71,13 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}) (*Se
 			Visible *bool   `json:"visible"`
 			Text    *string `json:"text"`
 			Top     *int32  `json:"top"`
+			Font    *string `json:"font"`
+			Accent  *string `json:"accent"`
 		}
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 		decoder.DisallowUnknownFields()
 		if decoder.Decode(&change) != nil || decoder.Decode(new(any)) != io.EOF ||
-			(change.Visible == nil && change.Text == nil && change.Top == nil) {
+			(change.Visible == nil && change.Text == nil && change.Top == nil && change.Font == nil && change.Accent == nil) {
 			http.Error(w, "Invalid watermark setting", http.StatusBadRequest)
 			return
 		}
@@ -88,6 +93,22 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}) (*Se
 			http.Error(w, "Use a top offset between 0 and 240 px", http.StatusBadRequest)
 			return
 		}
+		if change.Font != nil {
+			switch *change.Font {
+			case appearance.FontInter, appearance.FontSegoe, appearance.FontArial:
+			default:
+				http.Error(w, "Unknown font", http.StatusBadRequest)
+				return
+			}
+		}
+		if change.Accent != nil {
+			switch *change.Accent {
+			case appearance.AccentHoney, appearance.AccentMint, appearance.AccentLilac:
+			default:
+				http.Error(w, "Unknown accent", http.StatusBadRequest)
+				return
+			}
+		}
 		s.mu.Lock()
 		if change.Visible != nil {
 			s.watermark.Visible = *change.Visible
@@ -97,6 +118,12 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}) (*Se
 		}
 		if change.Top != nil {
 			s.watermark.Top = *change.Top
+		}
+		if change.Font != nil {
+			s.watermark.Font = *change.Font
+		}
+		if change.Accent != nil {
+			s.watermark.Accent = *change.Accent
 		}
 		state := s.watermark
 		s.mu.Unlock()

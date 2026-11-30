@@ -2,7 +2,8 @@
 
 const pages = {
   home: ["Home", ""],
-  "visuals/hud": ["HUD", "Manage the on-screen overlays and the yellow indicator."],
+  "visuals/general": ["General", ""],
+  "visuals/hud": ["HUD", ""],
   "visuals/watermark": ["Watermark", ""],
   "visuals/buffs": ["Buffs", "Track Precise, Super Smoothie and other boosts during a run."],
   "tools/pre-farm": ["Pre-farm Check", "Get ready for a red or white pollen run."],
@@ -25,6 +26,8 @@ function navigate() {
 
   homePage.hidden = route !== "home";
   editorPage.hidden = route !== "visuals/watermark";
+  document.getElementById("general-page").hidden = route !== "visuals/general";
+  document.getElementById("hud-page").hidden = route !== "visuals/hud";
   placeholder.hidden = !description;
   document.getElementById("placeholder-title").textContent = title;
   document.getElementById("placeholder-description").textContent = description;
@@ -47,9 +50,14 @@ function navigate() {
 
 const toggle = document.getElementById("visible");
 const form = document.getElementById("watermark-form");
+const hudForm = document.getElementById("hud-form");
+const generalForm = document.getElementById("general-form");
+const font = document.getElementById("visual-font");
+const accent = document.getElementById("visual-accent");
 const text = document.getElementById("watermark-text");
 const topOffset = document.getElementById("watermark-top");
 const apply = document.getElementById("apply");
+const applyHUD = document.getElementById("apply-hud");
 const exit = document.getElementById("exit");
 const watermark = document.getElementById("watermark");
 const sticker = document.getElementById("sticker");
@@ -63,9 +71,13 @@ let busy = false;
 let exited = false;
 
 function preview() {
+  document.documentElement.dataset.font = state?.font || "inter";
+  document.documentElement.dataset.accent = state?.accent || "honey";
+  font.value = state?.font || "inter";
+  accent.value = state?.accent || "honey";
   watermark.hidden = !state?.visible || exited;
   previewText.textContent = text.value.trim() || "Bss Visuals";
-  gameWindow.style.paddingTop = Math.max(0, Math.min(240, topOffset.valueAsNumber || 0)) + "px";
+  gameWindow.style.paddingTop = Math.max(0, Math.min(240, state?.top ?? 58)) + "px";
   previewStatus.textContent = exited ? "Session ended" : state?.visible ? "Visible" : "Hidden";
 }
 
@@ -77,7 +89,7 @@ function setFields() {
 
 function setBusy(value) {
   busy = value;
-  for (const control of [toggle, text, topOffset, apply, exit]) {
+  for (const control of [toggle, text, topOffset, apply, applyHUD, font, accent, exit]) {
     control.disabled = value || exited;
   }
 }
@@ -106,7 +118,7 @@ async function load() {
   }
 }
 
-async function update(change, syncFields) {
+async function update(change) {
   setBusy(true);
   status.textContent = "";
   try {
@@ -117,7 +129,8 @@ async function update(change, syncFields) {
     });
     if (!response.ok) throw new Error((await response.text()).trim());
     state = await response.json();
-    if (syncFields) setFields();
+    if ("text" in change) text.value = state.text;
+    if ("top" in change) topOffset.value = state.top;
   } catch (error) {
     status.textContent = error.message === "Failed to fetch"
       ? "Could not update the watermark. Check that BSS Visuals is running."
@@ -129,11 +142,18 @@ async function update(change, syncFields) {
   }
 }
 
-toggle.addEventListener("change", () => update({ visible: toggle.checked }, false));
+toggle.addEventListener("change", () => update({ visible: toggle.checked }));
+generalForm.addEventListener("submit", (event) => event.preventDefault());
+font.addEventListener("change", () => update({ font: font.value }));
+accent.addEventListener("change", () => update({ accent: accent.value }));
 form.addEventListener("input", preview);
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-  update({ text: text.value, top: topOffset.valueAsNumber }, true);
+  update({ text: text.value });
+});
+hudForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  update({ top: topOffset.valueAsNumber });
 });
 
 exit.addEventListener("click", async () => {

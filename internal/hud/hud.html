@@ -11,6 +11,9 @@
     font-display: swap;
   }
 
+  body[data-font="segoe"] { font-family: 'Segoe UI', sans-serif; }
+  body[data-font="arial"] { font-family: Arial, sans-serif; }
+
   * { box-sizing: border-box; }
 
   html, body {
@@ -77,9 +80,11 @@
       }
     }
 
-    window.setWatermarkText = function (value) {
+    window.setWatermarkAppearance = function (value, font) {
       document.getElementById('watermark-text').textContent = value;
+      document.body.dataset.font = font;
       reportHudSize();
+      document.fonts.ready.then(reportHudSize);
     };
 
     window.setWebsitePing = function (value) {

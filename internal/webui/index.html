@@ -27,6 +27,7 @@
   </nav>
   <main>
     <nav class="subnav" data-subnav="visuals" aria-label="Visuals" hidden>
+      <a href="#visuals/general">General</a>
       <a href="#visuals/hud">HUD</a>
       <a href="#visuals/watermark">Watermark</a>
       <a href="#visuals/buffs">Buffs</a>
@@ -48,7 +49,7 @@
         <div>
           <h2>Get started</h2>
           <ol>
-            <li>Open the watermark editor and adjust the text or position.</li>
+            <li>Use Watermark to edit its text, or HUD to adjust its position.</li>
             <li>Apply your changes and return to Roblox to see the overlay.</li>
           </ol>
           <a class="primary-action" href="#visuals/watermark">Open watermark editor</a>
@@ -58,6 +59,38 @@
           <p>The overlay appears while Roblox is in focus. The yellow dot stays visible even when you hide the watermark.</p>
         </aside>
       </div>
+    </section>
+    <section id="general-page" hidden>
+      <div class="intro">
+        <h1>General</h1>
+        <p>Choose the font for the overlay and settings, and the accent color for this page.</p>
+      </div>
+      <form id="general-form" class="watermark-form compact-form">
+        <label for="visual-font">Font</label>
+        <select id="visual-font" disabled>
+          <option value="inter">Inter</option>
+          <option value="segoe">Segoe UI</option>
+          <option value="arial">Arial</option>
+        </select>
+        <label for="visual-accent">Accent color</label>
+        <select id="visual-accent" disabled>
+          <option value="honey">Honey</option>
+          <option value="mint">Mint</option>
+          <option value="lilac">Lilac</option>
+        </select>
+      </form>
+    </section>
+    <section id="hud-page" hidden>
+      <div class="intro">
+        <h1>HUD</h1>
+        <p>Adjust where elements appear over the Roblox window.</p>
+      </div>
+      <form id="hud-form" class="watermark-form compact-form">
+        <h2>Watermark position</h2>
+        <label for="watermark-top">Top offset <span>px</span></label>
+        <input id="watermark-top" type="number" min="0" max="240" step="1" required disabled>
+        <button id="apply-hud" class="primary-action" type="submit" disabled>Apply changes</button>
+      </form>
     </section>
     <section id="editor-page" hidden>
     <div class="intro">
@@ -77,8 +110,6 @@
         <form id="watermark-form" class="watermark-form">
           <label for="watermark-text">Text</label>
           <input id="watermark-text" type="text" value="Bss Visuals" maxlength="32" required disabled>
-          <label for="watermark-top">Top offset <span>px</span></label>
-          <input id="watermark-top" type="number" min="0" max="240" step="1" required disabled>
           <button id="apply" class="primary-action" type="submit" disabled>Apply changes</button>
         </form>
       </section>
