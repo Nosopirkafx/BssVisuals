@@ -8,8 +8,7 @@ const pages = {
   "visuals/buffs": ["Buffs", "Track Precise, Super Smoothie and other boosts during a run."],
   "tools/pre-farm": ["Pre-farm Check", "Get ready for a red or white pollen run."],
   "tools/crafting": ["Crafting Calculator", "See what materials you still need for your next item."],
-  "config/profiles": ["Profiles", "Save and switch between setups."],
-  "config/import-export": ["Import / Export", "Move a setup between devices or share it with someone else."],
+  config: ["Config", ""],
 };
 const homePage = document.getElementById("home-page");
 const editorPage = document.getElementById("editor-page");
@@ -19,7 +18,8 @@ const subnavs = document.querySelectorAll("[data-subnav]");
 
 function navigate() {
   const legacyLibrary = location.hash === "#visuals/library";
-  const requested = legacyLibrary ? "visuals/watermark" : location.hash.slice(1);
+  const hash = location.hash.slice(1);
+  const requested = legacyLibrary ? "visuals/watermark" : hash.startsWith("config/") ? "config" : hash;
   const route = Object.hasOwn(pages, requested) ? requested : "home";
   const [title, description] = pages[route];
   const category = route.split("/")[0];
@@ -30,6 +30,8 @@ function navigate() {
   if (legacyLibrary) imageLibrary.open = true;
   document.getElementById("general-page").hidden = route !== "visuals/general";
   document.getElementById("hud-page").hidden = route !== "visuals/hud";
+  document.getElementById("config-page").hidden = route !== "config";
+  if (route === "config") refreshProfiles();
   placeholder.hidden = !description;
   document.getElementById("placeholder-title").textContent = title;
   document.getElementById("placeholder-description").textContent = description;
@@ -70,6 +72,8 @@ const randomImage = document.getElementById("random-image");
 const uploadImage = document.getElementById("upload-image");
 const previewStatus = document.getElementById("preview-status");
 const status = document.getElementById("status");
+const profileFiles = document.getElementById("profile-files");
+const openProfilesFolder = document.getElementById("open-profiles-folder");
 const jsonHeaders = { "Content-Type": "application/json" };
 let state = null;
 let busy = false;
@@ -404,9 +408,78 @@ exit.addEventListener("click", async () => {
 });
 
 window.addEventListener("hashchange", navigate);
-window.addEventListener("focus", load);
+openProfilesFolder.addEventListener("click", async () => {
+  try {
+    const response = await fetch("/api/profiles/open", { method: "POST", headers: jsonHeaders, body: "{}" });
+    if (!response.ok) throw new Error((await response.text()).trim());
+  } catch (error) {
+    status.textContent = error.message;
+  }
+});
+window.addEventListener("focus", () => {
+  if (document.getElementById("config-page").hidden) load();
+  else refreshProfiles();
+});
 setInterval(() => {
   if (state && !watermark.hidden) updateWatermarkClocks(watermark, state.started);
 }, 1000);
 navigate();
 load();
+async function refreshProfiles() {
+  try {
+    const response = await fetch("/api/profiles");
+    if (!response.ok) throw new Error((await response.text()).trim());
+    const names = await response.json();
+    profileFiles.replaceChildren();
+    for (const name of names) {
+      const row = document.createElement("li");
+      const label = document.createElement("span");
+      label.textContent = name;
+      row.append(label);
+      if (name.toLowerCase() === "default.json") {
+        const current = document.createElement("small");
+        current.textContent = "Current settings";
+        row.append(current);
+      } else {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = "Load";
+        button.setAttribute("aria-label", "Load " + name);
+        button.addEventListener("click", () => loadProfile(name, button));
+        row.append(button);
+      }
+      profileFiles.append(row);
+    }
+    if (!names.length) {
+      const empty = document.createElement("li");
+      empty.textContent = "No profiles found.";
+      profileFiles.append(empty);
+    }
+  } catch (error) {
+    status.textContent = error.message;
+  }
+}
+
+async function loadProfile(name, button) {
+  if (busy || exited) return;
+  setBusy(true);
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/profiles/load", {
+      method: "POST", headers: jsonHeaders, body: JSON.stringify({ name }),
+    });
+    if (!response.ok) throw new Error((await response.text()).trim());
+    state = await response.json();
+    clearTimeout(editTimer);
+    editTimer = null;
+    pendingEdits.clear();
+    setFields();
+    preview();
+    status.textContent = "Loaded " + name + ".";
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    setBusy(false);
+    button.disabled = false;
+  }
+}

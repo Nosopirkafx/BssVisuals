@@ -281,5 +281,24 @@ input[role="switch"]:checked::before { transform: translateX(18px); background: 
 
 .image-library { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 16px; }
 .image-library summary { cursor: pointer; font-weight: 650; }
+.profile-files { list-style: none; padding: 0; margin: 20px 0 0; max-width: 620px; }
+.profile-files li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.profile-files small { color: var(--muted); }
+.profile-files button {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: inherit;
+  cursor: pointer;
+}
 .image-library .library-actions { margin-top: 14px; }
 .block-controls { margin-bottom: 5px; }

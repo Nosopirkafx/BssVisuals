@@ -60,6 +60,16 @@ func main() {
 	pr.Step("env", "checking environment")
 	pr.Step("roblox", "searching window")
 
+	configDir := ""
+	if dir, err := os.UserConfigDir(); err == nil {
+		configDir = filepath.Join(dir, "BssVisuals")
+		if err := webui.PrepareConfigDir(configDir); err != nil {
+			fmt.Printf("  [webui] configuration folder unavailable: %v\n", err)
+			configDir = ""
+		}
+	} else {
+		fmt.Printf("  [webui] configuration folder unavailable: %v\n", err)
+	}
 	hwnd := roblox.Find()
 	if hwnd == 0 {
 		pr.Step("roblox", "not running")
@@ -79,13 +89,7 @@ func main() {
 	quit := watchRoblox(hwnd)
 
 	sticker := hud.RandomSticker()
-	configDir := ""
-	if dir, err := os.UserConfigDir(); err == nil {
-		configDir = filepath.Join(dir, "BssVisuals")
-	} else {
-		fmt.Printf("  [webui] configuration folder unavailable: %v\n", err)
-	}
-	settings, err := webui.Start(sticker, hud.Logo(), int32(*hudTop), hudUpdates, hud.Stickers(), configDir)
+	settings, err := webui.Start(sticker, hud.Logo(), int32(*hudTop), hudUpdates, hud.Stickers(), configDir, winapi.OpenFolder)
 	if err != nil {
 		fmt.Printf("  [webui] settings unavailable: %v\n", err)
 	}

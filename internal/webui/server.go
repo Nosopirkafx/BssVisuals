@@ -34,7 +34,7 @@ type Session struct {
 }
 
 // Start открывает настройки на локальном порту до завершения приложения.
-func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, builtins map[string]string, configDir string) (*Session, error) {
+func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, builtins map[string]string, configDir string, openFolder func(string) bool) (*Session, error) {
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
@@ -52,6 +52,7 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 
 	mux := http.NewServeMux()
 	s.registerLibrary(mux, builtins, updates)
+	s.registerProfiles(mux, updates, openFolder)
 	mux.HandleFunc("GET /blocks.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		io.WriteString(w, appearance.BlockRenderer)

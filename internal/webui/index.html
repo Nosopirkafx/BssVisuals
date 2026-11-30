@@ -25,7 +25,7 @@
       <a data-category="home" href="#home">Home</a>
       <a data-category="visuals" href="#visuals/watermark">Visuals</a>
       <a data-category="tools" href="#tools/pre-farm">Tools</a>
-      <a data-category="config" href="#config/profiles">Config</a>
+      <a data-category="config" href="#config">Config</a>
     </div>
   </nav>
   <main>
@@ -39,10 +39,14 @@
       <a href="#tools/pre-farm">Pre-farm Check</a>
       <a href="#tools/crafting">Crafting Calculator</a>
     </nav>
-    <nav class="subnav" data-subnav="config" aria-label="Config" hidden>
-      <a href="#config/profiles">Profiles</a>
-      <a href="#config/import-export">Import / Export</a>
-    </nav>
+    <section id="config-page" hidden>
+      <div class="intro">
+        <h1>Config</h1>
+        <p>Load a profile to apply its appearance. Edits are saved to Default.json.</p>
+      </div>
+      <button id="open-profiles-folder" type="button" class="primary-action">Open profiles folder</button>
+      <ul id="profile-files" class="profile-files" aria-label="Configuration files"></ul>
+    </section>
     <section id="home-page">
       <div class="intro">
         <h1>Make farming easier</h1>

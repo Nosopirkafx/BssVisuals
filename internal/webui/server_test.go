@@ -15,11 +15,21 @@ func TestWatermarkSession(t *testing.T) {
 	builtins := map[string]string{
 		"Bee": "data:image/webp;base64,AA==", "Bear": "data:image/webp;base64,AQ==",
 	}
-	session, err := Start("data:image/webp;base64,AA==", []byte("logo"), 58, nil, builtins, configDir)
+	opened := make(chan string, 1)
+	session, err := Start("data:image/webp;base64,AA==", []byte("logo"), 58, nil, builtins, configDir, func(path string) bool {
+		opened <- path
+		return true
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer session.Close()
+	profilesDir := filepath.Join(configDir, "Profiles")
+	for _, folder := range []string{profilesDir, filepath.Join(configDir, "library")} {
+		if info, err := os.Stat(folder); err != nil || !info.IsDir() {
+			t.Fatalf("first launch did not create %s: %v", folder, err)
+		}
+	}
 
 	client := &http.Client{Timeout: time.Second}
 	request := func(method, path, origin, body string) (int, string) {
@@ -44,6 +54,31 @@ func TestWatermarkSession(t *testing.T) {
 
 	if code, body := request("GET", "/", "", ""); code != 200 || !strings.Contains(body, "Show watermark") {
 		t.Fatalf("settings page unavailable: HTTP %d", code)
+	}
+	if code, body := request("GET", "/api/profiles", "", ""); code != 200 || !strings.Contains(body, "Default.json") {
+		t.Fatalf("first profile not listed: HTTP %d %s", code, body)
+	}
+	if code, _ := request("POST", "/api/profiles/open", session.URL(), "{}"); code != 204 {
+		t.Fatalf("open profiles folder failed: HTTP %d", code)
+	}
+	if got := <-opened; got != profilesDir {
+		t.Fatalf("opened wrong folder: %s", got)
+	}
+	initial, err := os.ReadFile(filepath.Join(profilesDir, "Default.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	alternate := strings.Replace(string(initial), "Bss Visuals", "Other profile", 1)
+	alternatePath := filepath.Join(profilesDir, "Other.json")
+	if err := os.WriteFile(alternatePath, []byte(alternate), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := request("POST", "/api/profiles/load", session.URL(), `{"name":"../Other.json"}`); code != 400 {
+		t.Fatalf("out-of-folder profile accepted: HTTP %d", code)
+	}
+	if code, _ := request("POST", "/api/profiles/load", session.URL(), `{"name":"Other.json"}`); code != 200 ||
+		session.Watermark().Text != "Other profile" {
+		t.Fatalf("profile not loaded: HTTP %d", code)
 	}
 	if !session.Watermark().Visible {
 		t.Fatal("watermark must start enabled")
@@ -135,7 +170,7 @@ func TestWatermarkSession(t *testing.T) {
 		t.Fatal("exit signal not delivered")
 	}
 	session.Close()
-	restarted, err := Start("", nil, 58, nil, builtins, configDir)
+	restarted, err := Start("", nil, 58, nil, builtins, configDir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

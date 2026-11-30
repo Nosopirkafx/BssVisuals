@@ -11,8 +11,17 @@ var shellExecuteW = syscall.NewLazyDLL("shell32.dll").NewProc("ShellExecuteW")
 
 // OpenBrowser открывает адрес в браузере Windows по умолчанию.
 func OpenBrowser(url string) bool {
+	return shellOpen(url)
+}
+
+// OpenFolder открывает папку в Проводнике Windows.
+func OpenFolder(path string) bool {
+	return shellOpen(path)
+}
+
+func shellOpen(target string) bool {
 	action, _ := syscall.UTF16PtrFromString("open")
-	address, err := syscall.UTF16PtrFromString(url)
+	address, err := syscall.UTF16PtrFromString(target)
 	if err != nil {
 		return false
 	}

@@ -14,6 +14,14 @@ import (
 	"bssvisuals/internal/appearance"
 )
 
+// PrepareConfigDir создаёт папки данных даже при запуске без открытой игры.
+func PrepareConfigDir(dir string) error {
+	if err := os.MkdirAll(filepath.Join(dir, "library"), 0700); err != nil {
+		return err
+	}
+	return os.MkdirAll(filepath.Join(dir, "Profiles"), 0700)
+}
+
 type savedImage struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
@@ -37,7 +45,7 @@ func (s *Session) loadConfig() error {
 	if s.configDir == "" {
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Join(s.configDir, "library"), 0700); err != nil {
+	if err := PrepareConfigDir(s.configDir); err != nil {
 		return err
 	}
 	data, err := os.ReadFile(s.profilePath())
@@ -47,14 +55,9 @@ func (s *Session) loadConfig() error {
 	if err != nil {
 		return err
 	}
-	var config savedConfig
-	if err := json.Unmarshal(data, &config); err != nil {
+	config, err := decodeConfig(data)
+	if err != nil {
 		return err
-	}
-	if config.Version != 1 || config.Blocks == nil || config.Images == nil ||
-		!validBlocks(config.Blocks) || !validWatermarkText(config.Text) ||
-		!appearance.ValidFont(config.Font) || !validAccent(config.Accent) {
-		return errors.New("invalid or unsupported configuration")
 	}
 
 	builtins := make(map[string]libraryImage, len(s.images))
@@ -93,13 +96,30 @@ func (s *Session) loadConfig() error {
 		}
 	}
 	s.watermark.Sticker = ""
+	s.applyAppearance(config)
+	return nil
+}
+
+func decodeConfig(data []byte) (savedConfig, error) {
+	var config savedConfig
+	if err := json.Unmarshal(data, &config); err != nil {
+		return config, err
+	}
+	if config.Version != 1 || config.Blocks == nil || config.Images == nil ||
+		!validBlocks(config.Blocks) || !validWatermarkText(config.Text) ||
+		!appearance.ValidFont(config.Font) || !validAccent(config.Accent) {
+		return config, errors.New("invalid or unsupported configuration")
+	}
+	return config, nil
+}
+
+func (s *Session) applyAppearance(config savedConfig) {
 	s.watermark.Text = config.Text
 	s.watermark.Top = config.Top
 	s.watermark.Font = config.Font
 	s.watermark.Accent = config.Accent
 	s.watermark.Glow = config.Glow
 	s.watermark.Blocks = config.Blocks
-	return nil
 }
 
 func (s *Session) saveConfig() error {
