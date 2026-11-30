@@ -3,6 +3,8 @@ package main
 import (
 	"flag"
 	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 
 	"bssvisuals/internal/console"
@@ -77,7 +79,13 @@ func main() {
 	quit := watchRoblox(hwnd)
 
 	sticker := hud.RandomSticker()
-	settings, err := webui.Start(sticker, hud.Logo(), int32(*hudTop), hudUpdates, hud.Stickers())
+	configDir := ""
+	if dir, err := os.UserConfigDir(); err == nil {
+		configDir = filepath.Join(dir, "BssVisuals")
+	} else {
+		fmt.Printf("  [webui] configuration folder unavailable: %v\n", err)
+	}
+	settings, err := webui.Start(sticker, hud.Logo(), int32(*hudTop), hudUpdates, hud.Stickers(), configDir)
 	if err != nil {
 		fmt.Printf("  [webui] settings unavailable: %v\n", err)
 	}

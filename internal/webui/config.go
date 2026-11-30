@@ -1,0 +1,155 @@
+package webui
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"bssvisuals/internal/appearance"
+)
+
+type savedImage struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Enabled bool   `json:"enabled"`
+}
+
+type savedConfig struct {
+	Version int          `json:"version"`
+	Text    string       `json:"text"`
+	Top     int32        `json:"top"`
+	Font    string       `json:"font"`
+	Accent  string       `json:"accent"`
+	Glow    bool         `json:"glow"`
+	Blocks  []string     `json:"blocks"`
+	Images  []savedImage `json:"images"`
+	Pinned  string       `json:"pinned"`
+	NextID  int          `json:"nextImageId"`
+}
+
+func (s *Session) loadConfig() error {
+	if s.configDir == "" {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Join(s.configDir, "library"), 0700); err != nil {
+		return err
+	}
+	data, err := os.ReadFile(s.profilePath())
+	if errors.Is(err, os.ErrNotExist) {
+		return s.saveConfig()
+	}
+	if err != nil {
+		return err
+	}
+	var config savedConfig
+	if err := json.Unmarshal(data, &config); err != nil {
+		return err
+	}
+	if config.Version != 1 || config.Blocks == nil || config.Images == nil ||
+		!validBlocks(config.Blocks) || !validWatermarkText(config.Text) ||
+		!appearance.ValidFont(config.Font) || !validAccent(config.Accent) {
+		return errors.New("invalid or unsupported configuration")
+	}
+
+	builtins := make(map[string]libraryImage, len(s.images))
+	for _, item := range s.images {
+		builtins[item.ID] = item
+	}
+	s.images = nil
+	s.nextImageID = max(0, config.NextID)
+	seen := make(map[string]bool)
+	for _, item := range config.Images {
+		if seen[item.ID] || len(s.images) >= maxLibraryImages {
+			continue
+		}
+		seen[item.ID] = true
+		if builtin, ok := builtins[item.ID]; ok {
+			builtin.Enabled = item.Enabled
+			s.images = append(s.images, builtin)
+			continue
+		}
+		id, err := strconv.Atoi(strings.TrimPrefix(item.ID, "custom-"))
+		if err != nil || id < 1 || item.ID != fmt.Sprintf("custom-%d", id) {
+			continue
+		}
+		s.nextImageID = max(s.nextImageID, id)
+		image, err := os.ReadFile(s.imagePath(item.ID))
+		if err != nil || len(image) > maxImageBytes || !supportedImage(http.DetectContentType(image)) {
+			continue
+		}
+		src := "data:" + http.DetectContentType(image) + ";base64," + base64.StdEncoding.EncodeToString(image)
+		s.images = append(s.images, libraryImage{ID: item.ID, Name: item.Name, Src: src, Enabled: item.Enabled})
+	}
+	for _, item := range s.images {
+		if item.ID == config.Pinned && item.Enabled {
+			s.pinnedImage = item.ID
+			break
+		}
+	}
+	s.watermark.Sticker = ""
+	s.watermark.Text = config.Text
+	s.watermark.Top = config.Top
+	s.watermark.Font = config.Font
+	s.watermark.Accent = config.Accent
+	s.watermark.Glow = config.Glow
+	s.watermark.Blocks = config.Blocks
+	return nil
+}
+
+func (s *Session) saveConfig() error {
+	if s.configDir == "" {
+		return nil
+	}
+	state := s.watermark
+	config := savedConfig{
+		Version: 1, Text: state.Text, Top: state.Top, Font: state.Font,
+		Accent: state.Accent, Glow: state.Glow, Blocks: state.Blocks,
+		Images: make([]savedImage, 0, len(s.images)), Pinned: s.pinnedImage, NextID: s.nextImageID,
+	}
+	for _, item := range s.images {
+		config.Images = append(config.Images, savedImage{ID: item.ID, Name: item.Name, Enabled: item.Enabled})
+	}
+	data, err := json.MarshalIndent(config, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeConfigFile(s.profilePath(), data)
+}
+
+func (s *Session) profilePath() string {
+	return filepath.Join(s.configDir, "Profiles", "Default.json")
+}
+
+func (s *Session) imagePath(id string) string {
+	return filepath.Join(s.configDir, "library", id+".bin")
+}
+
+func writeConfigFile(path string, data []byte) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(dir, ".bssvisuals-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, err = file.Write(data)
+	if err == nil {
+		err = file.Sync()
+	}
+	closeErr := file.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(file.Name(), path)
+}

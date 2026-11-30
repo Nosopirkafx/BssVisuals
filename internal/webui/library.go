@@ -7,10 +7,20 @@ import (
 	"io"
 	"math/rand"
 	"net/http"
+	"os"
 	"slices"
 	"sort"
 	"strings"
 )
+
+const (
+	maxImageBytes    = 512 << 10
+	maxLibraryImages = 16
+)
+
+func supportedImage(mime string) bool {
+	return mime == "image/png" || mime == "image/jpeg" || mime == "image/webp" || mime == "image/gif"
+}
 
 type libraryImage struct {
 	ID      string `json:"id"`
@@ -24,6 +34,10 @@ func (s *Session) registerLibrary(mux *http.ServeMux, builtins map[string]string
 		s.images = append(s.images, libraryImage{ID: name, Name: name, Src: src, Enabled: true})
 	}
 	sort.Slice(s.images, func(i, j int) bool { return s.images[i].Name < s.images[j].Name })
+	if err := s.loadConfig(); err != nil {
+		fmt.Printf("  [webui] configuration unavailable, changes apply to this session: %v\n", err)
+		s.configDir = ""
+	}
 	s.chooseSticker()
 	mux.HandleFunc("GET /api/library", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
@@ -38,7 +52,6 @@ func (s *Session) registerLibrary(mux *http.ServeMux, builtins map[string]string
 			Name    string `json:"name"`
 			Src     string `json:"src"`
 		}
-		const maxImage = 512 << 10
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 750<<10))
 		decoder.DisallowUnknownFields()
 		if decoder.Decode(&change) != nil || decoder.Decode(new(any)) != io.EOF {
@@ -47,19 +60,30 @@ func (s *Session) registerLibrary(mux *http.ServeMux, builtins map[string]string
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		previousImages, previousPinned, previousSticker, previousID :=
+			slices.Clone(s.images), s.pinnedImage, s.watermark.Sticker, s.nextImageID
+		var uploadedPath string
 		switch {
 		case change.Src != "" && change.ID == "" && change.Enabled == nil && change.Pin == nil:
 			header, encoded, _ := strings.Cut(change.Src, ",")
 			data, err := base64.StdEncoding.DecodeString(encoded)
 			mime := http.DetectContentType(data)
 			name := strings.TrimSpace(change.Name)
-			if err != nil || len(data) > maxImage || len(s.images) >= 16 || name == "" || len(name) > 160 ||
-				header != "data:"+mime+";base64" || (mime != "image/png" && mime != "image/jpeg" && mime != "image/webp" && mime != "image/gif") {
+			if err != nil || len(data) > maxImageBytes || len(s.images) >= maxLibraryImages || name == "" || len(name) > 160 ||
+				header != "data:"+mime+";base64" || !supportedImage(mime) {
 				http.Error(w, "Choose a PNG, JPEG, WebP or GIF up to 512 KB. The library holds up to 16 images.", http.StatusBadRequest)
 				return
 			}
+			id := fmt.Sprintf("custom-%d", s.nextImageID+1)
+			if s.configDir != "" {
+				uploadedPath = s.imagePath(id)
+				if err := writeConfigFile(uploadedPath, data); err != nil {
+					writeConfigError(w, err)
+					return
+				}
+			}
 			s.nextImageID++
-			s.images = append(s.images, libraryImage{ID: fmt.Sprintf("custom-%d", s.nextImageID), Name: name, Src: change.Src, Enabled: true})
+			s.images = append(s.images, libraryImage{ID: id, Name: name, Src: change.Src, Enabled: true})
 		case change.Src == "" && change.Pin != nil && !*change.Pin && change.Enabled == nil:
 			s.pinnedImage = ""
 			s.watermark.Sticker = ""
@@ -92,6 +116,14 @@ func (s *Session) registerLibrary(mux *http.ServeMux, builtins map[string]string
 			return
 		}
 		s.chooseSticker()
+		if err := s.saveConfig(); err != nil {
+			s.images, s.pinnedImage, s.watermark.Sticker, s.nextImageID = previousImages, previousPinned, previousSticker, previousID
+			if uploadedPath != "" {
+				os.Remove(uploadedPath)
+			}
+			writeConfigError(w, err)
+			return
+		}
 		select {
 		case updates <- struct{}{}:
 		default:
@@ -107,6 +139,7 @@ func (s *Session) registerLibrary(mux *http.ServeMux, builtins map[string]string
 			http.Error(w, "Image not found", http.StatusNotFound)
 			return
 		}
+		previousImages, previousPinned, previousSticker := slices.Clone(s.images), s.pinnedImage, s.watermark.Sticker
 		if s.pinnedImage == id {
 			s.pinnedImage = ""
 		}
@@ -115,6 +148,16 @@ func (s *Session) registerLibrary(mux *http.ServeMux, builtins map[string]string
 			s.watermark.Sticker = ""
 		}
 		s.chooseSticker()
+		if err := s.saveConfig(); err != nil {
+			s.images, s.pinnedImage, s.watermark.Sticker = previousImages, previousPinned, previousSticker
+			writeConfigError(w, err)
+			return
+		}
+		if s.configDir != "" && strings.HasPrefix(id, "custom-") {
+			if err := os.Remove(s.imagePath(id)); err != nil && !os.IsNotExist(err) {
+				fmt.Printf("  [webui] could not remove library file: %v\n", err)
+			}
+		}
 		select {
 		case updates <- struct{}{}:
 		default:

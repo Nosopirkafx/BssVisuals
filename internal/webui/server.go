@@ -4,6 +4,7 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -29,10 +30,11 @@ type Session struct {
 	images      []libraryImage
 	pinnedImage string
 	nextImageID int
+	configDir   string
 }
 
 // Start открывает настройки на локальном порту до завершения приложения.
-func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, builtins ...map[string]string) (*Session, error) {
+func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, builtins map[string]string, configDir string) (*Session, error) {
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
@@ -40,6 +42,7 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 	host := listener.Addr().String()
 	s := &Session{
 		url: "http://" + host, exit: make(chan struct{}),
+		configDir: configDir,
 		watermark: appearance.Watermark{
 			Visible: true, Text: appearance.WatermarkText, Top: top,
 			Font: appearance.FontInter, Accent: appearance.AccentHoney,
@@ -48,11 +51,7 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 	}
 
 	mux := http.NewServeMux()
-	if len(builtins) != 0 {
-		s.registerLibrary(mux, builtins[0], updates)
-	} else {
-		s.registerLibrary(mux, nil, updates)
-	}
+	s.registerLibrary(mux, builtins, updates)
 	mux.HandleFunc("GET /blocks.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		io.WriteString(w, appearance.BlockRenderer)
@@ -117,7 +116,7 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		}
 		if change.Text != nil {
 			text := strings.TrimSpace(*change.Text)
-			if text == "" || utf8.RuneCountInString(text) > 32 || strings.IndexFunc(text, unicode.IsControl) >= 0 {
+			if !validWatermarkText(text) {
 				http.Error(w, "Use 1–32 characters for the watermark text", http.StatusBadRequest)
 				return
 			}
@@ -133,29 +132,16 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 				return
 			}
 		}
-		if change.Accent != nil {
-			switch *change.Accent {
-			case appearance.AccentHoney, appearance.AccentMint, appearance.AccentLilac:
-			default:
-				http.Error(w, "Unknown accent", http.StatusBadRequest)
-				return
-			}
+		if change.Accent != nil && !validAccent(*change.Accent) {
+			http.Error(w, "Unknown accent", http.StatusBadRequest)
+			return
 		}
-		if change.Blocks != nil {
-			seen := map[string]bool{}
-			for _, kind := range *change.Blocks {
-				switch kind {
-				case "image", "text", "clock", "session", "latency":
-					if !seen[kind] {
-						seen[kind] = true
-						continue
-					}
-				}
-				http.Error(w, "Choose each supported block at most once", http.StatusBadRequest)
-				return
-			}
+		if change.Blocks != nil && !validBlocks(*change.Blocks) {
+			http.Error(w, "Choose each supported block at most once", http.StatusBadRequest)
+			return
 		}
 		s.mu.Lock()
+		previous := s.watermark
 		if change.Visible != nil {
 			s.watermark.Visible = *change.Visible
 		}
@@ -176,6 +162,14 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		}
 		if change.Blocks != nil {
 			s.watermark.Blocks = *change.Blocks
+		}
+		if change.Text != nil || change.Top != nil || change.Font != nil || change.Accent != nil || change.Glow != nil || change.Blocks != nil {
+			if err := s.saveConfig(); err != nil {
+				s.watermark = previous
+				s.mu.Unlock()
+				writeConfigError(w, err)
+				return
+			}
 		}
 		state := s.watermark
 		s.mu.Unlock()
@@ -215,6 +209,35 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 	}
 	go s.server.Serve(listener)
 	return s, nil
+}
+
+func validWatermarkText(text string) bool {
+	return strings.TrimSpace(text) != "" && utf8.RuneCountInString(text) <= 32 &&
+		strings.IndexFunc(text, unicode.IsControl) == -1
+}
+
+func validAccent(accent string) bool {
+	return accent == appearance.AccentHoney || accent == appearance.AccentMint || accent == appearance.AccentLilac
+}
+
+func validBlocks(blocks []string) bool {
+	seen := map[string]bool{}
+	for _, kind := range blocks {
+		switch kind {
+		case "image", "text", "clock", "session", "latency":
+			if !seen[kind] {
+				seen[kind] = true
+				continue
+			}
+		}
+		return false
+	}
+	return true
+}
+
+func writeConfigError(w http.ResponseWriter, err error) {
+	fmt.Printf("  [webui] could not save configuration: %v\n", err)
+	http.Error(w, "Could not save settings.", http.StatusInternalServerError)
 }
 
 func (s *Session) URL() string { return s.url }

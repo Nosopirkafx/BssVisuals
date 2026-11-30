@@ -3,15 +3,19 @@ package webui
 import (
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
 
 func TestWatermarkSession(t *testing.T) {
-	session, err := Start("data:image/webp;base64,AA==", []byte("logo"), 58, nil, map[string]string{
+	configDir := t.TempDir()
+	builtins := map[string]string{
 		"Bee": "data:image/webp;base64,AA==", "Bear": "data:image/webp;base64,AQ==",
-	})
+	}
+	session, err := Start("data:image/webp;base64,AA==", []byte("logo"), 58, nil, builtins, configDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,6 +113,19 @@ func TestWatermarkSession(t *testing.T) {
 		strings.Contains(body, "Pixel.png") || strings.Contains(session.Watermark().Sticker, "image/png") {
 		t.Fatalf("selected image not removed: HTTP %d %s", code, body)
 	}
+	if _, err := os.Stat(filepath.Join(configDir, "library", "custom-1.bin")); !os.IsNotExist(err) {
+		t.Fatalf("removed image copy still present: %v", err)
+	}
+	const image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP1sAAAAASUVORK5CYII="
+	if code, _ := request("PUT", "/api/library", session.URL(), `{"name":"Kept.png","src":"`+image+`"}`); code != 200 {
+		t.Fatalf("upload for restart test: HTTP %d", code)
+	}
+	if code, _ := request("PUT", "/api/library", session.URL(), `{"id":"custom-2","pin":true}`); code != 200 {
+		t.Fatalf("pin for restart test: HTTP %d", code)
+	}
+	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"visible":false,"glow":true}`); code != 200 {
+		t.Fatalf("save before restart: HTTP %d", code)
+	}
 	if code, _ := request("POST", "/api/exit", session.URL(), `{}`); code != 204 {
 		t.Fatalf("exit failed: HTTP %d", code)
 	}
@@ -116,5 +133,20 @@ func TestWatermarkSession(t *testing.T) {
 	case <-session.Exit():
 	case <-time.After(time.Second):
 		t.Fatal("exit signal not delivered")
+	}
+	session.Close()
+	restarted, err := Start("", nil, 58, nil, builtins, configDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restarted.Close()
+	if state := restarted.Watermark(); !state.Visible || !state.Glow || state.Text != "Flower run" ||
+		state.Font != "segoe" || state.Accent != "mint" || state.Top != 74 || state.Sticker != image ||
+		strings.Join(state.Blocks, ",") != "clock,image,text,latency" {
+		t.Fatalf("wrong state after restart: %+v", state)
+	}
+	profile, err := os.ReadFile(filepath.Join(configDir, "Profiles", "Default.json"))
+	if err != nil || strings.Contains(string(profile), "data:image") || strings.Contains(string(profile), "visible") {
+		t.Fatalf("invalid file separation: %v", err)
 	}
 }
