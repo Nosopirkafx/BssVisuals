@@ -23,12 +23,13 @@ type glowWindow struct {
 	level uint32
 }
 
-func newGlowWindow() glowWindow {
+func newLayerWindow(name string) uintptr {
 	class, _ := syscall.UTF16PtrFromString("Static")
+	title, _ := syscall.UTF16PtrFromString(name)
 	hwnd, _, _ := winapi.CreateWindowExW.Call(
 		winapi.WS_EX_LAYERED|winapi.WS_EX_TRANSPARENT|winapi.WS_EX_TOOLWINDOW|winapi.WS_EX_NOACTIVATE,
-		uintptr(unsafe.Pointer(class)), 0, winapi.WS_POPUP, 0, 0, 1, 1, 0, 0, 0, 0)
-	return glowWindow{hwnd: hwnd}
+		uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(title)), winapi.WS_POPUP, 0, 0, 1, 1, 0, 0, 0, 0)
+	return hwnd
 }
 
 func (g *glowWindow) update(hud uintptr, rect roblox.Rect, visible bool, color uint32) {

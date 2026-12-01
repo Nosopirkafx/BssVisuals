@@ -85,12 +85,64 @@
   <script>
     {{RENDERER}}
     var started = Date.now();
-    function reportHudSize() {
-      var el = document.getElementById('wm');
-      if (!el) return;
-      var r = el.getBoundingClientRect();
-      if (window.hudSize) {
-        window.hudSize(Math.ceil(r.width), Math.ceil(r.height));
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    let lastFrame = '';
+
+    function drawLabel(text, style, x, centerY, zoom) {
+      ctx.font = style.fontWeight + ' ' + (parseFloat(style.fontSize) * zoom) + 'px ' + style.fontFamily;
+      ctx.fillStyle = style.color;
+      const metrics = ctx.measureText(text);
+      const baseline = (metrics.fontBoundingBoxAscent - metrics.fontBoundingBoxDescent) / 2;
+      ctx.fillText(text, x, centerY + baseline);
+    }
+
+    function reportHudFrame() {
+      if (!window.hudFrame) return;
+      const wm = document.getElementById('wm');
+      const surface = wm.getBoundingClientRect();
+      if (!surface.width || !surface.height) return;
+      const style = getComputedStyle(wm);
+      const zoom = parseFloat(style.zoom) || 1;
+      canvas.width = Math.ceil(surface.width);
+      canvas.height = Math.ceil(surface.height);
+      const radius = parseFloat(style.borderRadius) * zoom;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, surface.width, surface.height, radius);
+      ctx.fillStyle = style.backgroundColor;
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+
+      if (wm.dataset.glow === 'true') {
+        ctx.lineWidth = 2 * zoom;
+        ctx.strokeStyle = style.borderTopColor;
+        ctx.stroke();
+      }
+
+      if (wm.hasAttribute('data-reminder')) {
+        const label = getComputedStyle(wm, '::before');
+        drawLabel('Refresh Precision', label, (parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth)) * zoom, surface.height / 2, zoom);
+      } else {
+        for (const child of wm.children) {
+          const rect = child.getBoundingClientRect();
+          const x = rect.left - surface.left, y = rect.top - surface.top;
+          if (child instanceof HTMLImageElement) {
+            if (child.complete && child.naturalWidth) {
+              const fit = Math.min(rect.width / child.naturalWidth, rect.height / child.naturalHeight);
+              const w = child.naturalWidth * fit, h = child.naturalHeight * fit;
+              ctx.drawImage(child, x + (rect.width - w) / 2, y + (rect.height - h) / 2, w, h);
+            }
+          } else {
+            drawLabel(child.textContent, getComputedStyle(child), x, y + rect.height / 2, zoom);
+          }
+        }
+      }
+      ctx.restore();
+      const frame = canvas.toDataURL('image/png').split(',')[1];
+      if (frame !== lastFrame) {
+        lastFrame = frame;
+        window.hudFrame(frame);
       }
     }
 
@@ -101,35 +153,36 @@
       document.body.dataset.accent = state.accent;
       document.getElementById('wm').dataset.glow = String(state.glow);
       document.getElementById('wm').style.zoom = state.scale / 100;
-      reportHudSize();
-      document.fonts.ready.then(reportHudSize);
+      reportHudFrame();
+      document.fonts.ready.then(reportHudFrame);
     };
 
     window.setPrecisionReminder = function (active) {
       document.getElementById('wm').toggleAttribute('data-reminder', active);
-      reportHudSize();
+      reportHudFrame();
     };
 
     window.setWebsitePing = function (value) {
       var el = document.querySelector('[data-block="latency"]');
       if (!el) return;
       el.textContent = value;
-      reportHudSize();
+      reportHudFrame();
     };
     setInterval(function () {
       var wm = document.getElementById('wm');
       if (wm.querySelector('[data-block="clock"], [data-block="session"]')) {
         updateWatermarkClocks(wm, started);
-        reportHudSize();
+        reportHudFrame();
       }
     }, 1000);
 
-    reportHudSize();
+    document.getElementById('wm').addEventListener('load', reportHudFrame, true);
+    reportHudFrame();
     window.addEventListener('load', function () {
-      reportHudSize();
-      requestAnimationFrame(reportHudSize);
+      reportHudFrame();
+      requestAnimationFrame(reportHudFrame);
       if (document.fonts && document.fonts.ready) {
-        document.fonts.ready.then(reportHudSize);
+        document.fonts.ready.then(reportHudFrame);
       }
     });
   </script>

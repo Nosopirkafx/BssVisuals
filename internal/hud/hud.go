@@ -3,10 +3,13 @@
 package hud
 
 import (
+	"bytes"
 	"embed"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"math/rand"
 	"net/url"
 	"os"
@@ -55,21 +58,21 @@ type Options struct {
 	Debug bool
 }
 
-type sizeState struct {
-	mu   sync.Mutex
-	w, h int32
+type frameState struct {
+	mu    sync.Mutex
+	image image.Image
 }
 
-func (s *sizeState) set(w, h int32) {
+func (s *frameState) set(img image.Image) {
 	s.mu.Lock()
-	s.w, s.h = w, h
+	s.image = img
 	s.mu.Unlock()
 }
 
-func (s *sizeState) size() (int32, int32) {
+func (s *frameState) current() image.Image {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.w, s.h
+	return s.image
 }
 
 // Run создаёт окно HUD и блокируется в цикле сообщений WebView2.
@@ -113,37 +116,50 @@ func Run(opts Options) {
 		return
 	}
 
-	hwnd := uintptr(w.Window())
-
-	// Уводим свой HWND за экран даже если создание завершилось раньше опроса.
-	moveOffscreen(hwnd)
-	styleWindow(hwnd)
-	dwmCorners := winapi.RoundSmallCorners(hwnd)
-	glow := newGlowWindow()
+	// HTML рассчитывает макет и рисует кадры за экраном. Игру покрывает
+	// отдельное layered-окно, независимое от оконного композитора WebView2.
+	moveOffscreen(uintptr(w.Window()))
+	hwnd := newLayerWindow("BSS Visuals Watermark")
+	if hwnd == 0 {
+		fmt.Println("  [hud] native window unavailable")
+		w.Destroy()
+		return
+	}
+	defer winapi.DestroyWindow.Call(hwnd)
+	glow := glowWindow{hwnd: newLayerWindow("BSS Visuals Glow")}
 	if glow.hwnd != 0 {
 		defer winapi.DestroyWindow.Call(glow.hwnd)
 	}
 
-	st := &sizeState{}
+	st := &frameState{}
 	ready := make(chan struct{})
-	sizeUpdates := make(chan struct{}, 1)
+	frameUpdates := make(chan struct{}, 1)
 	var readyOnce sync.Once
-
-	if err := w.Bind("hudSize", func(width, height int) {
-		if width <= 0 || height <= 0 {
+	if err := w.Bind("hudFrame", func(encoded string) {
+		if len(encoded) > 512<<10 {
 			return
 		}
-		ww, hh := int32(width), int32(height)
-		st.set(ww, hh)
-		if !dwmCorners {
-			applyRegion(hwnd, ww, hh)
+		raw, err := base64.StdEncoding.DecodeString(encoded)
+		if err != nil {
+			return
 		}
+		cfg, err := png.DecodeConfig(bytes.NewReader(raw))
+		if err != nil || cfg.Width < 1 || cfg.Width > 2048 || cfg.Height < 1 || cfg.Height > 160 {
+			return
+		}
+		img, err := png.Decode(bytes.NewReader(raw))
+		if err != nil {
+			return
+		}
+		st.set(img)
 		readyOnce.Do(func() { close(ready) })
 		select {
-		case sizeUpdates <- struct{}{}:
+		case frameUpdates <- struct{}{}:
 		default:
 		}
 	}); err != nil {
+		fmt.Println("  [hud] frame binding unavailable")
+		w.Destroy()
 		return
 	}
 
@@ -173,7 +189,7 @@ func Run(opts Options) {
 	trackDone := make(chan struct{})
 	go func() {
 		defer close(trackDone)
-		track(opts, hwnd, st, ready, stop, sizeUpdates, w, &glow)
+		track(opts, hwnd, st, ready, stop, frameUpdates, w, &glow)
 	}()
 
 	// Создание WebView2 забирает фокус — возвращаем его игре.
@@ -212,44 +228,15 @@ func hideWhileLoading(title string, stop <-chan struct{}) {
 }
 
 func moveOffscreen(hwnd uintptr) {
+	ex, _, _ := winapi.GetWindowLong.Call(hwnd, winapi.GWL_EXSTYLE)
+	winapi.SetWindowLong.Call(hwnd, winapi.GWL_EXSTYLE, ex|winapi.WS_EX_TOOLWINDOW|winapi.WS_EX_NOACTIVATE)
 	offscreen := int32(-32000)
 	winapi.SetWindowPos.Call(hwnd, 0, uintptr(offscreen), uintptr(offscreen), 0, 0,
 		winapi.SWP_NOSIZE|winapi.SWP_NOZORDER|winapi.SWP_NOACTIVATE)
 }
 
-// styleWindow превращает обычное окно WebView2 в маленький topmost-попап.
-func styleWindow(hwnd uintptr) {
-	const gwlStyle = winapi.GWL_STYLE
-	const gwlExStyle = winapi.GWL_EXSTYLE
-
-	style, _, _ := winapi.GetWindowLong.Call(hwnd, gwlStyle)
-	style &^= uintptr(winapi.WS_CAPTION | winapi.WS_THICKFRAME |
-		winapi.WS_MINIMIZEBOX | winapi.WS_MAXIMIZEBOX | winapi.WS_SYSMENU)
-	style |= uintptr(winapi.WS_POPUP)
-	winapi.SetWindowLong.Call(hwnd, gwlStyle, style)
-
-	ex, _, _ := winapi.GetWindowLong.Call(hwnd, gwlExStyle)
-	ex |= uintptr(winapi.WS_EX_TOPMOST | winapi.WS_EX_TOOLWINDOW |
-		winapi.WS_EX_NOACTIVATE | winapi.WS_EX_TRANSPARENT)
-	winapi.SetWindowLong.Call(hwnd, gwlExStyle, ex)
-
-	winapi.SetWindowPos.Call(hwnd, winapi.HWND_TOPMOST, 0, 0, 0, 0,
-		uintptr(winapi.SWP_FRAMECHANGED|winapi.SWP_NOMOVE|winapi.SWP_NOSIZE|
-			winapi.SWP_NOZORDER|winapi.SWP_NOACTIVATE))
-}
-
-// applyRegion вырезает скруглённый прямоугольник, повторяющий border-radius 6px.
-func applyRegion(hwnd uintptr, w, h int32) {
-	rgn, _, _ := winapi.CreateRoundRectRgn.Call(0, 0, uintptr(w+1), uintptr(h+1), 16, 16)
-	if rgn != 0 {
-		if ok, _, _ := winapi.SetWindowRgn.Call(hwnd, rgn, 1); ok == 0 {
-			winapi.DeleteObject.Call(rgn)
-		}
-	}
-}
-
 // track размещает HUD по центру клиента и скрывает его вместе с игрой.
-func track(opts Options, hwnd uintptr, st *sizeState, ready, stop, sizeUpdates <-chan struct{}, view webview2.WebView, glow *glowWindow) {
+func track(opts Options, hwnd uintptr, st *frameState, ready, stop, frameUpdates <-chan struct{}, view webview2.WebView, glow *glowWindow) {
 	select {
 	case <-ready:
 	case <-stop:
@@ -259,7 +246,7 @@ func track(opts Options, hwnd uintptr, st *sizeState, ready, stop, sizeUpdates <
 	ticker := time.NewTicker(roblox.WindowCheckInterval)
 	defer ticker.Stop()
 	var last roblox.Rect
-	var lastClick time.Time
+	var lastFrame image.Image
 	shown := false
 	var lastAppearance appearance.Watermark
 	var lastReminder bool
@@ -283,7 +270,8 @@ func track(opts Options, hwnd uintptr, st *sizeState, ready, stop, sizeUpdates <
 			view.Dispatch(func() { view.Eval(js) })
 			lastReminder = reminder
 		}
-		w, h := st.size()
+		frame := st.current()
+		w, h := int32(frame.Bounds().Dx()), int32(frame.Bounds().Dy())
 		next := roblox.Rect{W: w, H: h, Y: settings.Top}
 		visible := w > 0 && h > 0 && settings.Visible && (reminder || len(settings.Blocks) > 1 ||
 			(len(settings.Blocks) == 1 && (settings.Blocks[0] != "image" || settings.Sticker != "")))
@@ -306,22 +294,22 @@ func track(opts Options, hwnd uintptr, st *sizeState, ready, stop, sizeUpdates <
 			next.X = (int32(sw) - w) / 2
 		}
 
+		if visible && frame != lastFrame {
+			if paintFrame(hwnd, frame) {
+				lastFrame = frame
+			} else {
+				visible = false
+			}
+		}
 		if visible {
 			if !shown || next != last {
-				flags := uintptr(winapi.SWP_NOACTIVATE | winapi.SWP_SHOWWINDOW)
-				if shown && next.W == last.W && next.H == last.H {
-					flags |= winapi.SWP_NOSIZE
-				}
-				winapi.SetWindowPos.Call(hwnd, winapi.HWND_TOPMOST,
-					uintptr(next.X), uintptr(next.Y), uintptr(next.W), uintptr(next.H), flags)
+				ok, _, _ := winapi.SetWindowPos.Call(hwnd, winapi.HWND_TOPMOST,
+					uintptr(next.X), uintptr(next.Y), 0, 0,
+					winapi.SWP_NOACTIVATE|winapi.SWP_NOSIZE|winapi.SWP_SHOWWINDOW)
+				shown = ok != 0
 				last = next
 			}
-			if !shown || time.Since(lastClick) >= 500*time.Millisecond {
-				makeClickThrough(hwnd)
-				lastClick = time.Now()
-			}
-			shown = true
-			if opts.OnReady != nil {
+			if shown && opts.OnReady != nil {
 				opts.OnReady()
 				opts.OnReady = nil
 			}
@@ -330,32 +318,16 @@ func track(opts Options, hwnd uintptr, st *sizeState, ready, stop, sizeUpdates <
 			shown = false
 		}
 
-		glow.update(hwnd, next, visible && settings.Glow, appearance.AccentRGB(settings.Accent))
+		glow.update(hwnd, next, shown && settings.Glow, appearance.AccentRGB(settings.Accent))
 
 		select {
 		case <-stop:
 			return
 		case <-opts.WindowUpdates:
-		case <-sizeUpdates:
+		case <-frameUpdates:
 		case <-ticker.C:
 		}
 	}
-}
-
-var clickThroughProc = syscall.NewCallback(func(child uintptr, _ uintptr) uintptr {
-	const gwlExStyle = winapi.GWL_EXSTYLE
-	ex, _, _ := winapi.GetWindowLong.Call(child, gwlExStyle)
-	winapi.SetWindowLong.Call(child, gwlExStyle,
-		ex|uintptr(winapi.WS_EX_TRANSPARENT|winapi.WS_EX_NOACTIVATE))
-	return 1
-})
-
-func makeClickThrough(hwnd uintptr) {
-	const gwlExStyle = winapi.GWL_EXSTYLE
-	ex, _, _ := winapi.GetWindowLong.Call(hwnd, gwlExStyle)
-	winapi.SetWindowLong.Call(hwnd, gwlExStyle,
-		ex|uintptr(winapi.WS_EX_TRANSPARENT|winapi.WS_EX_NOACTIVATE))
-	winapi.EnumChildWindows.Call(hwnd, clickThroughProc, 0)
 }
 
 func alive(hwnd uintptr) bool {

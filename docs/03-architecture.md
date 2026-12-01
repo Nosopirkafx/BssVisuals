@@ -86,64 +86,27 @@ main → metrics.StopAll()                (остановка ETW/пинга)
 4. Запускает `hideWhileLoading` — горутину, которая каждые 10 мс ищет окно с
    заголовком `BSS Visuals HUD (<PID>)` этого процесса и уводит его в `(-32000, -32000)`. Скрывать
    родителя нельзя: WebView2 перестаёт рендерить.
-5. `webview2.NewWithOptions(...)` с окном 1×1 и заголовком `BSS Visuals HUD`.
-6. `styleWindow(hwnd)`:
-   - убирает caption/thickframe/min/max/sysmenu;
-   - ставит `WS_POPUP`;
-   - ex-styles: `WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT`;
-   - `SetWindowPos(SWP_FRAMECHANGED|...)`.
-7. `w.Bind("hudSize", func(width,height int))`:
-   - сохраняет размер в `sizeState`;
-   - `applyRegion(hwnd, w, h)` — `CreateRoundRectRgn(0,0,w+1,h+1,12,12)`,
-     визуальный radius 6 px;
-   - закрывает `ready` ровно один раз (`sync.Once`).
-8. `w.SetHtml(html)`.
-9. `go track(..., svc)` и, если `Target != 0`, горутина чтения `svc.Updates()`;
-   она ждёт `ready`, форматирует значения и вызывает
-   `w.Dispatch(func(){ w.Eval("window.setMetrics(...)") })`.
-10. Если `Target != 0` — `roblox.Focus(Target)`, чтобы вернуть фокус игре после
-    создания WebView2.
-11. Если `Duration > 0` — `time.AfterFunc(Duration, w.Destroy)`.
-12. `w.Run()` — блокирующий message loop WebView2.
-13. После выхода — `close(stop)`, track и updater завершаются; `defer svc.Stop()`.
+5. `webview2.NewWithOptions` создаёт окно 1×1. Оно остаётся за экраном
+   и рассчитывает макет и шрифты. На экран выводится отдельное layered-окно.
+6. JavaScript рисует фон, текст и стикер на canvas. Биндинг `hudFrame`
+   передаёт изменившийся кадр в PNG. Go проверяет размеры и декодирует кадр.
+7. `track` передаёт кадр как премультиплицированные BGRA-пиксели через
+   `UpdateLayeredWindow`. Прямоугольник измеряется через `getBoundingClientRect()`.
+8. При завершении цикла WebView2 останавливается трекинг и освобождаются окна.
 
 ### Размер и позиция
 
-Размер HUD не задан константой в Go. Его измеряет JS:
-
-```js
-window.hudSize(Math.ceil(r.width), Math.ceil(r.height))
-```
-
-`r` — `getBoundingClientRect()` элемента `.wm`. JS вызывает это при загрузке,
-в `load`, в `requestAnimationFrame` и после `document.fonts.ready`.
-
-`track` ждёт `ready`, затем обновляется по уведомлениям Windows или по запасному таймеру раз в 250 мс:
-
-- если `Target != 0`:
-  - `alive(Target) && isForeground(Target)` иначе скрыть и продолжить;
-  - `r, ok := roblox.ClientRect(Target)`;
-  - `x = r.X + (r.W - w)/2`;
-  - `y = r.Y + opts.Top` (по умолчанию 58).
-- если `Target == 0` (демо):
-  - `x = (screenWidth - w)/2`;
-  - `y = opts.Top`.
-- `SetWindowPos(HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE|SWP_SHOWWINDOW)`.
-- при первом показе — `ShowWindow(SW_SHOWNOACTIVATE)`.
-- при каждом изменении видимости — `svc.SetActive(active)`; при скрытии сбор
-  метрик приостанавливается, при возврате — сразу делается новый снимок.
-- каждые 500 мс — `makeClickThrough(hwnd)`: `WS_EX_TRANSPARENT|WS_EX_NOACTIVATE`
-  на host и `EnumChildWindows` по детям Chromium.
-
-HUD центрируется по **клиентской области**, а не по промежутку между Honey и
-Pollen. `Top` — фиксированный отступ; низ плашек не измеряется.
+`track` обновляется по уведомлениям Windows, при поступлении кадра и по
+резервному таймеру раз в 250 мс. По горизонтали ватермарка центрируется
+относительно клиента Roblox. `Top` использует отступ из настроек, `Bottom` —
+150 физических px от нижнего края клиента до плашки. В демо используется
+центр первичного экрана и `--hud-top`. При потере фокуса видимый слой скрывается.
 
 ### Прозрачность и свечение HUD
 
-Окно WebView2 непрозрачное. Для скругления используется DWM, а при его
-недоступности — скруглённый регион. Для `Glow` используется отдельный
-click-through слой за плашкой с премультиплицированной альфой. Он перемещается
-вместе с HUD и перерисовывается при смене размера, цвета или уровня пульсации.
+Нативное окно получает фон и скругления из кадра canvas. Фон внутри плашки
+непрозрачный. `Glow` рисуется отдельным click-through слоем за плашкой
+и следует за ней.
 
 ## Метрики: FPS и пинг
 
