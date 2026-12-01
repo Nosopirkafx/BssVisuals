@@ -112,7 +112,13 @@ func Run(opts Options) {
 	// Окно уже уведено за экран в hideWhileLoading; оставляем его visible,
 	// чтобы WebView2 успел отрисовать страницу.
 	styleWindow(hwnd)
-	dwmCorners := winapi.RoundSmallCorners(hwnd)
+	ex, _, _ := winapi.GetWindowLong.Call(hwnd, winapi.GWL_EXSTYLE)
+	winapi.SetWindowLong.Call(hwnd, winapi.GWL_EXSTYLE, ex|winapi.WS_EX_LAYERED)
+	winapi.SetLayeredWindowAttributes.Call(hwnd, 0, 230, winapi.LWA_ALPHA)
+	glow := newGlowWindow()
+	if glow.hwnd != 0 {
+		defer winapi.DestroyWindow.Call(glow.hwnd)
+	}
 
 	st := &sizeState{}
 	ready := make(chan struct{})
@@ -125,9 +131,7 @@ func Run(opts Options) {
 		}
 		ww, hh := int32(width), int32(height)
 		st.set(ww, hh)
-		if !dwmCorners {
-			applyRegion(hwnd, ww, hh)
-		}
+		applyRegion(hwnd, ww, hh)
 		readyOnce.Do(func() { close(ready) })
 		select {
 		case sizeUpdates <- struct{}{}:
@@ -160,7 +164,11 @@ func Run(opts Options) {
 	if opts.Target != 0 && opts.Watermark != nil {
 		go updateWebsitePing(opts.Target, ready, stop, w, opts.Watermark)
 	}
-	go track(opts, hwnd, st, ready, stop, sizeUpdates, w)
+	trackDone := make(chan struct{})
+	go func() {
+		defer close(trackDone)
+		track(opts, hwnd, st, ready, stop, sizeUpdates, w, &glow)
+	}()
 
 	// Создание WebView2 забирает фокус — возвращаем его игре.
 	if opts.Target != 0 {
@@ -173,6 +181,7 @@ func Run(opts Options) {
 
 	w.Run()
 	close(stop)
+	<-trackDone
 }
 
 const hudWindowTitle = "BSS Visuals HUD"
@@ -233,7 +242,7 @@ func applyRegion(hwnd uintptr, w, h int32) {
 }
 
 // track размещает HUD по центру клиента и скрывает его вместе с игрой.
-func track(opts Options, hwnd uintptr, st *sizeState, ready, stop, sizeUpdates <-chan struct{}, view webview2.WebView) {
+func track(opts Options, hwnd uintptr, st *sizeState, ready, stop, sizeUpdates <-chan struct{}, view webview2.WebView, glow *glowWindow) {
 	select {
 	case <-ready:
 	case <-stop:
@@ -306,6 +315,8 @@ func track(opts Options, hwnd uintptr, st *sizeState, ready, stop, sizeUpdates <
 			winapi.ShowWindow.Call(hwnd, winapi.SW_HIDE)
 			shown = false
 		}
+
+		glow.update(hwnd, next, visible && settings.Glow, appearance.AccentRGB(settings.Accent))
 
 		select {
 		case <-stop:

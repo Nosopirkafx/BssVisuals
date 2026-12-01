@@ -134,22 +134,10 @@ func main() {
 			fmt.Println("  [webui] open the address in your browser")
 		}
 	}
-	waitExit(quit, webExit)
-}
-
-func waitExit(quit, webExit <-chan struct{}) {
-	fmt.Print("\n  press enter to exit...")
-	done := make(chan struct{})
-	go func() {
-		fmt.Scanln()
-		close(done)
-	}()
+	winapi.FreeConsole.Call()
 	select {
-	case <-done:
 	case <-webExit:
-		fmt.Println("\n  [webui] exiting")
 	case <-quit:
-		fmt.Println("\n  [roblox] closed, exiting")
 	}
 }
 

@@ -4,7 +4,8 @@
 }
 
 .watermark-surface[data-glow="true"] {
-  border-color: color-mix(in srgb, var(--accent) 76%, #0f1014);
+  border-color: color-mix(in srgb, var(--accent) 44%, #0f1014);
+  box-shadow: inset 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 .watermark-surface[data-glow="true"]::after {
@@ -13,10 +14,12 @@
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: inset 0 0 10px color-mix(in srgb, var(--accent) 55%, transparent),
-              inset 0 0 3px var(--accent);
+  box-shadow: 0 2px 9px color-mix(in srgb, var(--accent) 45%, transparent),
+              0 4px 17px color-mix(in srgb, var(--accent) 25%, transparent);
   animation: watermark-pulse 3.6s ease-in-out infinite;
 }
+
+.native-watermark .watermark-surface[data-glow="true"]::after { content: none; }
 
 @keyframes watermark-pulse {
   0%, 100% { opacity: 0.4; }

@@ -39,6 +39,7 @@ var (
 	UnhookWinEvent                = user32.NewProc("UnhookWinEvent")
 	TranslateMessage              = user32.NewProc("TranslateMessage")
 	DispatchMessageW              = user32.NewProc("DispatchMessageW")
+	SetLayeredWindowAttributes    = user32.NewProc("SetLayeredWindowAttributes")
 	UpdateLayeredWindow           = user32.NewProc("UpdateLayeredWindow")
 	SetWindowPos                  = user32.NewProc("SetWindowPos")
 	GetSystemMetrics              = user32.NewProc("GetSystemMetrics")
@@ -52,6 +53,7 @@ var (
 	SetWindowRgn                  = user32.NewProc("SetWindowRgn")
 	GetWindowThreadProcessId      = user32.NewProc("GetWindowThreadProcessId")
 
+	FreeConsole        = kernel32.NewProc("FreeConsole")
 	GetModuleHandleW   = kernel32.NewProc("GetModuleHandleW")
 	GetCurrentThreadId = kernel32.NewProc("GetCurrentThreadId")
 
@@ -107,6 +109,7 @@ const (
 	SWP_FRAMECHANGED = 0x0020
 	SWP_SHOWWINDOW   = 0x0040
 
+	LWA_ALPHA    = 0x00000002
 	ULW_ALPHA    = 0x00000002
 	AC_SRC_OVER  = 0x00
 	AC_SRC_ALPHA = 0x01

@@ -38,6 +38,7 @@ function navigate() {
   document.getElementById("placeholder-description").textContent = description;
 
   for (const link of categoryLinks) {
+    if (link.hasAttribute("aria-expanded")) link.setAttribute("aria-expanded", String(link.dataset.category === category));
     if (link.dataset.category === category) {
       link.setAttribute("aria-current", category === "home" ? "page" : "true");
     } else {
@@ -475,6 +476,7 @@ async function refreshProfiles() {
     for (const name of names) {
       const row = document.createElement("li");
       const label = document.createElement("span");
+      label.className = "profile-name";
       label.textContent = name;
       row.append(label);
       const actions = document.createElement("div");
@@ -483,6 +485,7 @@ async function refreshProfiles() {
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = action;
+        button.className = "profile-" + action.toLowerCase();
         button.setAttribute("aria-label", action + " " + name);
         button.addEventListener("click", async () => {
           if (action === "Rename") {

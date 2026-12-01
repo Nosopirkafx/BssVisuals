@@ -11,6 +11,9 @@ const (
 	AccentHoney = "honey"
 	AccentMint  = "mint"
 	AccentLilac = "lilac"
+	AccentSky   = "sky"
+	AccentRose  = "rose"
+	AccentPeach = "peach"
 )
 
 // Watermark — настройки плашки на текущий запуск.

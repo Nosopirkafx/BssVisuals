@@ -11,34 +11,32 @@
   <script src="/settings.js" defer></script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-inner">
+  <aside class="sidebar">
+    <div class="sidebar-inner">
       <a class="brand" href="#home" aria-label="BSS Visuals home">
-        <img class="brand-mark" src="/logo.webp" width="30" height="30" alt="">
+        <img class="brand-mark" src="/logo.webp" width="44" height="44" alt="">
         BSS Visuals
       </a>
-      <button id="exit" class="exit" type="button" disabled>Exit BSS Visuals</button>
-    </div>
-  </header>
-  <nav class="navigation" aria-label="Main navigation">
-    <div class="nav-inner">
+    <nav class="navigation" aria-label="Main navigation">
       <a data-category="home" href="#home">Home</a>
-      <a data-category="visuals" href="#visuals/general">Visuals</a>
-      <a data-category="tools" href="#tools/pre-farm">Tools</a>
-      <a data-category="config" href="#config">Config</a>
-    </div>
-  </nav>
-  <main>
-    <nav class="subnav" data-subnav="visuals" aria-label="Visuals" hidden>
+      <a data-category="visuals" href="#visuals/general" aria-controls="visuals-nav" aria-expanded="false">Visuals <span class="nav-chevron" aria-hidden="true"></span></a>
+    <div class="subnav" data-subnav="visuals" id="visuals-nav" hidden>
       <a href="#visuals/general">General</a>
       <a href="#visuals/hud">HUD</a>
       <a href="#visuals/watermark">Watermark</a>
       <a href="#visuals/buffs">Buffs</a>
-    </nav>
-    <nav class="subnav" data-subnav="tools" aria-label="Tools" hidden>
+    </div>
+      <a data-category="tools" href="#tools/pre-farm" aria-controls="tools-nav" aria-expanded="false">Tools <span class="nav-chevron" aria-hidden="true"></span></a>
+    <div class="subnav" data-subnav="tools" id="tools-nav" hidden>
       <a href="#tools/pre-farm">Pre-farm Check</a>
       <a href="#tools/crafting">Crafting Calculator</a>
+    </div>
+      <a data-category="config" href="#config">Config</a>
     </nav>
+    <button id="exit" class="exit" type="button" disabled>Exit BSS Visuals</button>
+    </div>
+  </aside>
+  <main>
     <section id="config-page" hidden>
       <div class="intro">
         <h1>Config</h1>
@@ -98,6 +96,9 @@
           <option value="honey">Honey</option>
           <option value="mint">Mint</option>
           <option value="lilac">Lilac</option>
+          <option value="sky">Sky</option>
+          <option value="rose">Rose</option>
+          <option value="peach">Peach</option>
         </select>
       </form>
     </section>
@@ -168,7 +169,7 @@
         </label>
         <form id="watermark-form" class="watermark-form">
           <label class="setting" for="watermark-glow">
-            <span><strong>Glow</strong><span class="help">Add a border and a soft pulsing glow.</span></span>
+            <span><strong>Glow</strong><span class="help">Add a subtle border and a soft outer glow.</span></span>
             <input id="watermark-glow" type="checkbox" role="switch" disabled>
           </label>
           <h2>Blocks</h2>

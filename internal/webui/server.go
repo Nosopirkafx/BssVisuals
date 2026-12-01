@@ -234,7 +234,13 @@ func validWatermarkText(text string) bool {
 }
 
 func validAccent(accent string) bool {
-	return accent == appearance.AccentHoney || accent == appearance.AccentMint || accent == appearance.AccentLilac
+	switch accent {
+	case appearance.AccentHoney, appearance.AccentMint, appearance.AccentLilac,
+		appearance.AccentSky, appearance.AccentRose, appearance.AccentPeach:
+		return true
+	default:
+		return false
+	}
 }
 
 func validBlocks(blocks []string) bool {
