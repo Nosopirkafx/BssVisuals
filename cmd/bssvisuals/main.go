@@ -90,6 +90,12 @@ func main() {
 	stopWatching := roblox.WatchWindow(hwnd, hudUpdates, dotUpdates)
 	defer stopWatching()
 	quit := watchRoblox(hwnd)
+	trayExit, stopTray, err := winapi.StartTray()
+	if err != nil {
+		fmt.Printf("  [tray] %v\n", err)
+	} else {
+		defer stopTray()
+	}
 	settings, err := webui.Start("", hud.Logo(), int32(*hudTop), hudUpdates, hud.Stickers(), configDir, winapi.OpenFolder)
 	if err != nil {
 		fmt.Printf("  [webui] settings unavailable: %v\n", err)
@@ -133,6 +139,8 @@ func main() {
 		wait := time.NewTimer(3 * time.Second)
 		defer wait.Stop()
 		select {
+		case <-trayExit:
+			return
 		case <-quit:
 			return
 		case <-hudReady:
@@ -145,6 +153,7 @@ func main() {
 	}
 	winapi.FreeConsole.Call()
 	select {
+	case <-trayExit:
 	case <-webExit:
 	case <-quit:
 	}

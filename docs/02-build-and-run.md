@@ -25,10 +25,11 @@ WebView2 нужен только для HUD. Без него приложени�
 
 ```powershell
 $env:CGO_ENABLED="0"
-go build -trimpath -ldflags "-s -w" -o BssVisuals.exe ./cmd/bssvisuals
+New-Item -ItemType Directory -Force -Path dist | Out-Null
+go build -trimpath -ldflags "-s -w" -o dist/BssVisuals.exe ./cmd/bssvisuals
 ```
 
-Результат — `BssVisuals.exe` в корне. Файл в `.gitignore`, коммитить его нельзя.
+Результат — `dist/BssVisuals.exe`. Папка `dist/` исключена из Git.
 
 Если зависимости ещё не скачаны:
 
@@ -41,7 +42,7 @@ go mod download
 ```powershell
 gofmt -w .\cmd\bssvisuals\main.go .\internal\...   # только изменённые .go
 go vet ./...
-.\BssVisuals.exe --version
+.\dist\BssVisuals.exe --version
 ```
 
 `--version` должен вывести:
@@ -69,19 +70,19 @@ BSS Visuals 0.1.0
 ## Обычный запуск
 
 ```powershell
-.\BssVisuals.exe
+.\dist\BssVisuals.exe
 ```
 
 Быстрый splash для тестов:
 
 ```powershell
-.\BssVisuals.exe --fast
+.\dist\BssVisuals.exe --fast
 ```
 
 Без цветов:
 
 ```powershell
-.\BssVisuals.exe --plain
+.\dist\BssVisuals.exe --plain
 ```
 
 ### Что происходит
@@ -114,7 +115,8 @@ HUD появляется не мгновенно: сначала инициал�
 ### Выход
 
 После запуска приложение отсоединяется от консоли Windows. Для выхода нажми
-`Exit BSS Visuals` в WebUI или закрой Roblox.
+`Exit BSS Visuals` в WebUI или по правому клику на Photon Bee в трее.
+Закрытие окна Roblox тоже завершает приложение.
 
 Если закрыть Roblox, приложение завершится автоматически в течение ~0.5 секунды,
 Авто-реконнекта нет: после перезапуска
@@ -125,7 +127,7 @@ Roblox запусти `BssVisuals.exe` снова.
 ### Точка
 
 ```powershell
-.\BssVisuals.exe --demo
+.\dist\BssVisuals.exe --demo
 ```
 
 Показывает точку `10×10` в правом верхнем углу **первичного экрана** с отступом
@@ -136,8 +138,8 @@ WebView2. В maximized-окне точка может оказаться пов�
 ### HUD
 
 ```powershell
-.\BssVisuals.exe --hud-demo
-.\BssVisuals.exe --hud-demo --hud-top 58
+.\dist\BssVisuals.exe --hud-demo
+.\dist\BssVisuals.exe --hud-demo --hud-top 58
 ```
 
 Показывает HUD по центру первичного экрана на 10 секунд. Верх — `--hud-top`
@@ -147,9 +149,9 @@ WebView2. В maximized-окне точка может оказаться пов�
 ## Как проверять визуальные изменения
 
 1. Собери бинарник.
-2. Для точки: `.\BssVisuals.exe --demo`, снять правый верхний угол экрана.
-3. Для HUD: `.\BssVisuals.exe --hud-demo`, снять область HUD.
-4. Для реального сценария: запустить Roblox, затем `.\BssVisuals.exe --fast`.
+2. Для точки: `.\dist\BssVisuals.exe --demo`, снять правый верхний угол экрана.
+3. Для HUD: `.\dist\BssVisuals.exe --hud-demo`, снять область HUD.
+4. Для реального сценария: запустить Roblox, затем `.\dist\BssVisuals.exe --fast`.
    Проверить:
    - точка в правом верхнем углу **клиентской области игры**;
    - HUD по центру под плашками Honey/Pollen;
@@ -165,7 +167,7 @@ WebView2. В maximized-окне точка может оказаться пов�
 
    ```powershell
    $env:BSS_METRICS_DEBUG="1"
-   .\BssVisuals.exe --fast
+   .\dist\BssVisuals.exe --fast
    ```
 
    В консоль будут выведены строки `[metrics] ... FPS / ping` и первые ETW-события.
