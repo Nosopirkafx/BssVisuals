@@ -39,7 +39,6 @@ var (
 	UnhookWinEvent                = user32.NewProc("UnhookWinEvent")
 	TranslateMessage              = user32.NewProc("TranslateMessage")
 	DispatchMessageW              = user32.NewProc("DispatchMessageW")
-	SetLayeredWindowAttributes    = user32.NewProc("SetLayeredWindowAttributes")
 	UpdateLayeredWindow           = user32.NewProc("UpdateLayeredWindow")
 	SetWindowPos                  = user32.NewProc("SetWindowPos")
 	GetSystemMetrics              = user32.NewProc("GetSystemMetrics")
@@ -108,11 +107,9 @@ const (
 	SWP_NOACTIVATE   = 0x0010
 	SWP_FRAMECHANGED = 0x0020
 	SWP_SHOWWINDOW   = 0x0040
-
-	LWA_ALPHA    = 0x00000002
-	ULW_ALPHA    = 0x00000002
-	AC_SRC_OVER  = 0x00
-	AC_SRC_ALPHA = 0x01
+	ULW_ALPHA        = 0x00000002
+	AC_SRC_OVER      = 0x00
+	AC_SRC_ALPHA     = 0x01
 
 	DIB_RGB_COLORS = 0
 	SRCCOPY        = 0x00cc0020

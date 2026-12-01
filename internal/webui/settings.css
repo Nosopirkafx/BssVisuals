@@ -218,7 +218,7 @@ input[role="switch"]:checked::before { transform: translateX(18px); background: 
   height: 38px;
   padding: 0 16px;
   border-radius: 8px;
-  background: rgb(15 16 20 / 90%);
+  background: #0f1014;
   color: var(--accent);
   font-size: 15px;
   font-weight: 600;
@@ -313,8 +313,21 @@ input[role="switch"]:checked::before { transform: translateX(18px); background: 
   .sidebar .exit { align-self: start; margin-top: 12px; }
 }
 
+.navigation a, .profile-files button, .profile-action, .primary-action {
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+.nav-chevron { transition: transform 160ms ease; }
+
+@keyframes settings-enter {
+  from { opacity: 0.4; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+main > section:not([hidden]) { animation: settings-enter 180ms ease-out; }
+.subnav:not([hidden]) { animation: settings-enter 150ms ease-out; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before { transition: none !important; }
+  main > section:not([hidden]), .subnav:not([hidden]) { animation: none; }
 }
 
 

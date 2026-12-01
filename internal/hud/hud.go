@@ -112,9 +112,7 @@ func Run(opts Options) {
 	// Окно уже уведено за экран в hideWhileLoading; оставляем его visible,
 	// чтобы WebView2 успел отрисовать страницу.
 	styleWindow(hwnd)
-	ex, _, _ := winapi.GetWindowLong.Call(hwnd, winapi.GWL_EXSTYLE)
-	winapi.SetWindowLong.Call(hwnd, winapi.GWL_EXSTYLE, ex|winapi.WS_EX_LAYERED)
-	winapi.SetLayeredWindowAttributes.Call(hwnd, 0, 230, winapi.LWA_ALPHA)
+	dwmCorners := winapi.RoundSmallCorners(hwnd)
 	glow := newGlowWindow()
 	if glow.hwnd != 0 {
 		defer winapi.DestroyWindow.Call(glow.hwnd)
@@ -131,7 +129,9 @@ func Run(opts Options) {
 		}
 		ww, hh := int32(width), int32(height)
 		st.set(ww, hh)
-		applyRegion(hwnd, ww, hh)
+		if !dwmCorners {
+			applyRegion(hwnd, ww, hh)
+		}
 		readyOnce.Do(func() { close(ready) })
 		select {
 		case sizeUpdates <- struct{}{}:
