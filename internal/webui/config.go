@@ -23,9 +23,8 @@ func PrepareConfigDir(dir string) error {
 }
 
 type savedImage struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Enabled bool   `json:"enabled"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 type savedConfig struct {
@@ -83,7 +82,6 @@ func (s *Session) loadConfig() error {
 		}
 		seen[item.ID] = true
 		if builtin, ok := builtins[item.ID]; ok {
-			builtin.Enabled = item.Enabled
 			s.images = append(s.images, builtin)
 			continue
 		}
@@ -97,10 +95,10 @@ func (s *Session) loadConfig() error {
 			continue
 		}
 		src := "data:" + http.DetectContentType(image) + ";base64," + base64.StdEncoding.EncodeToString(image)
-		s.images = append(s.images, libraryImage{ID: item.ID, Name: item.Name, Src: src, Enabled: item.Enabled})
+		s.images = append(s.images, libraryImage{ID: item.ID, Name: item.Name, Src: src})
 	}
 	for _, item := range s.images {
-		if item.ID == config.Pinned && item.Enabled {
+		if item.ID == config.Pinned {
 			s.pinnedImage = item.ID
 			break
 		}
@@ -153,7 +151,7 @@ func (s *Session) saveProfile(path string) error {
 		Images: make([]savedImage, 0, len(s.images)), Pinned: s.pinnedImage, NextID: s.nextImageID,
 	}
 	for _, item := range s.images {
-		config.Images = append(config.Images, savedImage{ID: item.ID, Name: item.Name, Enabled: item.Enabled})
+		config.Images = append(config.Images, savedImage{ID: item.ID, Name: item.Name})
 	}
 	data, err := json.MarshalIndent(config, "", "  ")
 	if err != nil {

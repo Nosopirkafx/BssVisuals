@@ -151,9 +151,8 @@ func TestWatermarkSession(t *testing.T) {
 	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"blocks":["clock","clock"]}`); code != 400 {
 		t.Fatalf("duplicate block accepted: HTTP %d", code)
 	}
-	if code, _ := request("PUT", "/api/library", session.URL(), `{"id":"Bee","enabled":false}`); code != 200 ||
-		session.Watermark().Sticker != "data:image/webp;base64,AQ==" {
-		t.Fatalf("disabled image was selected: HTTP %d", code)
+	if code, _ := request("PUT", "/api/library", session.URL(), `{"id":"Bee","enabled":false}`); code != 400 || session.Watermark().Sticker != "" {
+		t.Fatalf("random selection setting accepted: HTTP %d", code)
 	}
 	if code, _ := request("PUT", "/api/library", session.URL(), `{"id":"Bee","pin":true}`); code != 200 ||
 		session.Watermark().Sticker != "data:image/webp;base64,AA==" {

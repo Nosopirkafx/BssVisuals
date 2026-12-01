@@ -77,7 +77,6 @@ const blockKind = document.getElementById("block-kind");
 const addBlock = document.getElementById("add-block");
 const images = document.getElementById("library-images");
 const imageLibrary = document.getElementById("image-library");
-const randomImage = document.getElementById("random-image");
 const uploadImage = document.getElementById("upload-image");
 const previewStatus = document.getElementById("preview-status");
 const status = document.getElementById("status");
@@ -186,7 +185,7 @@ function refreshBlocks() {
 async function loadLibrary(change, remove) {
   if (libraryBusy || exited) return;
   libraryBusy = true;
-  randomImage.disabled = uploadImage.disabled = true;
+  uploadImage.disabled = true;
   for (const control of images.querySelectorAll("button, input")) control.disabled = true;
   try {
     const address = remove ? "/api/library?id=" + encodeURIComponent(remove) : "/api/library";
@@ -210,23 +209,22 @@ async function loadLibrary(change, remove) {
       image.alt = "";
       const name = document.createElement("strong");
       name.textContent = item.name;
-      const label = document.createElement("label");
-      const enabled = document.createElement("input");
-      enabled.type = "checkbox";
-      enabled.checked = item.enabled;
-      label.append(enabled, " Include in random selection");
-      enabled.addEventListener("change", () => loadLibrary({ id: item.id, enabled: enabled.checked }));
       const use = document.createElement("button");
       use.type = "button";
-      use.textContent = library.pinned === item.id ? "Selected" : "Use this image";
-      use.disabled = library.pinned === item.id;
+      use.textContent = library.pinned === item.id ? "Selected" : "Use image";
+      const selected = library.pinned === item.id;
+      use.disabled = selected;
+      card.classList.toggle("is-selected", selected);
       use.addEventListener("click", () => loadLibrary({ id: item.id, pin: true }));
       const removeImage = document.createElement("button");
       removeImage.type = "button";
       removeImage.textContent = "Remove";
       removeImage.setAttribute("aria-label", "Remove " + item.name);
       removeImage.addEventListener("click", () => loadLibrary(null, item.id));
-      card.append(image, name, label, use, removeImage);
+      const actions = document.createElement("div");
+      actions.className = "library-card-actions";
+      actions.append(use, removeImage);
+      card.append(image, name, actions);
       images.append(card);
     }
     status.textContent = "";
@@ -235,7 +233,7 @@ async function loadLibrary(change, remove) {
     for (const control of images.querySelectorAll("button, input")) control.disabled = false;
   } finally {
     libraryBusy = false;
-    randomImage.disabled = uploadImage.disabled = exited;
+    uploadImage.disabled = exited;
   }
 }
 
@@ -389,7 +387,6 @@ addBlock.addEventListener("click", () => {
     refreshBlocks();
   }
 });
-randomImage.addEventListener("click", () => loadLibrary({ pin: false }));
 imageLibrary.addEventListener("toggle", () => {
   if (imageLibrary.open) loadLibrary();
 });

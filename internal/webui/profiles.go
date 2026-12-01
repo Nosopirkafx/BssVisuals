@@ -73,7 +73,7 @@ func (s *Session) registerProfiles(mux *http.ServeMux, updates chan<- struct{}, 
 		s.applyAppearance(config)
 		s.pinnedImage = ""
 		for _, image := range s.images {
-			if image.ID == config.Pinned && image.Enabled {
+			if image.ID == config.Pinned {
 				s.pinnedImage = image.ID
 				break
 			}

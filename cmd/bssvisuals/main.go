@@ -89,15 +89,13 @@ func main() {
 	stopWatching := roblox.WatchWindow(hwnd, hudUpdates, dotUpdates)
 	defer stopWatching()
 	quit := watchRoblox(hwnd)
-
-	sticker := hud.RandomSticker()
-	settings, err := webui.Start(sticker, hud.Logo(), int32(*hudTop), hudUpdates, hud.Stickers(), configDir, winapi.OpenFolder)
+	settings, err := webui.Start("", hud.Logo(), int32(*hudTop), hudUpdates, hud.Stickers(), configDir, winapi.OpenFolder)
 	if err != nil {
 		fmt.Printf("  [webui] settings unavailable: %v\n", err)
 	}
 	hudReady := make(chan struct{})
 	hudOptions := hud.Options{
-		Target: hwnd, Top: int32(*hudTop), WindowUpdates: hudUpdates, Sticker: sticker,
+		Target: hwnd, Top: int32(*hudTop), WindowUpdates: hudUpdates,
 		OnReady: func() { close(hudReady) },
 	}
 	if settings != nil {

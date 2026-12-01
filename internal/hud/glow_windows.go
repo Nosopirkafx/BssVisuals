@@ -5,19 +5,22 @@ package hud
 import (
 	"math"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"bssvisuals/internal/roblox"
 	"bssvisuals/internal/winapi"
 )
 
-const glowSpread = 18
+const glowSpread = 11
 
 type glowWindow struct {
 	hwnd  uintptr
 	rect  roblox.Rect
 	color uint32
+
 	shown bool
+	level uint32
 }
 
 func newGlowWindow() glowWindow {
@@ -40,9 +43,12 @@ func (g *glowWindow) update(hud uintptr, rect roblox.Rect, visible bool, color u
 		return
 	}
 
-	// Растр меняется только при смене цвета или размера плашки.
-	if g.rect.W != rect.W || g.rect.H != rect.H || g.color != color {
-		if !paintGlow(g.hwnd, rect.W, rect.H, color) {
+	// Квантуем слабую пульсацию, чтобы не перерисовывать одинаковые кадры.
+	const period = 4 * time.Second
+	phase := float64(time.Now().UnixNano()%int64(period)) / float64(period)
+	level := 112 + 4*uint32(math.Round(1+math.Cos(2*math.Pi*phase)))
+	if g.rect.W != rect.W || g.rect.H != rect.H || g.color != color || g.level != level {
+		if !paintGlow(g.hwnd, rect.W, rect.H, color, level) {
 			return
 		}
 	}
@@ -51,10 +57,10 @@ func (g *glowWindow) update(hud uintptr, rect roblox.Rect, visible bool, color u
 		winapi.SetWindowPos.Call(g.hwnd, hud, uintptr(rect.X-glowSpread), uintptr(rect.Y-glowSpread),
 			0, 0, winapi.SWP_NOSIZE|winapi.SWP_NOACTIVATE|winapi.SWP_SHOWWINDOW)
 	}
-	g.rect, g.color, g.shown = rect, color, true
+	g.rect, g.color, g.level, g.shown = rect, color, level, true
 }
 
-func paintGlow(hwnd uintptr, width, height int32, color uint32) bool {
+func paintGlow(hwnd uintptr, width, height int32, color, level uint32) bool {
 	dc, _, _ := winapi.CreateCompatibleDC.Call(0)
 	if dc == 0 {
 		return false
@@ -90,7 +96,7 @@ func paintGlow(hwnd uintptr, width, height int32, color uint32) bool {
 				continue
 			}
 			fade := 1 - d/glowSpread
-			alpha := uint32(100 * fade * fade)
+			alpha := uint32(float64(level) * fade * fade)
 			pixels[y*w+x] = alpha<<24 | ((color>>16)&255)*alpha/255<<16 |
 				((color>>8)&255)*alpha/255<<8 | (color&255)*alpha/255
 		}

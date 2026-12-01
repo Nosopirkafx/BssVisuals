@@ -272,20 +272,26 @@ input[role="switch"]:checked::before { transform: translateX(18px); background: 
 .upload-label { font-size: 0.875rem; }
 .library-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(158px, 100%), 1fr));
   gap: 14px;
   margin-top: 24px;
 }
 .library-card {
   display: grid;
-  gap: 10px;
-  padding: 16px;
+  gap: 9px;
+  padding: 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--panel);
   overflow-wrap: anywhere;
 }
-.library-card img { width: 48px; height: 48px; object-fit: contain; }
+.library-card.is-selected { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.library-card img { width: 100%; height: 104px; padding: 9px; object-fit: contain; border-radius: 6px; background: #111113; }
+.library-card strong { font-size: 0.875rem; line-height: 1.4; }
+.library-card-actions { display: flex; flex-wrap: wrap; gap: 5px; align-self: end; }
+.library-card-actions button { min-height: 30px; padding: 4px 8px; font-size: 0.75rem; }
+.library-card-actions button:first-child { color: var(--accent); }
+.library-card-actions button:disabled { opacity: 0.7; cursor: default; }
 .watermark span { overflow: hidden; text-overflow: ellipsis; }
 .status { margin-top: 20px; color: #efb2aa; font-size: 0.875rem; line-height: 1.5; }
 .status:empty { display: none; }

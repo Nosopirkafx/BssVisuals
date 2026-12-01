@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"math/rand"
 	"net/http"
 	"os"
 	"slices"
@@ -23,15 +22,14 @@ func supportedImage(mime string) bool {
 }
 
 type libraryImage struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Src     string `json:"src"`
-	Enabled bool   `json:"enabled"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Src  string `json:"src"`
 }
 
 func (s *Session) registerLibrary(mux *http.ServeMux, builtins map[string]string, updates chan<- struct{}) {
 	for name, src := range builtins {
-		s.images = append(s.images, libraryImage{ID: name, Name: name, Src: src, Enabled: true})
+		s.images = append(s.images, libraryImage{ID: name, Name: name, Src: src})
 	}
 	sort.Slice(s.images, func(i, j int) bool { return s.images[i].Name < s.images[j].Name })
 	if err := s.loadConfig(); err != nil {
@@ -46,11 +44,10 @@ func (s *Session) registerLibrary(mux *http.ServeMux, builtins map[string]string
 	})
 	mux.HandleFunc("PUT /api/library", func(w http.ResponseWriter, r *http.Request) {
 		var change struct {
-			ID      string `json:"id"`
-			Enabled *bool  `json:"enabled"`
-			Pin     *bool  `json:"pin"`
-			Name    string `json:"name"`
-			Src     string `json:"src"`
+			ID   string `json:"id"`
+			Pin  *bool  `json:"pin"`
+			Name string `json:"name"`
+			Src  string `json:"src"`
 		}
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 750<<10))
 		decoder.DisallowUnknownFields()
@@ -64,7 +61,7 @@ func (s *Session) registerLibrary(mux *http.ServeMux, builtins map[string]string
 			slices.Clone(s.images), s.pinnedImage, s.watermark.Sticker, s.nextImageID
 		var uploadedPath string
 		switch {
-		case change.Src != "" && change.ID == "" && change.Enabled == nil && change.Pin == nil:
+		case change.Src != "" && change.ID == "" && change.Pin == nil:
 			header, encoded, _ := strings.Cut(change.Src, ",")
 			data, err := base64.StdEncoding.DecodeString(encoded)
 			mime := http.DetectContentType(data)
@@ -83,34 +80,13 @@ func (s *Session) registerLibrary(mux *http.ServeMux, builtins map[string]string
 				}
 			}
 			s.nextImageID++
-			s.images = append(s.images, libraryImage{ID: id, Name: name, Src: change.Src, Enabled: true})
-		case change.Src == "" && change.Pin != nil && !*change.Pin && change.Enabled == nil:
-			s.pinnedImage = ""
-			s.watermark.Sticker = ""
-		case change.Src == "" && (change.Enabled != nil || change.Pin != nil):
-			found := false
-			for i := range s.images {
-				item := &s.images[i]
-				if item.ID != change.ID {
-					continue
-				}
-				found = true
-				if change.Enabled != nil {
-					item.Enabled = *change.Enabled
-				}
-				if change.Pin != nil && *change.Pin {
-					item.Enabled = true
-					s.pinnedImage = item.ID
-				}
-				if !item.Enabled && s.pinnedImage == item.ID {
-					s.pinnedImage = ""
-				}
-				break
-			}
-			if !found {
+			s.images = append(s.images, libraryImage{ID: id, Name: name, Src: change.Src})
+		case change.Src == "" && change.Pin != nil && *change.Pin:
+			if !slices.ContainsFunc(s.images, func(item libraryImage) bool { return item.ID == change.ID }) {
 				http.Error(w, "Image not found", http.StatusNotFound)
 				return
 			}
+			s.pinnedImage = change.ID
 		default:
 			http.Error(w, "Invalid library setting", http.StatusBadRequest)
 			return
@@ -167,27 +143,14 @@ func (s *Session) registerLibrary(mux *http.ServeMux, builtins map[string]string
 }
 
 func (s *Session) chooseSticker() {
-	if len(s.images) == 0 {
-		return
-	}
-	var enabled []string
+	s.watermark.Sticker = ""
 	for _, item := range s.images {
-		if !item.Enabled {
-			continue
-		}
 		if s.pinnedImage == item.ID {
 			s.watermark.Sticker = item.Src
 			return
 		}
-		if s.pinnedImage == "" && s.watermark.Sticker == item.Src {
-			return
-		}
-		enabled = append(enabled, item.Src)
 	}
-	s.watermark.Sticker = ""
-	if len(enabled) != 0 {
-		s.watermark.Sticker = enabled[rand.Intn(len(enabled))]
-	}
+	s.pinnedImage = ""
 }
 
 func (s *Session) writeLibrary(w http.ResponseWriter) {
