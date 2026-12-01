@@ -90,18 +90,23 @@ func Run(opts Options) {
 
 	// WebView2 создаёт видимое окно до возврата NewWithOptions.
 	// Прячем его отдельным потоком, чтобы не было белого всплеска.
-	stopHide := make(chan struct{})
-	go hideWhileLoading(stopHide)
+	title := fmt.Sprintf("BSS Visuals HUD (%d)", os.Getpid())
+	stopHide, hideDone := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(hideDone)
+		hideWhileLoading(title, stopHide)
+	}()
 
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
 		WindowOptions: webview2.WindowOptions{
-			Title:  "BSS Visuals HUD",
+			Title:  title,
 			Width:  1,
 			Height: 1,
 		},
 		Debug: opts.Debug,
 	})
 	close(stopHide)
+	<-hideDone
 
 	if w == nil {
 		fmt.Println("  [hud] webview2 unavailable")
@@ -110,8 +115,8 @@ func Run(opts Options) {
 
 	hwnd := uintptr(w.Window())
 
-	// Окно уже уведено за экран в hideWhileLoading; оставляем его visible,
-	// чтобы WebView2 успел отрисовать страницу.
+	// Уводим свой HWND за экран даже если создание завершилось раньше опроса.
+	moveOffscreen(hwnd)
 	styleWindow(hwnd)
 	dwmCorners := winapi.RoundSmallCorners(hwnd)
 	glow := newGlowWindow()
@@ -185,11 +190,10 @@ func Run(opts Options) {
 	<-trackDone
 }
 
-const hudWindowTitle = "BSS Visuals HUD"
-
 // hideWhileLoading ищет только что созданное окно WebView2 и уводит его
 // за пределы экрана. Скрывать нельзя: WebView2 перестаёт отрисовывать страницу.
-func hideWhileLoading(stop <-chan struct{}) {
+func hideWhileLoading(title string, stop <-chan struct{}) {
+	windowTitle, _ := syscall.UTF16PtrFromString(title)
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
 
@@ -198,17 +202,19 @@ func hideWhileLoading(stop <-chan struct{}) {
 		case <-stop:
 			return
 		case <-ticker.C:
-			title, _ := syscall.UTF16PtrFromString(hudWindowTitle)
-			hwnd, _, _ := winapi.FindWindowW.Call(0, uintptr(unsafe.Pointer(title)))
+			hwnd, _, _ := winapi.FindWindowW.Call(0, uintptr(unsafe.Pointer(windowTitle)))
 			if hwnd != 0 {
-				offscreen := int32(-32000)
-				winapi.SetWindowPos.Call(hwnd, 0,
-					uintptr(offscreen), uintptr(offscreen), 0, 0,
-					uintptr(winapi.SWP_NOSIZE|winapi.SWP_NOZORDER|winapi.SWP_NOACTIVATE))
+				moveOffscreen(hwnd)
 				return
 			}
 		}
 	}
+}
+
+func moveOffscreen(hwnd uintptr) {
+	offscreen := int32(-32000)
+	winapi.SetWindowPos.Call(hwnd, 0, uintptr(offscreen), uintptr(offscreen), 0, 0,
+		winapi.SWP_NOSIZE|winapi.SWP_NOZORDER|winapi.SWP_NOACTIVATE)
 }
 
 // styleWindow превращает обычное окно WebView2 в маленький topmost-попап.

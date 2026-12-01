@@ -84,7 +84,7 @@ main → metrics.StopAll()                (остановка ETW/пинга)
    - кодирует в base64 `data:image/webp;base64,...`;
    - подставляет в `hud.html` вместо `{{STICKER}}`.
 4. Запускает `hideWhileLoading` — горутину, которая каждые 10 мс ищет окно с
-   заголовком `BSS Visuals HUD` и уводит его в `(-32000, -32000)`. Скрывать
+   заголовком `BSS Visuals HUD (<PID>)` этого процесса и уводит его в `(-32000, -32000)`. Скрывать
    родителя нельзя: WebView2 перестаёт рендерить.
 5. `webview2.NewWithOptions(...)` с окном 1×1 и заголовком `BSS Visuals HUD`.
 6. `styleWindow(hwnd)`:
