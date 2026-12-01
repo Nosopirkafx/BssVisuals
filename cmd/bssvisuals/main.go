@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"bssvisuals/internal/appearance"
@@ -103,7 +104,17 @@ func main() {
 		hudOptions.Watermark = settings.Watermark
 		stopPrecision := make(chan struct{})
 		defer close(stopPrecision)
-		go overlay.RunPrecision(hwnd, func() bool { return settings.Watermark().Precision }, stopPrecision)
+		var reminderUntil atomic.Int64
+		hudOptions.PrecisionReminder = func() bool {
+			return time.Now().UnixNano() < reminderUntil.Load()
+		}
+		go overlay.RunPrecision(hwnd, func() bool { return settings.Watermark().Precision }, func() {
+			reminderUntil.Store(time.Now().Add(2 * time.Second).UnixNano())
+			select {
+			case hudUpdates <- struct{}{}:
+			default:
+			}
+		}, stopPrecision)
 	}
 
 	// Точка-индикатор появляется сразу и живёт всё время работы.

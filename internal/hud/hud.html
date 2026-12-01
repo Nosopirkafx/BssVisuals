@@ -66,6 +66,14 @@
   }
   .block-separator { color: rgba(255, 255, 255, 0.55); }
 
+  .wm[data-reminder] > * { display: none; }
+  .wm[data-reminder]::before {
+    content: "Refresh Precision";
+    color: #ffc867;
+    font-size: 15px;
+    font-weight: 650;
+  }
+
   {{WATERMARK_CSS}}
 </style>
 </head>
@@ -95,6 +103,11 @@
       document.getElementById('wm').style.zoom = state.scale / 100;
       reportHudSize();
       document.fonts.ready.then(reportHudSize);
+    };
+
+    window.setPrecisionReminder = function (active) {
+      document.getElementById('wm').toggleAttribute('data-reminder', active);
+      reportHudSize();
     };
 
     window.setWebsitePing = function (value) {

@@ -41,7 +41,8 @@ type Options struct {
 	// Sticker — выбранный на сеанс стикер. Пустое значение даёт текстовую плашку.
 	Sticker string
 	// Watermark отдаёт настройки плашки на текущий запуск.
-	Watermark func() appearance.Watermark
+	Watermark         func() appearance.Watermark
+	PrecisionReminder func() bool
 	// OnReady вызывается после первого показа ватермарки.
 	OnReady func()
 	// Target — окно Roblox. 0 означает демо-режим (первичный экран).
@@ -255,6 +256,7 @@ func track(opts Options, hwnd uintptr, st *sizeState, ready, stop, sizeUpdates <
 	var lastClick time.Time
 	shown := false
 	var lastAppearance appearance.Watermark
+	var lastReminder bool
 
 	for {
 		settings := appearance.Watermark{Visible: true, Text: appearance.WatermarkText, Top: opts.Top, Scale: 100, Font: appearance.FontInter,
@@ -269,9 +271,15 @@ func track(opts Options, hwnd uintptr, st *sizeState, ready, stop, sizeUpdates <
 			view.Dispatch(func() { view.Eval(js) })
 			lastAppearance = settings
 		}
+		reminder := settings.Precision && opts.PrecisionReminder != nil && opts.PrecisionReminder()
+		if reminder != lastReminder {
+			js := fmt.Sprintf("window.setPrecisionReminder(%t)", reminder)
+			view.Dispatch(func() { view.Eval(js) })
+			lastReminder = reminder
+		}
 		w, h := st.size()
 		next := roblox.Rect{W: w, H: h, Y: settings.Top}
-		visible := w > 0 && h > 0 && settings.Visible && (len(settings.Blocks) > 1 ||
+		visible := w > 0 && h > 0 && settings.Visible && (reminder || len(settings.Blocks) > 1 ||
 			(len(settings.Blocks) == 1 && (settings.Blocks[0] != "image" || settings.Sticker != "")))
 		if opts.Target != 0 {
 			if visible && alive(opts.Target) && isForeground(opts.Target) {
