@@ -40,7 +40,7 @@ func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bs
 	}
 	defer winapi.ReleaseDC.Call(0, screen)
 
-	const boxW, boxH = 144, 32
+	const boxW, boxH = 172, 30
 	assets := [...][]byte{redBoostIcon, focusIcon, precisionIcon}
 	var icons [3]image.Image
 	for i, asset := range assets {
@@ -98,7 +98,8 @@ func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bs
 	var reminder precisionReminder
 	var lastSeconds int
 	var lastStyle, lastMode bool
-	var lastActive [2]bool
+	var lastBoosts [2]int
+	var boostSamples [2]boostSample
 	var shown bool
 	var lastPosition winapi.POINT
 	for {
@@ -110,9 +111,10 @@ func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bs
 		pump()
 		seconds, observed := 0, false
 		mode := boostMode()
-		var active [2]bool
+		var boosts [2]int
 		if !enabled() && !mode {
 			reminder = precisionReminder{}
+			boostSamples = [2]boostSample{}
 			if shown {
 				winapi.ShowWindow.Call(window, winapi.SW_HIDE)
 				shown = false
@@ -122,7 +124,8 @@ func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bs
 		rect, ok := roblox.ClientRect(target)
 		fg, _, _ := winapi.GetForegroundWindow.Call()
 		root, _, _ := winapi.GetAncestor.Call(fg, winapi.GA_ROOT)
-		if ok && rect.W > 0 && rect.H > 0 && alive(target) && (fg == target || root == target) {
+		inGame := ok && rect.W > 0 && rect.H > 0 && alive(target) && (fg == target || root == target)
+		if inGame {
 			stripHeight := min(rect.H, max(150, rect.H/7))
 			if captureW != rect.W || captureH != stripHeight {
 				releaseSurface(capture, captureBMP, captureOld)
@@ -138,18 +141,25 @@ func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bs
 					pixels := unsafe.Slice((*uint32)(captureBits), int(captureW*captureH))
 					seconds = precisionSeconds(pixels, int(captureW), int(captureH))
 					if mode {
-						for i := range active {
-							active[i] = hasBoostIcon(pixels, int(captureW), int(captureH), icons[i])
-						}
+						boosts[0] = boostSeconds(pixels, int(captureW), int(captureH), redBoost)
+						boosts[1] = boostSeconds(pixels, int(captureW), int(captureH), focusBoost)
 					}
 				}
 			}
 		}
 
-		if reminder.update(seconds, observed, time.Now()) && warn != nil {
+		now := time.Now()
+		if mode && inGame {
+			for i := range boosts {
+				boosts[i] = boostSamples[i].update(boosts[i], now)
+			}
+		} else {
+			boostSamples = [2]boostSample{}
+		}
+		if reminder.update(seconds, observed, now) && warn != nil {
 			warn()
 		}
-		if !observed || (seconds == 0 && !mode) {
+		if !inGame || (seconds == 0 && !mode) {
 			if shown {
 				winapi.ShowWindow.Call(window, winapi.SW_HIDE)
 				shown = false
@@ -158,7 +168,7 @@ func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bs
 		}
 		position := winapi.POINT{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2}
 		style := bssStyle()
-		changed := seconds != lastSeconds || style != lastStyle || mode != lastMode || active != lastActive
+		changed := seconds != lastSeconds || style != lastStyle || mode != lastMode || boosts != lastBoosts
 		rows := 1
 		first := 2
 		if mode {
@@ -167,40 +177,20 @@ func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bs
 		if changed || !shown {
 			clear(unsafe.Slice((*uint32)(maskBits), boxW*boxH*rows))
 			names := [...]string{"Red Boost", "Focus", "Precision"}
+			timers := [...]int{boosts[0], boosts[1], seconds}
+			durations := [...]int{redBoostDuration, focusDuration, 60}
 			for row := 0; row < rows; row++ {
 				i := row + first
-				y := int32(row*boxH + 4)
+				y := int32(row*boxH + 5)
 				value := "Needed"
-				if i == 2 && seconds > 0 {
-					value = fmt.Sprintf("%ds", seconds)
+				if timers[i] > 0 {
+					value = fmt.Sprintf("%ds", timers[i])
 				}
-				if i < 2 && active[i] {
-					value = "Active"
-				}
-				drawPrecisionText(mask, names[i], 27, y, false)
-				drawPrecisionText(mask, value, boxW-9, y, true)
+				drawPrecisionText(mask, names[i], 29, y, false)
+				drawPrecisionText(mask, value, boxW-10, y, true)
 			}
 			winapi.GdiFlush.Call()
-			for row := 0; row < rows; row++ {
-				i := row + first
-				offset := uintptr(row * boxW * boxH * 4)
-				progress := -1
-				if i == 2 {
-					progress = seconds
-				}
-				drawPrecisionPanel(unsafe.Add(maskBits, offset), unsafe.Add(layerBits, offset), boxW, boxH, progress, style)
-				pixels := unsafe.Slice((*uint32)(unsafe.Add(layerBits, offset)), boxW*boxH)
-				icon := icons[i]
-				bounds := icon.Bounds()
-				for y := 0; y < bounds.Dy(); y++ {
-					for x := 0; x < bounds.Dx(); x++ {
-						r, g, b, a := icon.At(x+bounds.Min.X, y+bounds.Min.Y).RGBA()
-						if a == 65535 {
-							pixels[(y+5)*boxW+x+8] = 0xff000000 | r>>8<<16 | g>>8<<8 | b>>8
-						}
-					}
-				}
-			}
+			drawBoostPanel(maskBits, layerBits, boxW, boxH, icons[first:], timers[first:], durations[first:], style)
 		}
 		if !shown || changed || position != lastPosition {
 			size := winapi.SIZE{CX: boxW, CY: int32(boxH * rows)}
@@ -210,7 +200,7 @@ func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bs
 				uintptr(unsafe.Pointer(&size)), layer, uintptr(unsafe.Pointer(&source)), 0,
 				uintptr(unsafe.Pointer(&blend)), winapi.ULW_ALPHA)
 			lastSeconds, lastStyle, lastPosition = seconds, style, position
-			lastMode, lastActive = mode, active
+			lastMode, lastBoosts = mode, boosts
 		}
 		if !shown {
 			winapi.ShowWindow.Call(window, winapi.SW_SHOWNOACTIVATE)
@@ -238,83 +228,82 @@ func drawPrecisionText(dc uintptr, text string, x, y int32, alignRight bool) {
 	winapi.TextOutW.Call(dc, uintptr(x), uintptr(y), uintptr(unsafe.Pointer(&label[0])), length)
 }
 
-func drawPrecisionPanel(maskBits, layerBits unsafe.Pointer, w, h int32, seconds int, bssStyle bool) {
+func drawBoostPanel(maskBits, layerBits unsafe.Pointer, w, rowH int32, icons []image.Image, timers, durations []int, bssStyle bool) {
+	h := rowH * int32(len(timers))
 	mask := unsafe.Slice((*uint32)(maskBits), int(w*h))
 	layer := unsafe.Slice((*uint32)(layerBits), int(w*h))
-	progress := int32(seconds) * (w - 18) / 60
-	panel, track, label := uint32(0x121117), uint32(0x383541), uint32(0xf5f2fa)
-	timerColor := uint32(0xe4caff)
+	panel, divider, track := uint32(0x171820), uint32(0x31333d), uint32(0x333541)
+	name, timerColor, inactive := uint32(0xf5f2fa), uint32(0xe4caff), uint32(0xbab9c5)
 	if bssStyle {
-		panel, track, label, timerColor = 0xe6f4fb, 0x9db3bd, 0x233844, 0x24592b
+		panel, divider, track = 0xe9f3f5, 0xc3d4d7, 0xb9cbd0
+		name, timerColor, inactive = 0x233440, 0xffe6a3, 0xe0e8e9
 	}
-	if seconds > 0 && seconds <= precisionWarningSeconds {
-		timerColor = 0xffc867
-		if bssStyle {
-			timerColor = 0x814900
-		}
-	}
-	for y := int32(0); y < h; y++ {
-		for x := int32(0); x < w; x++ {
-			i := y*w + x
-			dx, dy := max(0, 7-min(x, w-1-x)), max(0, 7-min(y, h-1-y))
-			if dx*dx+dy*dy > 49 {
-				layer[i] = 0
-				continue
+	for row, seconds := range timers {
+		progressColor := timerColor
+		switch durations[row] {
+		case redBoostDuration:
+			progressColor = 0xff8e85
+			if bssStyle {
+				progressColor = 0xaf4b44
 			}
-			background := panel
-			if seconds >= 0 && y >= h-8 && y < h-5 && x >= 9 && x < w-9 {
-				background = track
-				if x-9 < progress {
-					background = timerColor
+		case focusDuration:
+			progressColor = 0x9fe5a9
+			if bssStyle {
+				progressColor = 0x4c805a
+			}
+		default:
+			if bssStyle {
+				progressColor = 0x8065a9
+			}
+		}
+		fillWidth := int32(seconds) * (w - 20) / int32(durations[row])
+		valueColor := timerColor
+		if seconds == 0 {
+			valueColor = inactive
+		}
+		if durations[row] == 60 && seconds > 0 && seconds <= precisionWarningSeconds {
+			valueColor = 0xffc867
+		}
+		icon := icons[row]
+		bounds := icon.Bounds()
+		for y := int32(0); y < rowH; y++ {
+			py := int32(row)*rowH + y
+			for x := int32(0); x < w; x++ {
+				i := py*w + x
+				dx, dy := max(0, 7-min(x, w-1-x)), max(0, 7-min(py, h-1-py))
+				if dx*dx+dy*dy > 49 {
+					layer[i] = 0
+					continue
 				}
-			}
-			color := label
-			if x >= w-47 {
-				color = timerColor
-			}
-			if bssStyle && x >= w-52 && x < w-5 && y >= 3 && y < 22 {
-				background, color = 0x5d686b, 0xffffff
-			}
-			coverage := mask[i] & 255
-			bgAlpha := 230 * (255 - coverage) / 255
-			blend := func(shift uint) uint32 {
-				return ((color>>shift&255)*coverage + (background>>shift&255)*bgAlpha) / 255
-			}
-			layer[i] = (coverage+bgAlpha)<<24 | blend(16)<<16 | blend(8)<<8 | blend(0)
-		}
-	}
-}
-
-// hasBoostIcon сопоставляет несколько точек значка в полосе баффов.
-// Нижний правый угол пропущен, поскольку там отображается стек.
-func hasBoostIcon(pixels []uint32, width, height int, icon image.Image) bool {
-	points := [...]struct{ x, y int }{{2, 2}, {7, 2}, {11, 2}, {2, 5}, {6, 5}, {10, 5}, {2, 8}, {5, 8}, {8, 8}, {2, 11}, {5, 11}}
-	var colors [len(points)]uint32
-	for i, p := range points {
-		r, g, b, _ := icon.At(p.x, p.y).RGBA()
-		colors[i] = r>>8<<16 | g>>8<<8 | b>>8
-	}
-	for size := 22; size <= 66; size += 2 {
-		for y := 20; y+size <= height; y += 2 {
-			for x := 0; x+size <= width; x += 2 {
-				matches := 0
-				for i, p := range points {
-					got := pixels[(y+p.y*size/14)*width+x+p.x*size/14]
-					want := colors[i]
-					d := abs(int(got>>16&255)-int(want>>16&255)) +
-						abs(int(got>>8&255)-int(want>>8&255)) + abs(int(got&255)-int(want&255))
-					if d < 90 {
-						matches++
+				background, color := panel, name
+				switch {
+				case row > 0 && y == 0 && x >= 8 && x < w-8:
+					background = divider
+				case y >= rowH-6 && y < rowH-4 && x >= 10 && x < w-10:
+					background = track
+					if x-10 < fillWidth {
+						background = progressColor
 					}
-					if i+1-matches > 2 {
-						break
+				case x >= w-66 && x < w-6 && y >= 4 && y < 22:
+					color = valueColor
+					if bssStyle {
+						background = 0x526266
 					}
 				}
-				if matches >= len(points)-2 {
-					return true
+				coverage := mask[i] & 255
+				if ix, iy := int(x)-8, int(y)-5; ix >= 0 && iy >= 0 && ix < bounds.Dx() && iy < bounds.Dy() {
+					r, g, b, a := icon.At(bounds.Min.X+ix, bounds.Min.Y+iy).RGBA()
+					if a > 0 {
+						coverage = a >> 8
+						color = (r*255/a)<<16 | (g*255/a)<<8 | b*255/a
+					}
 				}
+				bgAlpha := 240 * (255 - coverage) / 255
+				blend := func(shift uint) uint32 {
+					return ((color>>shift&255)*coverage + (background>>shift&255)*bgAlpha) / 255
+				}
+				layer[i] = (coverage+bgAlpha)<<24 | blend(16)<<16 | blend(8)<<8 | blend(0)
 			}
 		}
 	}
-	return false
 }

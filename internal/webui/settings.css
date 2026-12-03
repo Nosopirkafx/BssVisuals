@@ -387,8 +387,8 @@ main > section:not([hidden]) { animation: settings-enter 180ms ease-out; }
 .watermark { --accent: var(--hud-accent); }
 .watermark.bss-style {
   color: #233844;
-  background: #e6f4fb;
-  border-color: #b7cfda;
+  background: rgb(235 246 248 / 94%);
+  border-color: #c3d4d7;
   border-radius: 6px;
   box-shadow: none;
 }
@@ -419,4 +419,9 @@ main > section:not([hidden]) { animation: settings-enter 180ms ease-out; }
   .library-card:hover, .profile-files li:hover { border-color: #525254; }
   .primary-action:active { transform: translateY(1px); }
   main > section:not([hidden]) { animation-duration: 230ms; animation-timing-function: cubic-bezier(.16, 1, .3, 1); }
+}
+.watermark.bss-style .block-label:not([data-block="text"]) {
+  padding: 2px 6px;
+  background: #526266;
+  color: #ffe6a3;
 }
