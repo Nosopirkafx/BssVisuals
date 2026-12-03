@@ -6,6 +6,7 @@ import (
 	"bytes"
 	_ "embed"
 	"fmt"
+	"image"
 	"image/png"
 	"runtime"
 	"syscall"
@@ -19,8 +20,14 @@ import (
 //go:embed precision_icon.png
 var precisionIcon []byte
 
+//go:embed red_boost_icon.png
+var redBoostIcon []byte
+
+//go:embed focus_icon.png
+var focusIcon []byte
+
 // RunPrecision показывает таймер на отдельном прозрачном слое.
-func RunPrecision(target uintptr, enabled func() bool, bssStyle func() bool, warn func(), stop <-chan struct{}) {
+func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bssStyle func() bool, warn func(), stop <-chan struct{}) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	if !ensureClass() {
@@ -34,17 +41,21 @@ func RunPrecision(target uintptr, enabled func() bool, bssStyle func() bool, war
 	defer winapi.ReleaseDC.Call(0, screen)
 
 	const boxW, boxH = 144, 32
-	icon, err := png.Decode(bytes.NewReader(precisionIcon))
-	if err != nil {
-		return
+	assets := [...][]byte{redBoostIcon, focusIcon, precisionIcon}
+	var icons [3]image.Image
+	for i, asset := range assets {
+		icon, err := png.Decode(bytes.NewReader(asset))
+		if err != nil {
+			return
+		}
+		icons[i] = icon
 	}
-	iconBounds := icon.Bounds()
-	mask, maskBMP, maskOld, maskBits := newSurface(screen, boxW, boxH)
+	mask, maskBMP, maskOld, maskBits := newSurface(screen, boxW, boxH*3)
 	if maskBMP == 0 {
 		return
 	}
 	defer releaseSurface(mask, maskBMP, maskOld)
-	layer, layerBMP, layerOld, layerBits := newSurface(screen, boxW, boxH)
+	layer, layerBMP, layerOld, layerBits := newSurface(screen, boxW, boxH*3)
 	if layerBMP == 0 {
 		return
 	}
@@ -86,7 +97,8 @@ func RunPrecision(target uintptr, enabled func() bool, bssStyle func() bool, war
 	defer ticker.Stop()
 	var reminder precisionReminder
 	var lastSeconds int
-	var lastStyle bool
+	var lastStyle, lastMode bool
+	var lastActive [2]bool
 	var shown bool
 	var lastPosition winapi.POINT
 	for {
@@ -97,7 +109,9 @@ func RunPrecision(target uintptr, enabled func() bool, bssStyle func() bool, war
 		}
 		pump()
 		seconds, observed := 0, false
-		if !enabled() {
+		mode := boostMode()
+		var active [2]bool
+		if !enabled() && !mode {
 			reminder = precisionReminder{}
 			if shown {
 				winapi.ShowWindow.Call(window, winapi.SW_HIDE)
@@ -123,6 +137,11 @@ func RunPrecision(target uintptr, enabled func() bool, bssStyle func() bool, war
 					winapi.GdiFlush.Call()
 					pixels := unsafe.Slice((*uint32)(captureBits), int(captureW*captureH))
 					seconds = precisionSeconds(pixels, int(captureW), int(captureH))
+					if mode {
+						for i := range active {
+							active[i] = hasBoostIcon(pixels, int(captureW), int(captureH), icons[i])
+						}
+					}
 				}
 			}
 		}
@@ -130,7 +149,7 @@ func RunPrecision(target uintptr, enabled func() bool, bssStyle func() bool, war
 		if reminder.update(seconds, observed, time.Now()) && warn != nil {
 			warn()
 		}
-		if seconds == 0 {
+		if !observed || (seconds == 0 && !mode) {
 			if shown {
 				winapi.ShowWindow.Call(window, winapi.SW_HIDE)
 				shown = false
@@ -139,30 +158,59 @@ func RunPrecision(target uintptr, enabled func() bool, bssStyle func() bool, war
 		}
 		position := winapi.POINT{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2}
 		style := bssStyle()
-		if seconds != lastSeconds || style != lastStyle {
-			clear(unsafe.Slice((*uint32)(maskBits), boxW*boxH))
-			drawPrecisionText(mask, "Precision", 27, 4, false)
-			drawPrecisionText(mask, fmt.Sprintf("%ds", seconds), boxW-9, 4, true)
+		changed := seconds != lastSeconds || style != lastStyle || mode != lastMode || active != lastActive
+		rows := 1
+		first := 2
+		if mode {
+			rows, first = 3, 0
+		}
+		if changed || !shown {
+			clear(unsafe.Slice((*uint32)(maskBits), boxW*boxH*rows))
+			names := [...]string{"Red Boost", "Focus", "Precision"}
+			for row := 0; row < rows; row++ {
+				i := row + first
+				y := int32(row*boxH + 4)
+				value := "Needed"
+				if i == 2 && seconds > 0 {
+					value = fmt.Sprintf("%ds", seconds)
+				}
+				if i < 2 && active[i] {
+					value = "Active"
+				}
+				drawPrecisionText(mask, names[i], 27, y, false)
+				drawPrecisionText(mask, value, boxW-9, y, true)
+			}
 			winapi.GdiFlush.Call()
-			drawPrecisionPanel(maskBits, layerBits, boxW, boxH, seconds, style)
-			pixels := unsafe.Slice((*uint32)(layerBits), boxW*boxH)
-			for y := 0; y < iconBounds.Dy(); y++ {
-				for x := 0; x < iconBounds.Dx(); x++ {
-					r, g, b, a := icon.At(x+iconBounds.Min.X, y+iconBounds.Min.Y).RGBA()
-					if a == 65535 {
-						pixels[(y+5)*boxW+x+8] = 0xff000000 | r>>8<<16 | g>>8<<8 | b>>8
+			for row := 0; row < rows; row++ {
+				i := row + first
+				offset := uintptr(row * boxW * boxH * 4)
+				progress := -1
+				if i == 2 {
+					progress = seconds
+				}
+				drawPrecisionPanel(unsafe.Add(maskBits, offset), unsafe.Add(layerBits, offset), boxW, boxH, progress, style)
+				pixels := unsafe.Slice((*uint32)(unsafe.Add(layerBits, offset)), boxW*boxH)
+				icon := icons[i]
+				bounds := icon.Bounds()
+				for y := 0; y < bounds.Dy(); y++ {
+					for x := 0; x < bounds.Dx(); x++ {
+						r, g, b, a := icon.At(x+bounds.Min.X, y+bounds.Min.Y).RGBA()
+						if a == 65535 {
+							pixels[(y+5)*boxW+x+8] = 0xff000000 | r>>8<<16 | g>>8<<8 | b>>8
+						}
 					}
 				}
 			}
 		}
-		if !shown || seconds != lastSeconds || style != lastStyle || position != lastPosition {
-			size := winapi.SIZE{CX: boxW, CY: boxH}
+		if !shown || changed || position != lastPosition {
+			size := winapi.SIZE{CX: boxW, CY: int32(boxH * rows)}
 			source := winapi.POINT{}
 			blend := winapi.BLENDFUNCTION{BlendOp: winapi.AC_SRC_OVER, SourceConstantAlpha: 255, AlphaFormat: winapi.AC_SRC_ALPHA}
 			winapi.UpdateLayeredWindow.Call(window, screen, uintptr(unsafe.Pointer(&position)),
 				uintptr(unsafe.Pointer(&size)), layer, uintptr(unsafe.Pointer(&source)), 0,
 				uintptr(unsafe.Pointer(&blend)), winapi.ULW_ALPHA)
 			lastSeconds, lastStyle, lastPosition = seconds, style, position
+			lastMode, lastActive = mode, active
 		}
 		if !shown {
 			winapi.ShowWindow.Call(window, winapi.SW_SHOWNOACTIVATE)
@@ -199,7 +247,7 @@ func drawPrecisionPanel(maskBits, layerBits unsafe.Pointer, w, h int32, seconds 
 	if bssStyle {
 		panel, track, label, timerColor = 0xe6f4fb, 0x9db3bd, 0x233844, 0x24592b
 	}
-	if seconds <= precisionWarningSeconds {
+	if seconds > 0 && seconds <= precisionWarningSeconds {
 		timerColor = 0xffc867
 		if bssStyle {
 			timerColor = 0x814900
@@ -214,15 +262,18 @@ func drawPrecisionPanel(maskBits, layerBits unsafe.Pointer, w, h int32, seconds 
 				continue
 			}
 			background := panel
-			if y >= h-8 && y < h-5 && x >= 9 && x < w-9 {
+			if seconds >= 0 && y >= h-8 && y < h-5 && x >= 9 && x < w-9 {
 				background = track
 				if x-9 < progress {
 					background = timerColor
 				}
 			}
 			color := label
-			if x >= w-34 {
+			if x >= w-47 {
 				color = timerColor
+			}
+			if bssStyle && x >= w-52 && x < w-5 && y >= 3 && y < 22 {
+				background, color = 0x5d686b, 0xffffff
 			}
 			coverage := mask[i] & 255
 			bgAlpha := 230 * (255 - coverage) / 255
@@ -232,4 +283,38 @@ func drawPrecisionPanel(maskBits, layerBits unsafe.Pointer, w, h int32, seconds 
 			layer[i] = (coverage+bgAlpha)<<24 | blend(16)<<16 | blend(8)<<8 | blend(0)
 		}
 	}
+}
+
+// hasBoostIcon сопоставляет несколько точек значка в полосе баффов.
+// Нижний правый угол пропущен, поскольку там отображается стек.
+func hasBoostIcon(pixels []uint32, width, height int, icon image.Image) bool {
+	points := [...]struct{ x, y int }{{2, 2}, {7, 2}, {11, 2}, {2, 5}, {6, 5}, {10, 5}, {2, 8}, {5, 8}, {8, 8}, {2, 11}, {5, 11}}
+	var colors [len(points)]uint32
+	for i, p := range points {
+		r, g, b, _ := icon.At(p.x, p.y).RGBA()
+		colors[i] = r>>8<<16 | g>>8<<8 | b>>8
+	}
+	for size := 22; size <= 66; size += 2 {
+		for y := 20; y+size <= height; y += 2 {
+			for x := 0; x+size <= width; x += 2 {
+				matches := 0
+				for i, p := range points {
+					got := pixels[(y+p.y*size/14)*width+x+p.x*size/14]
+					want := colors[i]
+					d := abs(int(got>>16&255)-int(want>>16&255)) +
+						abs(int(got>>8&255)-int(want>>8&255)) + abs(int(got&255)-int(want&255))
+					if d < 90 {
+						matches++
+					}
+					if i+1-matches > 2 {
+						break
+					}
+				}
+				if matches >= len(points)-2 {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }

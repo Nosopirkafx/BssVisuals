@@ -264,7 +264,7 @@ func track(opts Options, hwnd uintptr, st *frameState, ready, stop, frameUpdates
 			view.Dispatch(func() { view.Eval(js) })
 			lastAppearance = settings
 		}
-		reminder := settings.Precision && opts.PrecisionReminder != nil && opts.PrecisionReminder()
+		reminder := (settings.Precision || settings.BoostMode) && opts.PrecisionReminder != nil && opts.PrecisionReminder()
 		if reminder != lastReminder {
 			js := fmt.Sprintf("window.setPrecisionReminder(%t)", reminder)
 			view.Dispatch(func() { view.Eval(js) })

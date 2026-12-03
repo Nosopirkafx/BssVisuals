@@ -56,6 +56,7 @@ function navigate() {
 
 const toggle = document.getElementById("visible");
 const glow = document.getElementById("watermark-glow");
+const boostMode = document.getElementById("boost-mode");
 const precision = document.getElementById("precision-detection");
 const form = document.getElementById("watermark-form");
 const hudForm = document.getElementById("hud-form");
@@ -260,6 +261,7 @@ function preview() {
   hudStyle.value = state?.bssStyle ? "bss" : "color";
   accent.value = state?.accent || "honey";
   glow.checked = state?.glow || false;
+  boostMode.checked = state?.boostMode || false;
   precision.checked = state?.precision || false;
   position.value = state?.bottom ? "bottom" : "top";
   scale.value = state?.scale ?? 100;
@@ -283,9 +285,10 @@ function setFields() {
 
 function setBusy(value) {
   busy = value;
-  for (const control of [toggle, glow, precision, font, accent, hudStyle, exit, blockKind, position, scale]) {
+  for (const control of [toggle, glow, precision, boostMode, font, accent, hudStyle, exit, blockKind, position, scale]) {
     control.disabled = value || exited;
   }
+  accent.disabled = value || exited || !state || state.bssStyle;
   text.disabled = !state || exited;
   topOffset.disabled = !state || exited || state.bottom;
   drawBlockList();
@@ -407,6 +410,7 @@ uploadImage.addEventListener("change", () => {
   reader.readAsDataURL(file);
 });
 glow.addEventListener("change", () => update({ glow: glow.checked }));
+boostMode.addEventListener("change", () => update({ boostMode: boostMode.checked }));
 precision.addEventListener("change", () => update({ precision: precision.checked }));
 generalForm.addEventListener("submit", (event) => event.preventDefault());
 font.addEventListener("change", () => update({ font: font.value }));

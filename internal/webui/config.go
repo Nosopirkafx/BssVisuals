@@ -37,6 +37,7 @@ type savedConfig struct {
 	BSSStyle  bool         `json:"bssStyle"`
 	Accent    string       `json:"accent"`
 	Glow      bool         `json:"glow"`
+	BoostMode bool         `json:"boostMode"`
 	Precision bool         `json:"precision"`
 	Blocks    []string     `json:"blocks"`
 	Images    []savedImage `json:"images"`
@@ -134,6 +135,7 @@ func (s *Session) applyAppearance(config savedConfig) {
 	s.watermark.BSSStyle = config.BSSStyle
 	s.watermark.Accent = config.Accent
 	s.watermark.Glow = config.Glow
+	s.watermark.BoostMode = config.BoostMode
 	s.watermark.Precision = config.Precision
 	s.watermark.Blocks = config.Blocks
 }
@@ -149,7 +151,7 @@ func (s *Session) saveProfile(path string) error {
 	state := s.watermark
 	config := savedConfig{
 		Version: 1, Text: state.Text, Top: state.Top, Bottom: state.Bottom, Scale: state.Scale, Font: state.Font,
-		BSSStyle: state.BSSStyle, Accent: state.Accent, Glow: state.Glow, Precision: state.Precision, Blocks: state.Blocks,
+		BSSStyle: state.BSSStyle, Accent: state.Accent, Glow: state.Glow, Precision: state.Precision, BoostMode: state.BoostMode, Blocks: state.Blocks,
 		Images: make([]savedImage, 0, len(s.images)), Pinned: s.pinnedImage, NextID: s.nextImageID,
 	}
 	for _, item := range s.images {

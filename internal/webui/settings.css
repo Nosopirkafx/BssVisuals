@@ -13,8 +13,8 @@
   --muted: #aaa8a3;
   --line: #2f3031;
   --panel: #111214;
-  --accent: #ff6363; --hud-accent: #ffd23f;
-  --accent-hover: #ff8a86;
+  --accent: #f3cb68; --hud-accent: #ffd23f;
+  --accent-hover: #ffe1a0;
 }
 
 :root[data-font="segoe"] { font-family: "Segoe UI", sans-serif; }

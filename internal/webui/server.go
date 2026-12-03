@@ -109,13 +109,14 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 			BSSStyle  *bool     `json:"bssStyle"`
 			Accent    *string   `json:"accent"`
 			Glow      *bool     `json:"glow"`
+			BoostMode *bool     `json:"boostMode"`
 			Precision *bool     `json:"precision"`
 			Blocks    *[]string `json:"blocks"`
 		}
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 		decoder.DisallowUnknownFields()
 		if decoder.Decode(&change) != nil || decoder.Decode(new(any)) != io.EOF ||
-			(change.Visible == nil && change.Text == nil && change.Top == nil && change.Bottom == nil && change.Scale == nil && change.Font == nil && change.BSSStyle == nil && change.Accent == nil && change.Glow == nil && change.Blocks == nil && change.Precision == nil) {
+			(change.Visible == nil && change.Text == nil && change.Top == nil && change.Bottom == nil && change.Scale == nil && change.Font == nil && change.BSSStyle == nil && change.Accent == nil && change.Glow == nil && change.Blocks == nil && change.Precision == nil && change.BoostMode == nil) {
 			http.Error(w, "Invalid watermark setting", http.StatusBadRequest)
 			return
 		}
@@ -178,13 +179,16 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		if change.Glow != nil {
 			s.watermark.Glow = *change.Glow
 		}
+		if change.BoostMode != nil {
+			s.watermark.BoostMode = *change.BoostMode
+		}
 		if change.Precision != nil {
 			s.watermark.Precision = *change.Precision
 		}
 		if change.Blocks != nil {
 			s.watermark.Blocks = *change.Blocks
 		}
-		if change.Text != nil || change.Top != nil || change.Bottom != nil || change.Scale != nil || change.Font != nil || change.BSSStyle != nil || change.Accent != nil || change.Glow != nil || change.Blocks != nil || change.Precision != nil {
+		if change.Text != nil || change.Top != nil || change.Bottom != nil || change.Scale != nil || change.Font != nil || change.BSSStyle != nil || change.Accent != nil || change.Glow != nil || change.Blocks != nil || change.Precision != nil || change.BoostMode != nil {
 			if err := s.saveConfig(); err != nil {
 				s.watermark = previous
 				s.mu.Unlock()

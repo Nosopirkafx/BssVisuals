@@ -77,6 +77,7 @@
   {{WATERMARK_CSS}}
   body[data-bss] .wm { background: #e6f4fb; border-color: #b7cfda; border-radius: 6px; }
   body[data-bss] .name, body[data-bss] .block-label, body[data-bss] .block-separator { color: #233844; }
+  body[data-bss] .block-label:not([data-block="text"]) { padding-inline: 5px; background: #5d686b; color: #fff; }
   body[data-bss] .wm[data-reminder]::before { color: #814900; }
 </style>
 </head>
@@ -137,7 +138,10 @@
               ctx.drawImage(child, x + (rect.width - w) / 2, y + (rect.height - h) / 2, w, h);
             }
           } else {
-            drawLabel(child.textContent, getComputedStyle(child), x, y + rect.height / 2, zoom);
+            const labelStyle = getComputedStyle(child);
+            ctx.fillStyle = labelStyle.backgroundColor;
+            ctx.fillRect(x, y, rect.width, rect.height);
+            drawLabel(child.textContent, labelStyle, x + (parseFloat(labelStyle.paddingLeft) || 0) * zoom, y + rect.height / 2, zoom);
           }
         }
       }
