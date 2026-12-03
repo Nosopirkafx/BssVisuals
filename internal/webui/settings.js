@@ -5,7 +5,7 @@ const pages = {
   "visuals/general": ["General", ""],
   "visuals/hud": ["HUD", ""],
   "visuals/watermark": ["Watermark", ""],
-  "visuals/buffs": ["Buffs", ""],
+  "visuals/buffs": ["Buff Panel", ""],
   "tools/pre-farm": ["Pre-farm Check", "Get ready for a red or white pollen run."],
   "tools/crafting": ["Crafting Calculator", "See what materials you still need for your next item."],
   config: ["Config", ""],
@@ -56,8 +56,25 @@ function navigate() {
 
 const toggle = document.getElementById("visible");
 const glow = document.getElementById("watermark-glow");
-const boostMode = document.getElementById("boost-mode");
-const precision = document.getElementById("precision-detection");
+const buffEnabled = document.getElementById("buff-panel-enabled");
+const buffModes = [...document.querySelectorAll('[name="buff-mode"]')];
+const buffChoices = [...document.querySelectorAll("[data-buff-choice]")];
+const buffPresets = [...document.querySelectorAll("[data-buff-preset]")];
+
+function buffSettings() {
+  if (state?.buffPanel?.mode) return state.buffPanel;
+  return {
+    enabled: Boolean(state?.boostMode || state?.precision),
+    mode: state?.boostMode ? "checklist" : "dynamic",
+    redBoost: Boolean(state?.boostMode),
+    focus: Boolean(state?.boostMode),
+    precision: true,
+  };
+}
+
+function changeBuffSettings(change) {
+  return update({ buffPanel: { ...buffSettings(), ...change } });
+}
 const form = document.getElementById("watermark-form");
 const generalForm = document.getElementById("general-form");
 const font = document.getElementById("visual-font");
@@ -246,7 +263,7 @@ async function loadLibrary(change, remove) {
 function overlaySize(key) {
   const anchor = hudAnchors[key];
   if (key === "buffPosition") {
-    return { w: hudReference.buffWidth, h: hudReference.buffRowHeight * (state?.boostMode ? 3 : 1) };
+    return { w: hudReference.buffWidth, h: hudReference.buffRowHeight * Math.max(1, [...hudBuffs.children].filter(row => !row.hidden).length) };
   }
   return { w: anchor.offsetWidth || 172, h: anchor.offsetHeight || 38 };
 }
@@ -322,7 +339,11 @@ function updateHudPreviewGeometry() {
   scale.setAttribute("aria-valuetext", size + "%");
   watermark.style.zoom = hudWatermark.style.zoom = size / 100;
   hudBuffs.classList.toggle("bss-style", Boolean(state?.bssStyle));
-  for (const row of Array.from(hudBuffs.children).slice(0, 2)) row.hidden = !state?.boostMode;
+  const buffs = buffSettings();
+  const configured = buffChoices.some(choice => buffs[choice.dataset.buffChoice]);
+  for (const row of hudBuffs.children) {
+    row.hidden = configured ? !buffs[row.dataset.buff] : row.dataset.buff !== "precision";
+  }
   refreshHudEditor();
 }
 
@@ -464,8 +485,14 @@ function preview() {
   hudStyle.value = state?.bssStyle ? "bss" : "color";
   accent.value = state?.accent || "honey";
   glow.checked = state?.glow || false;
-  boostMode.checked = state?.boostMode || false;
-  precision.checked = state?.precision || false;
+  const buffs = buffSettings();
+  buffEnabled.checked = buffs.enabled;
+  for (const mode of buffModes) mode.checked = mode.value === buffs.mode;
+  for (const choice of buffChoices) choice.checked = buffs[choice.dataset.buffChoice];
+  for (const preset of buffPresets) {
+    preset.setAttribute("aria-pressed", String(buffs.focus && buffs.precision &&
+      buffs.redBoost === (preset.dataset.buffPreset === "red")));
+  }
   scale.value = state?.scale ?? 100;
   for (const surface of [watermark, hudWatermark]) {
     surface.classList.toggle("bss-style", Boolean(state?.bssStyle));
@@ -487,7 +514,7 @@ function setFields() {
 function setBusy(value) {
   busy = value;
   setHudEditorDisabled(value);
-  for (const control of [toggle, glow, precision, boostMode, font, accent, hudStyle, exit, blockKind, scale]) {
+  for (const control of [toggle, glow, buffEnabled, ...buffModes, ...buffChoices, ...buffPresets, font, accent, hudStyle, exit, blockKind, scale]) {
     control.disabled = value || exited;
   }
   accent.disabled = value || exited || !state || state.bssStyle;
@@ -610,8 +637,18 @@ uploadImage.addEventListener("change", () => {
   reader.readAsDataURL(file);
 });
 glow.addEventListener("change", () => update({ glow: glow.checked }));
-boostMode.addEventListener("change", () => update({ boostMode: boostMode.checked }));
-precision.addEventListener("change", () => update({ precision: precision.checked }));
+buffEnabled.addEventListener("change", () => changeBuffSettings({ enabled: buffEnabled.checked }));
+for (const mode of buffModes) {
+  mode.addEventListener("change", () => changeBuffSettings({ mode: mode.value }));
+}
+for (const choice of buffChoices) {
+  choice.addEventListener("change", () => changeBuffSettings({ [choice.dataset.buffChoice]: choice.checked }));
+}
+for (const preset of buffPresets) {
+  preset.addEventListener("click", () => changeBuffSettings({
+    redBoost: preset.dataset.buffPreset === "red", focus: true, precision: true,
+  }));
+}
 generalForm.addEventListener("submit", (event) => event.preventDefault());
 font.addEventListener("change", () => update({ font: font.value }));
 hudStyle.addEventListener("change", () => update({ bssStyle: hudStyle.value === "bss" }));

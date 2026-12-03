@@ -114,7 +114,8 @@ func main() {
 		hudOptions.PrecisionReminder = func() bool {
 			return time.Now().UnixNano() < reminderUntil.Load()
 		}
-		go overlay.RunPrecision(hwnd, func() bool { return settings.Watermark().Precision }, func() bool { return settings.Watermark().BoostMode }, func() bool { return settings.Watermark().BSSStyle }, func() appearance.HUDPosition { return settings.Watermark().BuffPosition }, func() {
+
+		go overlay.RunPrecision(hwnd, settings.Watermark, func() {
 			reminderUntil.Store(time.Now().Add(2 * time.Second).UnixNano())
 			select {
 			case hudUpdates <- struct{}{}:

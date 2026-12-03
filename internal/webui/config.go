@@ -28,23 +28,24 @@ type savedImage struct {
 }
 
 type savedConfig struct {
-	WatermarkPosition appearance.HUDPosition `json:"watermarkPosition"`
-	BuffPosition      appearance.HUDPosition `json:"buffPosition"`
-	Version           int                    `json:"version"`
-	Text              string                 `json:"text"`
-	Top               int32                  `json:"top"`
-	Bottom            bool                   `json:"bottom"`
-	Scale             int                    `json:"scale"`
-	Font              string                 `json:"font"`
-	BSSStyle          bool                   `json:"bssStyle"`
-	Accent            string                 `json:"accent"`
-	Glow              bool                   `json:"glow"`
-	BoostMode         bool                   `json:"boostMode"`
-	Precision         bool                   `json:"precision"`
-	Blocks            []string               `json:"blocks"`
-	Images            []savedImage           `json:"images"`
-	Pinned            string                 `json:"pinned"`
-	NextID            int                    `json:"nextImageId"`
+	BuffPanel         appearance.BuffPanelSettings `json:"buffPanel"`
+	WatermarkPosition appearance.HUDPosition       `json:"watermarkPosition"`
+	BuffPosition      appearance.HUDPosition       `json:"buffPosition"`
+	Version           int                          `json:"version"`
+	Text              string                       `json:"text"`
+	Top               int32                        `json:"top"`
+	Bottom            bool                         `json:"bottom"`
+	Scale             int                          `json:"scale"`
+	Font              string                       `json:"font"`
+	BSSStyle          bool                         `json:"bssStyle"`
+	Accent            string                       `json:"accent"`
+	Glow              bool                         `json:"glow"`
+	BoostMode         bool                         `json:"boostMode"`
+	Precision         bool                         `json:"precision"`
+	Blocks            []string                     `json:"blocks"`
+	Images            []savedImage                 `json:"images"`
+	Pinned            string                       `json:"pinned"`
+	NextID            int                          `json:"nextImageId"`
 }
 
 func (s *Session) loadConfig() error {
@@ -121,7 +122,7 @@ func decodeConfig(data []byte) (savedConfig, error) {
 		return config, err
 	}
 	if config.Version != 1 || config.Blocks == nil || config.Images == nil ||
-		!validBlocks(config.Blocks) || !validWatermarkText(config.Text) ||
+		(config.BuffPanel.Mode != "" && !config.BuffPanel.Valid()) || !validBlocks(config.Blocks) || !validWatermarkText(config.Text) ||
 		!config.WatermarkPosition.Valid() || !config.BuffPosition.Valid() || !appearance.ValidWatermarkScale(config.Scale) || !appearance.ValidFont(config.Font) || !validAccent(config.Accent) {
 		return config, errors.New("invalid or unsupported configuration")
 	}
@@ -139,6 +140,7 @@ func (s *Session) applyAppearance(config savedConfig) {
 	s.watermark.BSSStyle = config.BSSStyle
 	s.watermark.Accent = config.Accent
 	s.watermark.Glow = config.Glow
+	s.watermark.BuffPanel = config.BuffPanel
 	s.watermark.BoostMode = config.BoostMode
 	s.watermark.Precision = config.Precision
 	s.watermark.Blocks = config.Blocks
@@ -155,7 +157,7 @@ func (s *Session) saveProfile(path string) error {
 	state := s.watermark
 	config := savedConfig{
 		Version: 1, WatermarkPosition: state.WatermarkPosition, BuffPosition: state.BuffPosition, Text: state.Text, Top: state.Top, Bottom: state.Bottom, Scale: state.Scale, Font: state.Font,
-		BSSStyle: state.BSSStyle, Accent: state.Accent, Glow: state.Glow, Precision: state.Precision, BoostMode: state.BoostMode, Blocks: state.Blocks,
+		BuffPanel: state.BuffPanel, BSSStyle: state.BSSStyle, Accent: state.Accent, Glow: state.Glow, Precision: state.Precision, BoostMode: state.BoostMode, Blocks: state.Blocks,
 		Images: make([]savedImage, 0, len(s.images)), Pinned: s.pinnedImage, NextID: s.nextImageID,
 	}
 	for _, item := range s.images {

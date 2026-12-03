@@ -25,7 +25,7 @@
       <a href="#visuals/general">General</a>
       <a href="#visuals/hud">HUD</a>
       <a href="#visuals/watermark">Watermark</a>
-      <a href="#visuals/buffs">Buffs</a>
+      <a href="#visuals/buffs">Buff Panel</a>
     </div>
       <a data-category="tools" href="#tools/pre-farm" aria-controls="tools-nav" aria-expanded="false">Tools <span class="nav-chevron" aria-hidden="true"></span></a>
     <div class="subnav" data-subnav="tools" id="tools-nav" hidden>
@@ -121,6 +121,8 @@
             <label>X <input name="x" type="number" step="1" min="0" max="1918" required disabled></label>
             <label>Y <input name="y" type="number" step="1" min="0" max="1078" required disabled></label>
           </div>
+          <label class="hud-size-label" for="watermark-scale">Size <output id="watermark-scale-value" for="watermark-scale">1.00×</output></label>
+        <input id="watermark-scale" type="range" min="75" max="150" step="1" value="100" disabled>
         </form>
         <form class="hud-position-card watermark-form" data-hud-position="buffPosition" aria-labelledby="hud-buff-title">
           <h2 id="hud-buff-title">Buff panel</h2>
@@ -165,7 +167,7 @@
           </div>
           <div id="hud-buff-anchor" class="hud-preview-anchor" role="button" tabindex="0" aria-label="Move buff panel">
             <div id="hud-buffs-preview" class="hud-buffs-preview">
-              <span>Red Boost <b>‒</b></span><span>Focus <b>‒</b></span><span>Precision <b>‒</b></span>
+              <span data-buff="redBoost">Red Boost <b>‒</b></span><span data-buff="focus">Focus <b>‒</b></span><span data-buff="precision">Precision <b>‒</b></span>
             </div>
           </div>
         </div>
@@ -189,8 +191,6 @@
           <input id="visible" type="checkbox" role="switch" aria-describedby="visibility-help" checked disabled>
         </label>
         <form id="watermark-form" class="watermark-form">
-        <label class="hud-size-label" for="watermark-scale">Size <output id="watermark-scale-value" for="watermark-scale">1.00×</output></label>
-        <input id="watermark-scale" type="range" min="75" max="150" step="1" value="100" disabled>
           <label class="setting" for="watermark-glow">
             <span><strong>Glow</strong><span class="help">Add a subtle border and a soft outer glow.</span></span>
             <input id="watermark-glow" type="checkbox" role="switch" disabled>
@@ -248,25 +248,35 @@
     </section>
     <section id="buffs-page" hidden>
       <div class="intro">
-        <h1>Buffs</h1>
+        <h1>Buff Panel</h1>
+        <p>Choose which buffs to track in Roblox.</p>
       </div>
-      <label class="setting compact-form">
-        <span>
-          <strong>Precision detection</strong>
-          <span class="help">Show the Precision timer and a reminder with 20 seconds left.</span>
-        </span>
-        <input id="precision-detection" type="checkbox" role="switch" disabled>
-      </label>
-      <div class="watermark-form compact-form">
+      <div class="buff-settings">
         <label class="setting">
-          <span><strong>Boost Mode</strong><span class="help">Keep the boost checklist visible while Roblox is active.</span></span>
-          <input id="boost-mode" type="checkbox" role="switch" disabled>
+          <strong>Show buff panel</strong>
+          <input id="buff-panel-enabled" type="checkbox" role="switch" disabled>
         </label>
-        <label for="boost-profile">Boost profile</label>
-        <select id="boost-profile">
-          <option value="red">Red</option>
-          <option value="white" disabled>White (Coming soon)</option>
-        </select>
+        <fieldset class="buff-card">
+          <legend>Display mode</legend>
+          <label class="buff-mode-option">
+            <input id="buff-dynamic" name="buff-mode" type="radio" value="dynamic" disabled>
+            <span><strong>Dynamic</strong><span class="help">Show active buffs. Hide the panel when none are running.</span></span>
+          </label>
+          <label class="buff-mode-option">
+            <input id="buff-checklist" name="buff-mode" type="radio" value="checklist" disabled>
+            <span><strong>Checklist</strong><span class="help">Keep selected buffs visible, including the ones you still need. Best for boosts and farming.</span></span>
+          </label>
+        </fieldset>
+        <fieldset class="buff-card">
+          <legend>Tracked buffs</legend>
+          <div class="buff-presets">
+            <button type="button" class="profile-action" data-buff-preset="red" disabled>Red preset</button>
+            <button type="button" class="profile-action" data-buff-preset="white" disabled>White preset</button>
+          </div>
+          <label class="buff-choice"><input type="checkbox" data-buff-choice="redBoost" disabled> Red Boost</label>
+          <label class="buff-choice"><input type="checkbox" data-buff-choice="focus" disabled> Focus</label>
+          <label class="buff-choice"><input type="checkbox" data-buff-choice="precision" disabled> Precision</label>
+        </fieldset>
       </div>
     </section>
     <section id="placeholder-page" hidden>

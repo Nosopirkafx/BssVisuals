@@ -28,7 +28,7 @@ var redBoostIcon []byte
 var focusIcon []byte
 
 // RunPrecision показывает таймер на отдельном прозрачном слое.
-func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bssStyle func() bool, placement func() appearance.HUDPosition, warn func(), stop <-chan struct{}) {
+func RunPrecision(target uintptr, settings func() appearance.Watermark, warn func(), stop <-chan struct{}) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	if !ensureClass() {
@@ -98,7 +98,8 @@ func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bs
 	defer ticker.Stop()
 	var reminder precisionReminder
 	var lastSeconds int
-	var lastStyle, lastMode bool
+	var lastStyle bool
+	var lastRows [3]bool
 	var lastBoosts [2]int
 	var boostSamples [2]boostSample
 	var shown bool
@@ -111,9 +112,11 @@ func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bs
 		}
 		pump()
 		seconds, observed := 0, false
-		mode := boostMode()
+		state := settings()
+		panel := state.EffectiveBuffPanel()
+		selected := panel.Selection()
 		var boosts [2]int
-		if !enabled() && !mode {
+		if !panel.Enabled || selected == ([3]bool{}) {
 			reminder = precisionReminder{}
 			boostSamples = [2]boostSample{}
 			if shown {
@@ -140,9 +143,13 @@ func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bs
 					observed = true
 					winapi.GdiFlush.Call()
 					pixels := unsafe.Slice((*uint32)(captureBits), int(captureW*captureH))
-					seconds = precisionSeconds(pixels, int(captureW), int(captureH))
-					if mode {
+					if panel.Precision {
+						seconds = precisionSeconds(pixels, int(captureW), int(captureH))
+					}
+					if panel.RedBoost {
 						boosts[0] = boostSeconds(pixels, int(captureW), int(captureH), redBoost)
+					}
+					if panel.Focus {
 						boosts[1] = boostSeconds(pixels, int(captureW), int(captureH), focusBoost)
 					}
 				}
@@ -150,17 +157,27 @@ func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bs
 		}
 
 		now := time.Now()
-		if mode && inGame {
-			for i := range boosts {
+		for i := range boosts {
+			if inGame && selected[i] {
 				boosts[i] = boostSamples[i].update(boosts[i], now)
+			} else {
+				boostSamples[i] = boostSample{}
 			}
-		} else {
-			boostSamples = [2]boostSample{}
 		}
-		if reminder.update(seconds, observed, now) && warn != nil {
+		if !panel.Precision {
+			reminder = precisionReminder{}
+		} else if reminder.update(seconds, observed, now) && warn != nil {
 			warn()
 		}
-		if !inGame || (seconds == 0 && !mode) {
+		timers := [3]int{boosts[0], boosts[1], seconds}
+		included := visibleBuffRows(panel, timers)
+		rows := 0
+		for _, visible := range included {
+			if visible {
+				rows++
+			}
+		}
+		if !inGame || rows == 0 {
 			if shown {
 				winapi.ShowWindow.Call(window, winapi.SW_HIDE)
 				shown = false
@@ -168,14 +185,9 @@ func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bs
 			continue
 		}
 
-		style := bssStyle()
-		changed := seconds != lastSeconds || style != lastStyle || mode != lastMode || boosts != lastBoosts
-		rows := 1
-		first := 2
-		if mode {
-			rows, first = 3, 0
-		}
-		x, y, fits := appearance.HUDPlacement(placement(), rect.W, rect.H, boxW, int32(boxH*rows), rect.W/2, rect.H/2)
+		style := state.BSSStyle
+		changed := seconds != lastSeconds || style != lastStyle || included != lastRows || boosts != lastBoosts
+		x, y, fits := appearance.HUDPlacement(state.BuffPosition, rect.W, rect.H, boxW, int32(boxH*rows), rect.W/2, rect.H/2)
 		if !fits {
 			if shown {
 				winapi.ShowWindow.Call(window, winapi.SW_HIDE)
@@ -187,10 +199,14 @@ func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bs
 		if changed || !shown {
 			clear(unsafe.Slice((*uint32)(maskBits), boxW*boxH*rows))
 			names := [...]string{"Red Boost", "Focus", "Precision"}
-			timers := [...]int{boosts[0], boosts[1], seconds}
 			durations := [...]int{redBoostDuration, focusDuration, 60}
-			for row := 0; row < rows; row++ {
-				i := row + first
+			var rowIcons [3]image.Image
+			var rowTimers, rowDurations [3]int
+			row := 0
+			for i, visible := range included {
+				if !visible {
+					continue
+				}
 				y := int32(row*boxH + 5)
 				value := "Needed"
 				if timers[i] > 0 {
@@ -198,9 +214,11 @@ func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bs
 				}
 				drawPrecisionText(mask, names[i], 29, y, false)
 				drawPrecisionText(mask, value, boxW-10, y, true)
+				rowIcons[row], rowTimers[row], rowDurations[row] = icons[i], timers[i], durations[i]
+				row++
 			}
 			winapi.GdiFlush.Call()
-			drawBoostPanel(maskBits, layerBits, boxW, boxH, icons[first:], timers[first:], durations[first:], style)
+			drawBoostPanel(maskBits, layerBits, boxW, boxH, rowIcons[:rows], rowTimers[:rows], rowDurations[:rows], style)
 		}
 		if !shown || changed || position != lastPosition {
 			size := winapi.SIZE{CX: boxW, CY: int32(boxH * rows)}
@@ -210,7 +228,7 @@ func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bs
 				uintptr(unsafe.Pointer(&size)), layer, uintptr(unsafe.Pointer(&source)), 0,
 				uintptr(unsafe.Pointer(&blend)), winapi.ULW_ALPHA)
 			lastSeconds, lastStyle, lastPosition = seconds, style, position
-			lastMode, lastBoosts = mode, boosts
+			lastRows, lastBoosts = included, boosts
 		}
 		if !shown {
 			winapi.ShowWindow.Call(window, winapi.SW_SHOWNOACTIVATE)
