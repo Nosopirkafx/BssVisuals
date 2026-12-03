@@ -114,32 +114,22 @@
         <p>Adjust where elements appear over the Roblox window.</p>
       </div>
       <div class="hud-layout">
-      <form id="hud-form" class="watermark-form">
-        <h2>Placement</h2>
-        <label for="hud-object">Overlay</label>
-        <select id="hud-object" disabled>
-          <option value="watermarkPosition">Watermark</option>
-          <option value="buffPosition">Buff panel</option>
-        </select>
-        <div class="hud-coordinates">
-          <label for="hud-x">X <input id="hud-x" type="number" step="1" min="0" max="1918" disabled></label>
-          <label for="hud-y">Y <input id="hud-y" type="number" step="1" min="0" max="1078" disabled></label>
-        </div>
-        <div class="hud-editor-actions">
-          <button type="submit" class="primary-action" id="hud-place" disabled>Set position</button>
-          <button type="button" class="profile-action" id="hud-reset" disabled>Reset position</button>
-        </div>
-        <label for="watermark-position">Watermark preset</label>
-        <select id="watermark-position" disabled>
-          <option value="top">Top</option>
-          <option value="bottom">Bottom</option>
-          <option value="custom" disabled>Custom</option>
-        </select>
-        <label for="watermark-top">Top offset <span>px</span></label>
-        <input id="watermark-top" type="number" min="0" max="240" step="1" required disabled>
-        <label class="hud-size-label" for="watermark-scale">Size <output id="watermark-scale-value" for="watermark-scale">1.00×</output></label>
-        <input id="watermark-scale" type="range" min="75" max="150" step="1" value="100" disabled>
-      </form>
+      <div class="hud-position-cards">
+        <form class="hud-position-card watermark-form" data-hud-position="watermarkPosition" aria-labelledby="hud-watermark-title">
+          <h2 id="hud-watermark-title">Watermark</h2>
+          <div class="hud-coordinates">
+            <label>X <input name="x" type="number" step="1" min="0" max="1918" required disabled></label>
+            <label>Y <input name="y" type="number" step="1" min="0" max="1078" required disabled></label>
+          </div>
+        </form>
+        <form class="hud-position-card watermark-form" data-hud-position="buffPosition" aria-labelledby="hud-buff-title">
+          <h2 id="hud-buff-title">Buff panel</h2>
+          <div class="hud-coordinates">
+            <label>X <input name="x" type="number" step="1" min="0" max="1918" required disabled></label>
+            <label>Y <input name="y" type="number" step="1" min="0" max="1078" required disabled></label>
+          </div>
+        </form>
+      </div>
       <figure class="hud-preview">
         <figcaption class="preview-header"><strong>HUD editor</strong><span>1919 × 1079 reference</span></figcaption>
         <div id="hud-scene" class="hud-scene">
@@ -179,7 +169,7 @@
             </div>
           </div>
         </div>
-        <p id="hud-placement-status" class="hud-placement-status" role="status">Drag an overlay or enter X and Y. Red areas are reserved for game controls.</p>
+        <p id="hud-placement-status" class="hud-placement-status" role="status">Drag an overlay or edit X / Y and press Enter. Red areas are reserved for game controls.</p>
       </figure>
       </div>
     </section>
@@ -199,6 +189,8 @@
           <input id="visible" type="checkbox" role="switch" aria-describedby="visibility-help" checked disabled>
         </label>
         <form id="watermark-form" class="watermark-form">
+        <label class="hud-size-label" for="watermark-scale">Size <output id="watermark-scale-value" for="watermark-scale">1.00×</output></label>
+        <input id="watermark-scale" type="range" min="75" max="150" step="1" value="100" disabled>
           <label class="setting" for="watermark-glow">
             <span><strong>Glow</strong><span class="help">Add a subtle border and a soft outer glow.</span></span>
             <input id="watermark-glow" type="checkbox" role="switch" disabled>
