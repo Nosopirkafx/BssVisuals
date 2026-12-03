@@ -30,7 +30,7 @@ func boostSeconds(pixels []uint32, width, height int, icon boostIcon) int {
 			abs(int(p>>8&255)-int(icon.fill>>8&255))+
 			abs(int(p&255)-int(icon.fill&255)) <= 21
 	}
-	bestScore, bestSeconds := 0, 0
+	bestScore, bestSize, bestSeconds := 0, 0, 0
 	for bottom := 19; bottom < height-1; bottom++ {
 		for end := 0; end < width; {
 			if !fill(end, bottom) {
@@ -48,24 +48,27 @@ func boostSeconds(pixels []uint32, width, height int, icon boostIcon) int {
 				x, top := end-size, bottom-size+1
 				score := boostShape(pixels, width, x, top, size, icon.focus)
 				if icon.focus {
-					score += max(0, 4-abs(end-start-size))
+					if abs(end-start-size) > 3 || score < 6 {
+						continue
+					}
+					score += 4 - abs(end-start-size)
 				}
-				if score < 6 || score <= bestScore {
+				if score < 6 || score < bestScore || (score == bestScore && size <= bestSize) {
 					continue
 				}
-				rows, missing := 0, 0
-				for y := bottom; y >= top; y-- {
-					if fill(end-1, y) || fill(end-2, y) || fill(end-3, y) || (icon.focus && (fill(x, y) || fill(x+1, y))) {
-						rows, missing = bottom-y+1, 0
-					} else {
-						missing++
-						if missing == 3 {
-							break
-						}
+				rows := 0
+				// Лопасти красного креста закрывают края в середине плитки.
+				// Ищем верхнюю границу по обеим сторонам, включая зоны над лопастями.
+				for y := top; y <= bottom; y++ {
+					left := fill(x+1, y) && fill(x+3, y)
+					right := fill(end-2, y) && fill(end-4, y)
+					if (left || right) && (y == bottom || fill(x+1, y+1) || fill(end-2, y+1)) {
+						rows = bottom - y + 1
+						break
 					}
 				}
 				if rows > 0 {
-					bestScore = score
+					bestScore, bestSize = score, size
 					bestSeconds = max(1, int(math.Round(float64(icon.duration*rows)/float64(size))))
 				}
 			}
