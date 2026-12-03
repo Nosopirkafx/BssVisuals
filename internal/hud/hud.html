@@ -75,6 +75,9 @@
   }
 
   {{WATERMARK_CSS}}
+  body[data-bss] .wm { background: #e6f4fb; border-color: #b7cfda; border-radius: 6px; }
+  body[data-bss] .name, body[data-bss] .block-label, body[data-bss] .block-separator { color: #233844; }
+  body[data-bss] .wm[data-reminder]::before { color: #814900; }
 </style>
 </head>
 <body class="native-watermark">
@@ -114,7 +117,7 @@
       ctx.save();
       ctx.clip();
 
-      if (wm.dataset.glow === 'true') {
+      if (wm.dataset.glow === 'true' || document.body.hasAttribute('data-bss')) {
         ctx.lineWidth = 2 * zoom;
         ctx.strokeStyle = style.borderTopColor;
         ctx.stroke();
@@ -151,6 +154,7 @@
       renderWatermarkBlocks(document.getElementById('wm'), state);
       document.body.dataset.font = state.font;
       document.body.dataset.accent = state.accent;
+      document.body.toggleAttribute('data-bss', state.bssStyle);
       document.getElementById('wm').dataset.glow = String(state.glow);
       document.getElementById('wm').style.zoom = state.scale / 100;
       reportHudFrame();

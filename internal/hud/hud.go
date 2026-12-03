@@ -258,7 +258,7 @@ func track(opts Options, hwnd uintptr, st *frameState, ready, stop, frameUpdates
 			settings = opts.Watermark()
 		}
 		if settings.Text != lastAppearance.Text || settings.Font != lastAppearance.Font || settings.Accent != lastAppearance.Accent ||
-			settings.Scale != lastAppearance.Scale || settings.Glow != lastAppearance.Glow || settings.Sticker != lastAppearance.Sticker || !slices.Equal(settings.Blocks, lastAppearance.Blocks) {
+			settings.BSSStyle != lastAppearance.BSSStyle || settings.Scale != lastAppearance.Scale || settings.Glow != lastAppearance.Glow || settings.Sticker != lastAppearance.Sticker || !slices.Equal(settings.Blocks, lastAppearance.Blocks) {
 			payload, _ := json.Marshal(settings)
 			js := "window.setWatermarkAppearance(" + string(payload) + ")"
 			view.Dispatch(func() { view.Eval(js) })
@@ -318,7 +318,7 @@ func track(opts Options, hwnd uintptr, st *frameState, ready, stop, frameUpdates
 			shown = false
 		}
 
-		glow.update(hwnd, next, shown && settings.Glow, appearance.AccentRGB(settings.Accent))
+		glow.update(hwnd, next, shown && settings.Glow && !settings.BSSStyle, appearance.AccentRGB(settings.Accent))
 
 		select {
 		case <-stop:

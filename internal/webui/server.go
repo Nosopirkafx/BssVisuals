@@ -106,6 +106,7 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 			Bottom    *bool     `json:"bottom"`
 			Scale     *int      `json:"scale"`
 			Font      *string   `json:"font"`
+			BSSStyle  *bool     `json:"bssStyle"`
 			Accent    *string   `json:"accent"`
 			Glow      *bool     `json:"glow"`
 			Precision *bool     `json:"precision"`
@@ -114,7 +115,7 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 		decoder.DisallowUnknownFields()
 		if decoder.Decode(&change) != nil || decoder.Decode(new(any)) != io.EOF ||
-			(change.Visible == nil && change.Text == nil && change.Top == nil && change.Bottom == nil && change.Scale == nil && change.Font == nil && change.Accent == nil && change.Glow == nil && change.Blocks == nil && change.Precision == nil) {
+			(change.Visible == nil && change.Text == nil && change.Top == nil && change.Bottom == nil && change.Scale == nil && change.Font == nil && change.BSSStyle == nil && change.Accent == nil && change.Glow == nil && change.Blocks == nil && change.Precision == nil) {
 			http.Error(w, "Invalid watermark setting", http.StatusBadRequest)
 			return
 		}
@@ -168,6 +169,9 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		if change.Font != nil {
 			s.watermark.Font = *change.Font
 		}
+		if change.BSSStyle != nil {
+			s.watermark.BSSStyle = *change.BSSStyle
+		}
 		if change.Accent != nil {
 			s.watermark.Accent = *change.Accent
 		}
@@ -180,7 +184,7 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		if change.Blocks != nil {
 			s.watermark.Blocks = *change.Blocks
 		}
-		if change.Text != nil || change.Top != nil || change.Bottom != nil || change.Scale != nil || change.Font != nil || change.Accent != nil || change.Glow != nil || change.Blocks != nil || change.Precision != nil {
+		if change.Text != nil || change.Top != nil || change.Bottom != nil || change.Scale != nil || change.Font != nil || change.BSSStyle != nil || change.Accent != nil || change.Glow != nil || change.Blocks != nil || change.Precision != nil {
 			if err := s.saveConfig(); err != nil {
 				s.watermark = previous
 				s.mu.Unlock()

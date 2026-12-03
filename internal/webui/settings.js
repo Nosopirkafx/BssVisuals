@@ -61,6 +61,7 @@ const form = document.getElementById("watermark-form");
 const hudForm = document.getElementById("hud-form");
 const generalForm = document.getElementById("general-form");
 const font = document.getElementById("visual-font");
+const hudStyle = document.getElementById("hud-style");
 const accent = document.getElementById("visual-accent");
 const text = document.getElementById("watermark-text");
 const position = document.getElementById("watermark-position");
@@ -256,6 +257,7 @@ function preview() {
   document.documentElement.dataset.font = state?.font || "inter";
   document.documentElement.dataset.accent = state?.accent || "honey";
   font.value = state?.font || "inter";
+  hudStyle.value = state?.bssStyle ? "bss" : "color";
   accent.value = state?.accent || "honey";
   glow.checked = state?.glow || false;
   precision.checked = state?.precision || false;
@@ -264,6 +266,7 @@ function preview() {
   topOffset.disabled = !state || exited || state.bottom;
   updateHudPreviewGeometry();
   for (const surface of [watermark, hudWatermark]) {
+    surface.classList.toggle("bss-style", Boolean(state?.bssStyle));
     surface.dataset.glow = String(state?.glow || false);
     if (state) renderWatermarkBlocks(surface, { ...state, blocks, text: text.value.trim() || "Bss Visuals" });
     surface.hidden = !state?.visible || exited || !surface.childElementCount;
@@ -280,7 +283,7 @@ function setFields() {
 
 function setBusy(value) {
   busy = value;
-  for (const control of [toggle, glow, precision, font, accent, exit, blockKind, position, scale]) {
+  for (const control of [toggle, glow, precision, font, accent, hudStyle, exit, blockKind, position, scale]) {
     control.disabled = value || exited;
   }
   text.disabled = !state || exited;
@@ -407,6 +410,7 @@ glow.addEventListener("change", () => update({ glow: glow.checked }));
 precision.addEventListener("change", () => update({ precision: precision.checked }));
 generalForm.addEventListener("submit", (event) => event.preventDefault());
 font.addEventListener("change", () => update({ font: font.value }));
+hudStyle.addEventListener("change", () => update({ bssStyle: hudStyle.value === "bss" }));
 accent.addEventListener("change", () => update({ accent: accent.value }));
 text.addEventListener("input", () => {
   preview();

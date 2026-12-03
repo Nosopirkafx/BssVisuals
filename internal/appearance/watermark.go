@@ -24,6 +24,7 @@ type Watermark struct {
 	Bottom    bool     `json:"bottom"`
 	Scale     int      `json:"scale"`
 	Font      string   `json:"font"`
+	BSSStyle  bool     `json:"bssStyle"`
 	Accent    string   `json:"accent"`
 	Glow      bool     `json:"glow"`
 	Precision bool     `json:"precision"`

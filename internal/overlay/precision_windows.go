@@ -3,7 +3,10 @@
 package overlay
 
 import (
+	"bytes"
+	_ "embed"
 	"fmt"
+	"image/png"
 	"runtime"
 	"syscall"
 	"time"
@@ -13,8 +16,11 @@ import (
 	"bssvisuals/internal/winapi"
 )
 
+//go:embed precision_icon.png
+var precisionIcon []byte
+
 // RunPrecision показывает таймер на отдельном прозрачном слое.
-func RunPrecision(target uintptr, enabled func() bool, warn func(), stop <-chan struct{}) {
+func RunPrecision(target uintptr, enabled func() bool, bssStyle func() bool, warn func(), stop <-chan struct{}) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	if !ensureClass() {
@@ -27,7 +33,12 @@ func RunPrecision(target uintptr, enabled func() bool, warn func(), stop <-chan 
 	}
 	defer winapi.ReleaseDC.Call(0, screen)
 
-	const boxW, boxH = 182, 44
+	const boxW, boxH = 144, 32
+	icon, err := png.Decode(bytes.NewReader(precisionIcon))
+	if err != nil {
+		return
+	}
+	iconBounds := icon.Bounds()
 	mask, maskBMP, maskOld, maskBits := newSurface(screen, boxW, boxH)
 	if maskBMP == 0 {
 		return
@@ -41,7 +52,7 @@ func RunPrecision(target uintptr, enabled func() bool, warn func(), stop <-chan 
 
 	face, _ := syscall.UTF16PtrFromString("Segoe UI")
 	font, _, _ := winapi.CreateFontW.Call(
-		^uintptr(14), 0, 0, 0, winapi.FW_SEMIBOLD, 0, 0, 0,
+		^uintptr(12), 0, 0, 0, winapi.FW_SEMIBOLD, 0, 0, 0,
 		winapi.DEFAULT_CHARSET, winapi.OUT_DEFAULT_PRECIS, winapi.CLIP_DEFAULT_PRECIS,
 		winapi.ANTIALIASED_QUALITY, 0, uintptr(unsafe.Pointer(face)),
 	)
@@ -75,6 +86,7 @@ func RunPrecision(target uintptr, enabled func() bool, warn func(), stop <-chan 
 	defer ticker.Stop()
 	var reminder precisionReminder
 	var lastSeconds int
+	var lastStyle bool
 	var shown bool
 	var lastPosition winapi.POINT
 	for {
@@ -126,22 +138,31 @@ func RunPrecision(target uintptr, enabled func() bool, warn func(), stop <-chan 
 			continue
 		}
 		position := winapi.POINT{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2}
-		if seconds != lastSeconds {
+		style := bssStyle()
+		if seconds != lastSeconds || style != lastStyle {
 			clear(unsafe.Slice((*uint32)(maskBits), boxW*boxH))
-			drawPrecisionText(mask, "◆", 12, 8, false)
-			drawPrecisionText(mask, "Precision", 35, 8, false)
-			drawPrecisionText(mask, fmt.Sprintf("%ds", seconds), boxW-12, 8, true)
+			drawPrecisionText(mask, "Precision", 27, 4, false)
+			drawPrecisionText(mask, fmt.Sprintf("%ds", seconds), boxW-9, 4, true)
 			winapi.GdiFlush.Call()
-			drawPrecisionPanel(maskBits, layerBits, boxW, boxH, seconds)
+			drawPrecisionPanel(maskBits, layerBits, boxW, boxH, seconds, style)
+			pixels := unsafe.Slice((*uint32)(layerBits), boxW*boxH)
+			for y := 0; y < iconBounds.Dy(); y++ {
+				for x := 0; x < iconBounds.Dx(); x++ {
+					r, g, b, a := icon.At(x+iconBounds.Min.X, y+iconBounds.Min.Y).RGBA()
+					if a == 65535 {
+						pixels[(y+5)*boxW+x+8] = 0xff000000 | r>>8<<16 | g>>8<<8 | b>>8
+					}
+				}
+			}
 		}
-		if !shown || seconds != lastSeconds || position != lastPosition {
+		if !shown || seconds != lastSeconds || style != lastStyle || position != lastPosition {
 			size := winapi.SIZE{CX: boxW, CY: boxH}
 			source := winapi.POINT{}
 			blend := winapi.BLENDFUNCTION{BlendOp: winapi.AC_SRC_OVER, SourceConstantAlpha: 255, AlphaFormat: winapi.AC_SRC_ALPHA}
 			winapi.UpdateLayeredWindow.Call(window, screen, uintptr(unsafe.Pointer(&position)),
 				uintptr(unsafe.Pointer(&size)), layer, uintptr(unsafe.Pointer(&source)), 0,
 				uintptr(unsafe.Pointer(&blend)), winapi.ULW_ALPHA)
-			lastSeconds, lastPosition = seconds, position
+			lastSeconds, lastStyle, lastPosition = seconds, style, position
 		}
 		if !shown {
 			winapi.ShowWindow.Call(window, winapi.SW_SHOWNOACTIVATE)
@@ -169,13 +190,20 @@ func drawPrecisionText(dc uintptr, text string, x, y int32, alignRight bool) {
 	winapi.TextOutW.Call(dc, uintptr(x), uintptr(y), uintptr(unsafe.Pointer(&label[0])), length)
 }
 
-func drawPrecisionPanel(maskBits, layerBits unsafe.Pointer, w, h int32, seconds int) {
+func drawPrecisionPanel(maskBits, layerBits unsafe.Pointer, w, h int32, seconds int, bssStyle bool) {
 	mask := unsafe.Slice((*uint32)(maskBits), int(w*h))
 	layer := unsafe.Slice((*uint32)(layerBits), int(w*h))
-	progress := int32(seconds) * (w - 24) / 60
+	progress := int32(seconds) * (w - 18) / 60
+	panel, track, label := uint32(0x121117), uint32(0x383541), uint32(0xf5f2fa)
 	timerColor := uint32(0xe4caff)
+	if bssStyle {
+		panel, track, label, timerColor = 0xe6f4fb, 0x9db3bd, 0x233844, 0x24592b
+	}
 	if seconds <= precisionWarningSeconds {
 		timerColor = 0xffc867
+		if bssStyle {
+			timerColor = 0x814900
+		}
 	}
 	for y := int32(0); y < h; y++ {
 		for x := int32(0); x < w; x++ {
@@ -185,17 +213,15 @@ func drawPrecisionPanel(maskBits, layerBits unsafe.Pointer, w, h int32, seconds 
 				layer[i] = 0
 				continue
 			}
-			background := uint32(0x121117)
-			if y >= h-12 && y < h-9 && x >= 12 && x < w-12 {
-				background = 0x383541
-				if x-12 < progress {
+			background := panel
+			if y >= h-8 && y < h-5 && x >= 9 && x < w-9 {
+				background = track
+				if x-9 < progress {
 					background = timerColor
 				}
 			}
-			color := uint32(0xf5f2fa)
-			if x < 30 {
-				color = 0xc499f4
-			} else if x >= w-54 {
+			color := label
+			if x >= w-34 {
 				color = timerColor
 			}
 			coverage := mask[i] & 255
