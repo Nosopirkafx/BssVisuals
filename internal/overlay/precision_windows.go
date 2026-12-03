@@ -13,6 +13,7 @@ import (
 	"time"
 	"unsafe"
 
+	"bssvisuals/internal/appearance"
 	"bssvisuals/internal/roblox"
 	"bssvisuals/internal/winapi"
 )
@@ -27,7 +28,7 @@ var redBoostIcon []byte
 var focusIcon []byte
 
 // RunPrecision показывает таймер на отдельном прозрачном слое.
-func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bssStyle func() bool, warn func(), stop <-chan struct{}) {
+func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bssStyle func() bool, placement func() appearance.HUDPosition, warn func(), stop <-chan struct{}) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	if !ensureClass() {
@@ -40,7 +41,7 @@ func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bs
 	}
 	defer winapi.ReleaseDC.Call(0, screen)
 
-	const boxW, boxH = 172, 30
+	const boxW, boxH = appearance.BuffPanelWidth, appearance.BuffRowHeight
 	assets := [...][]byte{redBoostIcon, focusIcon, precisionIcon}
 	var icons [3]image.Image
 	for i, asset := range assets {
@@ -166,7 +167,7 @@ func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bs
 			}
 			continue
 		}
-		position := winapi.POINT{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2}
+
 		style := bssStyle()
 		changed := seconds != lastSeconds || style != lastStyle || mode != lastMode || boosts != lastBoosts
 		rows := 1
@@ -174,6 +175,15 @@ func RunPrecision(target uintptr, enabled func() bool, boostMode func() bool, bs
 		if mode {
 			rows, first = 3, 0
 		}
+		x, y, fits := appearance.HUDPlacement(placement(), rect.W, rect.H, boxW, int32(boxH*rows), rect.W/2, rect.H/2)
+		if !fits {
+			if shown {
+				winapi.ShowWindow.Call(window, winapi.SW_HIDE)
+				shown = false
+			}
+			continue
+		}
+		position := winapi.POINT{X: rect.X + x, Y: rect.Y + y}
 		if changed || !shown {
 			clear(unsafe.Slice((*uint32)(maskBits), boxW*boxH*rows))
 			names := [...]string{"Red Boost", "Focus", "Precision"}

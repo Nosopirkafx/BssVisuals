@@ -94,29 +94,39 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		w.Header().Set("Content-Type", "image/webp")
 		w.Write(logo)
 	})
+	mux.HandleFunc("GET /api/hud-layout", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{
+			"width": appearance.HUDWidth, "height": appearance.HUDHeight,
+			"buffWidth": appearance.BuffPanelWidth, "buffRowHeight": appearance.BuffRowHeight,
+			"zones": appearance.HUDZones,
+		})
+	})
 	mux.HandleFunc("GET /api/watermark", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(s.Watermark())
 	})
 	mux.HandleFunc("PUT /api/watermark", func(w http.ResponseWriter, r *http.Request) {
 		var change struct {
-			Visible   *bool     `json:"visible"`
-			Text      *string   `json:"text"`
-			Top       *int32    `json:"top"`
-			Bottom    *bool     `json:"bottom"`
-			Scale     *int      `json:"scale"`
-			Font      *string   `json:"font"`
-			BSSStyle  *bool     `json:"bssStyle"`
-			Accent    *string   `json:"accent"`
-			Glow      *bool     `json:"glow"`
-			BoostMode *bool     `json:"boostMode"`
-			Precision *bool     `json:"precision"`
-			Blocks    *[]string `json:"blocks"`
+			WatermarkPosition *appearance.HUDPosition `json:"watermarkPosition"`
+			BuffPosition      *appearance.HUDPosition `json:"buffPosition"`
+			Visible           *bool                   `json:"visible"`
+			Text              *string                 `json:"text"`
+			Top               *int32                  `json:"top"`
+			Bottom            *bool                   `json:"bottom"`
+			Scale             *int                    `json:"scale"`
+			Font              *string                 `json:"font"`
+			BSSStyle          *bool                   `json:"bssStyle"`
+			Accent            *string                 `json:"accent"`
+			Glow              *bool                   `json:"glow"`
+			BoostMode         *bool                   `json:"boostMode"`
+			Precision         *bool                   `json:"precision"`
+			Blocks            *[]string               `json:"blocks"`
 		}
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 		decoder.DisallowUnknownFields()
 		if decoder.Decode(&change) != nil || decoder.Decode(new(any)) != io.EOF ||
-			(change.Visible == nil && change.Text == nil && change.Top == nil && change.Bottom == nil && change.Scale == nil && change.Font == nil && change.BSSStyle == nil && change.Accent == nil && change.Glow == nil && change.Blocks == nil && change.Precision == nil && change.BoostMode == nil) {
+			(change.WatermarkPosition == nil && change.BuffPosition == nil && change.Visible == nil && change.Text == nil && change.Top == nil && change.Bottom == nil && change.Scale == nil && change.Font == nil && change.BSSStyle == nil && change.Accent == nil && change.Glow == nil && change.Blocks == nil && change.Precision == nil && change.BoostMode == nil) {
 			http.Error(w, "Invalid watermark setting", http.StatusBadRequest)
 			return
 		}
@@ -150,8 +160,20 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 			http.Error(w, "Choose each supported block at most once", http.StatusBadRequest)
 			return
 		}
+		for _, position := range []*appearance.HUDPosition{change.WatermarkPosition, change.BuffPosition} {
+			if position != nil && !position.Valid() {
+				http.Error(w, "Place the HUD outside the protected zones.", http.StatusBadRequest)
+				return
+			}
+		}
 		s.mu.Lock()
 		previous := s.watermark
+		if change.WatermarkPosition != nil {
+			s.watermark.WatermarkPosition = *change.WatermarkPosition
+		}
+		if change.BuffPosition != nil {
+			s.watermark.BuffPosition = *change.BuffPosition
+		}
 		if change.Visible != nil {
 			s.watermark.Visible = *change.Visible
 		}
@@ -188,7 +210,7 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		if change.Blocks != nil {
 			s.watermark.Blocks = *change.Blocks
 		}
-		if change.Text != nil || change.Top != nil || change.Bottom != nil || change.Scale != nil || change.Font != nil || change.BSSStyle != nil || change.Accent != nil || change.Glow != nil || change.Blocks != nil || change.Precision != nil || change.BoostMode != nil {
+		if change.WatermarkPosition != nil || change.BuffPosition != nil || change.Text != nil || change.Top != nil || change.Bottom != nil || change.Scale != nil || change.Font != nil || change.BSSStyle != nil || change.Accent != nil || change.Glow != nil || change.Blocks != nil || change.Precision != nil || change.BoostMode != nil {
 			if err := s.saveConfig(); err != nil {
 				s.watermark = previous
 				s.mu.Unlock()

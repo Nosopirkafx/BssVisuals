@@ -18,20 +18,22 @@ const (
 
 // Watermark — настройки плашки на текущий запуск.
 type Watermark struct {
-	Visible   bool     `json:"visible"`
-	Text      string   `json:"text"`
-	Top       int32    `json:"top"`
-	Bottom    bool     `json:"bottom"`
-	Scale     int      `json:"scale"`
-	Font      string   `json:"font"`
-	BSSStyle  bool     `json:"bssStyle"`
-	Accent    string   `json:"accent"`
-	Glow      bool     `json:"glow"`
-	BoostMode bool     `json:"boostMode"`
-	Precision bool     `json:"precision"`
-	Blocks    []string `json:"blocks"`
-	Sticker   string   `json:"sticker"`
-	Started   int64    `json:"started"`
+	WatermarkPosition HUDPosition `json:"watermarkPosition"`
+	BuffPosition      HUDPosition `json:"buffPosition"`
+	Visible           bool        `json:"visible"`
+	Text              string      `json:"text"`
+	Top               int32       `json:"top"`
+	Bottom            bool        `json:"bottom"`
+	Scale             int         `json:"scale"`
+	Font              string      `json:"font"`
+	BSSStyle          bool        `json:"bssStyle"`
+	Accent            string      `json:"accent"`
+	Glow              bool        `json:"glow"`
+	BoostMode         bool        `json:"boostMode"`
+	Precision         bool        `json:"precision"`
+	Blocks            []string    `json:"blocks"`
+	Sticker           string      `json:"sticker"`
+	Started           int64       `json:"started"`
 }
 
 func ValidWatermarkScale(scale int) bool {

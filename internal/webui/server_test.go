@@ -179,6 +179,12 @@ func TestWatermarkSession(t *testing.T) {
 	if code, _ := request("PUT", "/api/library", session.URL(), `{"id":"custom-2","pin":true}`); code != 200 {
 		t.Fatalf("pin for restart test: HTTP %d", code)
 	}
+	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"watermarkPosition":{"custom":true,"x":100,"y":70}}`); code != 400 {
+		t.Fatalf("protected HUD position accepted: HTTP %d", code)
+	}
+	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"watermarkPosition":{"custom":true,"x":1000,"y":420},"buffPosition":{"custom":true,"x":1290,"y":630}}`); code != 200 {
+		t.Fatalf("custom HUD position rejected: HTTP %d", code)
+	}
 	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"visible":false,"glow":true,"bottom":true,"scale":117,"bssStyle":true}`); code != 200 {
 		t.Fatalf("save before restart: HTTP %d", code)
 	}
@@ -197,7 +203,7 @@ func TestWatermarkSession(t *testing.T) {
 	}
 	defer restarted.Close()
 	if state := restarted.Watermark(); !state.Visible || !state.Glow || state.Text != "Flower run" ||
-		state.Font != "segoe" || state.Accent != "mint" || state.Top != 74 || !state.Bottom || !state.BSSStyle || state.Scale != 117 || state.Sticker != image ||
+		state.Font != "segoe" || state.Accent != "mint" || state.Top != 74 || !state.Bottom || !state.BSSStyle || state.WatermarkPosition.X != 1000 || state.BuffPosition.Y != 630 || state.Scale != 117 || state.Sticker != image ||
 		strings.Join(state.Blocks, ",") != "clock,image,text,latency" {
 		t.Fatalf("wrong state after restart: %+v", state)
 	}

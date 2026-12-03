@@ -71,6 +71,16 @@ const scaleValue = document.getElementById("watermark-scale-value");
 const hudScene = document.getElementById("hud-scene");
 const hudWatermark = document.getElementById("hud-watermark");
 const hudAnchor = hudWatermark.parentElement;
+const hudObject = document.getElementById("hud-object");
+const hudX = document.getElementById("hud-x");
+const hudY = document.getElementById("hud-y");
+const hudPlace = document.getElementById("hud-place");
+const hudReset = document.getElementById("hud-reset");
+const hudPlacementStatus = document.getElementById("hud-placement-status");
+const hudBuffs = document.getElementById("hud-buffs-preview");
+const hudAnchors = { watermarkPosition: hudAnchor, buffPosition: hudBuffs.parentElement };
+let hudReference;
+let hudDrag;
 const topOffset = document.getElementById("watermark-top");
 const exit = document.getElementById("exit");
 const watermark = document.getElementById("watermark");
@@ -239,20 +249,197 @@ async function loadLibrary(change, remove) {
   }
 }
 
+function overlaySize(key) {
+  const anchor = hudAnchors[key];
+  if (key === "buffPosition") {
+    return { w: hudReference.buffWidth, h: hudReference.buffRowHeight * (state?.boostMode ? 3 : 1) };
+  }
+  return { w: anchor.offsetWidth || 172, h: anchor.offsetHeight || 38 };
+}
+
+function allowedHudPosition(x, y, { w, h }) {
+  const { width, height, zones } = hudReference;
+  return Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 &&
+    x + w <= width && y + h <= height &&
+    !zones.some(z => x < z.right && x + w > z.left && y < z.bottom && y + h > z.top);
+}
+
+function resolvedHudPosition(key) {
+  const { width, height, zones } = hudReference;
+  const size = overlaySize(key);
+  const preset = key === "buffPosition" ? { x: Math.floor(width / 2), y: Math.floor(height / 2) } : {
+    x: Math.floor((width - size.w) / 2),
+    y: state?.bottom ? height - 150 - size.h : topOffset.valueAsNumber || 0,
+  };
+  const proposal = state?.[key]?.custom ? state[key] : preset;
+  const x = Math.max(0, Math.min(width - size.w, proposal.x));
+  const y = Math.max(0, Math.min(height - size.h, proposal.y));
+  const xs = [x], ys = [y];
+  for (const z of zones) {
+    xs.push(z.left - size.w, z.right);
+    ys.push(z.top - size.h, z.bottom);
+  }
+  let best = { x, y };
+  let bestDistance = Infinity;
+  for (const py of ys) {
+    for (const px of xs) {
+      const distance = (px - x) ** 2 + (py - y) ** 2;
+      if (distance < bestDistance && allowedHudPosition(px, py, size)) {
+        best = { x: px, y: py };
+        bestDistance = distance;
+      }
+    }
+  }
+  return best;
+}
+
+function plotHudPosition(key, point, invalid = false) {
+  const anchor = hudAnchors[key];
+  anchor.style.left = (point.x / hudReference.width * 100) + "%";
+  anchor.style.top = (point.y / hudReference.height * 100) + "%";
+  anchor.toggleAttribute("data-invalid", invalid);
+}
+
+function showHudPlacementStatus(message, invalid = false) {
+  hudPlacementStatus.textContent = message;
+  hudPlacementStatus.toggleAttribute("data-invalid", invalid);
+}
+
+function refreshHudEditor() {
+  if (!hudReference) return;
+  const key = hudObject.value;
+  for (const [id, anchor] of Object.entries(hudAnchors)) {
+    anchor.setAttribute("aria-pressed", String(id === key));
+    if (id !== hudDrag?.key) plotHudPosition(id, resolvedHudPosition(id));
+  }
+  if (!hudDrag && document.activeElement !== hudX && document.activeElement !== hudY) {
+    const point = resolvedHudPosition(key);
+    hudX.value = point.x;
+    hudY.value = point.y;
+  }
+}
+
 function updateHudPreviewGeometry() {
   const size = scale.valueAsNumber;
   scaleValue.value = (size / 100).toFixed(2) + "×";
   scale.setAttribute("aria-valuetext", size + "%");
   watermark.style.zoom = hudWatermark.style.zoom = size / 100;
-  const bottom = state?.bottom ?? false;
-  hudAnchor.classList.toggle("at-bottom", bottom);
-  const offset = bottom ? 150 : (topOffset.validity.valid ? topOffset.valueAsNumber : state?.top ?? 100);
-  hudAnchor.style.setProperty("--hud-offset", (offset / 1078 * 100) + "%");
+  hudBuffs.classList.toggle("bss-style", Boolean(state?.bssStyle));
+  for (const row of Array.from(hudBuffs.children).slice(0, 2)) row.hidden = !state?.boostMode;
+  refreshHudEditor();
 }
 
-new ResizeObserver(() => {
-  hudAnchor.style.setProperty("--hud-preview-scale", hudScene.clientWidth / 1919);
-}).observe(hudScene);
+const hudResize = new ResizeObserver(() => {
+  if (!hudReference || !hudScene.clientWidth) return;
+  hudScene.style.setProperty("--hud-preview-scale", hudScene.clientWidth / hudReference.width);
+  refreshHudEditor();
+});
+hudResize.observe(hudScene);
+hudResize.observe(hudAnchor);
+
+async function saveHudPosition(key, point) {
+  if (busy || exited || !hudReference) return;
+  if (!allowedHudPosition(point.x, point.y, overlaySize(key))) {
+    showHudPlacementStatus("The overlay must fit outside the red zones.", true);
+    refreshHudEditor();
+    return;
+  }
+  showHudPlacementStatus("Position saved when the preview updates.");
+  const saved = await update({ [key]: { custom: true, x: point.x, y: point.y } });
+  showHudPlacementStatus(saved ? "Position saved." : "Could not save this position.", !saved);
+}
+
+async function loadHudReference() {
+  try {
+    const response = await fetch("/api/hud-layout");
+    if (!response.ok) throw new Error();
+    hudReference = await response.json();
+    const { width, height, zones } = hudReference;
+    hudScene.style.setProperty("--hud-preview-scale", hudScene.clientWidth / width);
+    document.getElementById("hud-zones").replaceChildren(...zones.map(z => {
+      const region = document.createElement("span");
+      region.className = "hud-zone";
+      region.style.left = z.left / width * 100 + "%";
+      region.style.top = z.top / height * 100 + "%";
+      region.style.width = (z.right - z.left) / width * 100 + "%";
+      region.style.height = (z.bottom - z.top) / height * 100 + "%";
+      return region;
+    }));
+    refreshHudEditor();
+    setHudEditorDisabled(busy);
+  } catch {
+    showHudPlacementStatus("Could not load the HUD reference layout.", true);
+  }
+}
+
+function setHudEditorDisabled(value) {
+  for (const control of [hudObject, hudX, hudY, hudPlace, hudReset]) {
+    control.disabled = value || exited || !state || !hudReference;
+  }
+}
+
+for (const [key, anchor] of Object.entries(hudAnchors)) {
+  anchor.addEventListener("pointerdown", event => {
+    if (event.button !== 0 || busy || exited || !state || !hudReference || hudDrag) return;
+    event.preventDefault();
+    hudObject.value = key;
+    anchor.focus();
+    refreshHudEditor();
+    const point = resolvedHudPosition(key);
+    hudDrag = { key, pointer: event.pointerId, startX: event.clientX, startY: event.clientY, point, origin: point };
+    anchor.setPointerCapture(event.pointerId);
+  });
+  anchor.addEventListener("pointermove", event => {
+    if (hudDrag?.pointer !== event.pointerId || hudDrag.key !== key) return;
+    const rect = hudScene.getBoundingClientRect();
+    const { width, height } = hudReference;
+    const size = overlaySize(key);
+    let x = Math.round(hudDrag.origin.x + (event.clientX - hudDrag.startX) * width / rect.width);
+    let y = Math.round(hudDrag.origin.y + (event.clientY - hudDrag.startY) * height / rect.height);
+    const centerX = Math.floor((width - size.w) / 2);
+    const centerY = Math.floor((height - size.h) / 2);
+    if (Math.abs(x - centerX) <= 14) x = centerX;
+    if (Math.abs(y - centerY) <= 14) y = centerY;
+    hudDrag.point = { x, y };
+    hudX.value = x;
+    hudY.value = y;
+    const invalid = !allowedHudPosition(x, y, size);
+    plotHudPosition(key, hudDrag.point, invalid);
+    showHudPlacementStatus(invalid ? "Protected area or outside the screen." : "Release to save this position.", invalid);
+  });
+  anchor.addEventListener("pointerup", event => {
+    if (hudDrag?.pointer !== event.pointerId || hudDrag.key !== key) return;
+    const { point, origin } = hudDrag;
+    hudDrag = null;
+    if (point.x !== origin.x || point.y !== origin.y) saveHudPosition(key, point);
+    else refreshHudEditor();
+  });
+  anchor.addEventListener("lostpointercapture", event => {
+    if (hudDrag?.pointer !== event.pointerId || hudDrag.key !== key) return;
+    hudDrag = null;
+    refreshHudEditor();
+  });
+  anchor.addEventListener("keydown", event => {
+    if (busy || exited || !state || !hudReference) return;
+    const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+    if (!delta && event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    hudObject.value = key;
+    refreshHudEditor();
+    if (delta) {
+      const point = resolvedHudPosition(key);
+      const step = event.shiftKey ? 10 : 1;
+      saveHudPosition(key, { x: point.x + step * delta[0], y: point.y + step * delta[1] });
+    }
+  });
+}
+
+hudObject.addEventListener("change", refreshHudEditor);
+hudReset.addEventListener("click", async () => {
+  const saved = await update({ [hudObject.value]: { custom: false } });
+  showHudPlacementStatus(saved ? "Default position restored." : "Could not reset the position.", !saved);
+});
+loadHudReference();
 
 function preview() {
   document.documentElement.dataset.font = state?.font || "inter";
@@ -263,16 +450,17 @@ function preview() {
   glow.checked = state?.glow || false;
   boostMode.checked = state?.boostMode || false;
   precision.checked = state?.precision || false;
-  position.value = state?.bottom ? "bottom" : "top";
+  position.value = state?.watermarkPosition?.custom ? "custom" : state?.bottom ? "bottom" : "top";
   scale.value = state?.scale ?? 100;
-  topOffset.disabled = !state || exited || state.bottom;
-  updateHudPreviewGeometry();
+  topOffset.disabled = !state || exited || state.bottom || state.watermarkPosition?.custom;
   for (const surface of [watermark, hudWatermark]) {
     surface.classList.toggle("bss-style", Boolean(state?.bssStyle));
     surface.dataset.glow = String(state?.glow || false);
     if (state) renderWatermarkBlocks(surface, { ...state, blocks, text: text.value.trim() || "Bss Visuals" });
-    surface.hidden = !state?.visible || exited || !surface.childElementCount;
+    if (surface === hudWatermark && !surface.childElementCount) surface.textContent = "Watermark";
+    surface.hidden = surface !== hudWatermark && (!state?.visible || exited || !surface.childElementCount);
   }
+  updateHudPreviewGeometry();
   previewStatus.textContent = exited ? "Session ended" : state?.visible ? "Visible" : "Hidden";
 }
 
@@ -285,12 +473,13 @@ function setFields() {
 
 function setBusy(value) {
   busy = value;
+  setHudEditorDisabled(value);
   for (const control of [toggle, glow, precision, boostMode, font, accent, hudStyle, exit, blockKind, position, scale]) {
     control.disabled = value || exited;
   }
   accent.disabled = value || exited || !state || state.bssStyle;
   text.disabled = !state || exited;
-  topOffset.disabled = !state || exited || state.bottom;
+  topOffset.disabled = !state || exited || state.bottom || state.watermarkPosition?.custom;
   drawBlockList();
   if (!value && editTimer === null) flushEdits();
 }
@@ -352,10 +541,12 @@ async function update(change) {
     });
     if (!response.ok) throw new Error((await response.text()).trim());
     state = await response.json();
+    return true;
   } catch (error) {
     status.textContent = error.message === "Failed to fetch"
       ? "Could not update the watermark. Check that BSS Visuals is running."
       : error.message;
+    return false;
   } finally {
     toggle.checked = state.visible;
     blocks = [...state.blocks];
@@ -421,7 +612,7 @@ text.addEventListener("input", () => {
   drawBlockList();
   scheduleEdit("text");
 });
-position.addEventListener("change", () => update({ bottom: position.value === "bottom" }));
+position.addEventListener("change", () => update({ bottom: position.value === "bottom", watermarkPosition: { custom: false } }));
 scale.addEventListener("input", updateHudPreviewGeometry);
 scale.addEventListener("change", () => update({ scale: Number(scale.value) }));
 topOffset.addEventListener("input", () => {
@@ -429,7 +620,10 @@ topOffset.addEventListener("input", () => {
   scheduleEdit("top");
 });
 form.addEventListener("submit", (event) => event.preventDefault());
-hudForm.addEventListener("submit", (event) => event.preventDefault());
+hudForm.addEventListener("submit", event => {
+  event.preventDefault();
+  saveHudPosition(hudObject.value, { x: hudX.valueAsNumber, y: hudY.valueAsNumber });
+});
 
 exit.addEventListener("click", async () => {
   setBusy(true);

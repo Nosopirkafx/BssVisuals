@@ -1,0 +1,92 @@
+package appearance
+
+const (
+	HUDWidth       = 1919
+	HUDHeight      = 1079
+	BuffPanelWidth = 172
+	BuffRowHeight  = 30
+)
+
+type HUDPosition struct {
+	Custom bool  `json:"custom"`
+	X      int32 `json:"x"`
+	Y      int32 `json:"y"`
+}
+
+type HUDZone struct {
+	Left   int32 `json:"left"`
+	Top    int32 `json:"top"`
+	Right  int32 `json:"right"`
+	Bottom int32 `json:"bottom"`
+}
+
+// HUDZones — защищённые области на снимке клиента 1919×1079.
+var HUDZones = [...]HUDZone{
+	{658, 19, 1259, 57},
+	{0, 57, HUDWidth, 99},
+	{0, 99, 659, 140},
+	{0, 140, 346, 899},
+	{677, 921, 1352, HUDHeight},
+}
+
+func (p HUDPosition) Valid() bool {
+	if !p.Custom {
+		return true
+	}
+	if p.X < 0 || p.X >= HUDWidth || p.Y < 0 || p.Y >= HUDHeight {
+		return false
+	}
+	for _, z := range HUDZones {
+		if p.X >= z.Left && p.X < z.Right && p.Y >= z.Top && p.Y < z.Bottom {
+			return false
+		}
+	}
+	return true
+}
+
+// HUDPlacement возвращает ближайшую позицию, в которой помещается вся панель.
+func HUDPlacement(p HUDPosition, width, height, w, h, defaultX, defaultY int32) (int32, int32, bool) {
+	if w <= 0 || h <= 0 || width < w || height < h {
+		return 0, 0, false
+	}
+	x, y := defaultX, defaultY
+	if p.Custom {
+		x, y = p.X*width/HUDWidth, p.Y*height/HUDHeight
+	}
+	x, y = max(0, min(width-w, x)), max(0, min(height-h, y))
+	var zones [len(HUDZones)]HUDZone
+	xs, ys := []int32{x}, []int32{y}
+	for i, z := range HUDZones {
+		z = HUDZone{z.Left * width / HUDWidth, z.Top * height / HUDHeight, z.Right * width / HUDWidth, z.Bottom * height / HUDHeight}
+		zones[i] = z
+		xs, ys = append(xs, z.Left-w, z.Right), append(ys, z.Top-h, z.Bottom)
+	}
+	bestX, bestY := x, y
+	bestDistance := int64(-1)
+	for _, py := range ys {
+		for _, px := range xs {
+			if px < 0 || py < 0 || px+w > width || py+h > height {
+				continue
+			}
+			clear := true
+			for _, z := range zones {
+				if px < z.Right && px+w > z.Left && py < z.Bottom && py+h > z.Top {
+					clear = false
+					break
+				}
+			}
+			if !clear {
+				continue
+			}
+			dx, dy := int64(px-x), int64(py-y)
+			distance := dx*dx + dy*dy
+			if distance == 0 {
+				return px, py, true
+			}
+			if bestDistance < 0 || distance < bestDistance {
+				bestX, bestY, bestDistance = px, py, distance
+			}
+		}
+	}
+	return bestX, bestY, bestDistance >= 0
+}

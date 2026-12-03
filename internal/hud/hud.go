@@ -285,7 +285,9 @@ func track(opts Options, hwnd uintptr, st *frameState, ready, stop, frameUpdates
 					const hotbarClearance = 150
 					next.Y = max(0, r.H-h-hotbarClearance)
 				}
-				next.Y += r.Y
+				x, y, fits := appearance.HUDPlacement(settings.WatermarkPosition, r.W, r.H, w, h, next.X-r.X, next.Y)
+				next.X, next.Y = r.X+x, r.Y+y
+				visible = visible && fits
 			} else {
 				visible = false
 			}

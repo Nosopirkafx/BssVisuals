@@ -115,11 +115,25 @@
       </div>
       <div class="hud-layout">
       <form id="hud-form" class="watermark-form">
-        <h2>Watermark</h2>
-        <label for="watermark-position">Position</label>
+        <h2>Placement</h2>
+        <label for="hud-object">Overlay</label>
+        <select id="hud-object" disabled>
+          <option value="watermarkPosition">Watermark</option>
+          <option value="buffPosition">Buff panel</option>
+        </select>
+        <div class="hud-coordinates">
+          <label for="hud-x">X <input id="hud-x" type="number" step="1" min="0" max="1918" disabled></label>
+          <label for="hud-y">Y <input id="hud-y" type="number" step="1" min="0" max="1078" disabled></label>
+        </div>
+        <div class="hud-editor-actions">
+          <button type="submit" class="primary-action" id="hud-place" disabled>Set position</button>
+          <button type="button" class="profile-action" id="hud-reset" disabled>Reset position</button>
+        </div>
+        <label for="watermark-position">Watermark preset</label>
         <select id="watermark-position" disabled>
           <option value="top">Top</option>
           <option value="bottom">Bottom</option>
+          <option value="custom" disabled>Custom</option>
         </select>
         <label for="watermark-top">Top offset <span>px</span></label>
         <input id="watermark-top" type="number" min="0" max="240" step="1" required disabled>
@@ -127,9 +141,9 @@
         <input id="watermark-scale" type="range" min="75" max="150" step="1" value="100" disabled>
       </form>
       <figure class="hud-preview">
-        <figcaption class="preview-header"><strong>HUD preview</strong><span>16:9 reference</span></figcaption>
+        <figcaption class="preview-header"><strong>HUD editor</strong><span>1919 × 1079 reference</span></figcaption>
         <div id="hud-scene" class="hud-scene">
-          <svg viewBox="0 0 1919 1078" role="img" aria-label="Bee Swarm Simulator layout with Honey and Pollen bars above, inventory on the left, and hotbar and passives below">
+          <svg viewBox="0 0 1919 1079" role="img" aria-label="Bee Swarm Simulator layout with Honey and Pollen bars above, inventory on the left, and hotbar and passives below">
             <defs>
               <pattern id="hud-buff-grid" width="38" height="38" patternUnits="userSpaceOnUse" x="0" y="58"><rect width="34" height="34" rx="4"/></pattern>
               <pattern id="hud-menu-grid" width="56" height="56" patternUnits="userSpaceOnUse" x="4" y="101"><rect width="46" height="50" rx="12"/></pattern>
@@ -153,8 +167,19 @@
               <text x="161" y="562">Inventory</text>
             </g>
           </svg>
-          <div class="hud-preview-anchor"><div id="hud-watermark" class="watermark watermark-surface" hidden></div></div>
+          <div id="hud-zones" class="hud-zones" aria-hidden="true"></div>
+          <div class="hud-axis hud-axis-x" aria-hidden="true"></div>
+          <div class="hud-axis hud-axis-y" aria-hidden="true"></div>
+          <div id="hud-watermark-anchor" class="hud-preview-anchor" role="button" tabindex="0" aria-label="Move watermark">
+            <div id="hud-watermark" class="watermark watermark-surface">Watermark</div>
+          </div>
+          <div id="hud-buff-anchor" class="hud-preview-anchor" role="button" tabindex="0" aria-label="Move buff panel">
+            <div id="hud-buffs-preview" class="hud-buffs-preview">
+              <span>Red Boost <b>‒</b></span><span>Focus <b>‒</b></span><span>Precision <b>‒</b></span>
+            </div>
+          </div>
         </div>
+        <p id="hud-placement-status" class="hud-placement-status" role="status">Drag an overlay or enter X and Y. Red areas are reserved for game controls.</p>
       </figure>
       </div>
     </section>

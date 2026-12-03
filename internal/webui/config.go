@@ -28,21 +28,23 @@ type savedImage struct {
 }
 
 type savedConfig struct {
-	Version   int          `json:"version"`
-	Text      string       `json:"text"`
-	Top       int32        `json:"top"`
-	Bottom    bool         `json:"bottom"`
-	Scale     int          `json:"scale"`
-	Font      string       `json:"font"`
-	BSSStyle  bool         `json:"bssStyle"`
-	Accent    string       `json:"accent"`
-	Glow      bool         `json:"glow"`
-	BoostMode bool         `json:"boostMode"`
-	Precision bool         `json:"precision"`
-	Blocks    []string     `json:"blocks"`
-	Images    []savedImage `json:"images"`
-	Pinned    string       `json:"pinned"`
-	NextID    int          `json:"nextImageId"`
+	WatermarkPosition appearance.HUDPosition `json:"watermarkPosition"`
+	BuffPosition      appearance.HUDPosition `json:"buffPosition"`
+	Version           int                    `json:"version"`
+	Text              string                 `json:"text"`
+	Top               int32                  `json:"top"`
+	Bottom            bool                   `json:"bottom"`
+	Scale             int                    `json:"scale"`
+	Font              string                 `json:"font"`
+	BSSStyle          bool                   `json:"bssStyle"`
+	Accent            string                 `json:"accent"`
+	Glow              bool                   `json:"glow"`
+	BoostMode         bool                   `json:"boostMode"`
+	Precision         bool                   `json:"precision"`
+	Blocks            []string               `json:"blocks"`
+	Images            []savedImage           `json:"images"`
+	Pinned            string                 `json:"pinned"`
+	NextID            int                    `json:"nextImageId"`
 }
 
 func (s *Session) loadConfig() error {
@@ -120,7 +122,7 @@ func decodeConfig(data []byte) (savedConfig, error) {
 	}
 	if config.Version != 1 || config.Blocks == nil || config.Images == nil ||
 		!validBlocks(config.Blocks) || !validWatermarkText(config.Text) ||
-		!appearance.ValidWatermarkScale(config.Scale) || !appearance.ValidFont(config.Font) || !validAccent(config.Accent) {
+		!config.WatermarkPosition.Valid() || !config.BuffPosition.Valid() || !appearance.ValidWatermarkScale(config.Scale) || !appearance.ValidFont(config.Font) || !validAccent(config.Accent) {
 		return config, errors.New("invalid or unsupported configuration")
 	}
 	return config, nil
@@ -130,6 +132,8 @@ func (s *Session) applyAppearance(config savedConfig) {
 	s.watermark.Text = config.Text
 	s.watermark.Top = config.Top
 	s.watermark.Bottom = config.Bottom
+	s.watermark.WatermarkPosition = config.WatermarkPosition
+	s.watermark.BuffPosition = config.BuffPosition
 	s.watermark.Scale = config.Scale
 	s.watermark.Font = config.Font
 	s.watermark.BSSStyle = config.BSSStyle
@@ -150,7 +154,7 @@ func (s *Session) saveConfig() error {
 func (s *Session) saveProfile(path string) error {
 	state := s.watermark
 	config := savedConfig{
-		Version: 1, Text: state.Text, Top: state.Top, Bottom: state.Bottom, Scale: state.Scale, Font: state.Font,
+		Version: 1, WatermarkPosition: state.WatermarkPosition, BuffPosition: state.BuffPosition, Text: state.Text, Top: state.Top, Bottom: state.Bottom, Scale: state.Scale, Font: state.Font,
 		BSSStyle: state.BSSStyle, Accent: state.Accent, Glow: state.Glow, Precision: state.Precision, BoostMode: state.BoostMode, Blocks: state.Blocks,
 		Images: make([]savedImage, 0, len(s.images)), Pinned: s.pinnedImage, NextID: s.nextImageID,
 	}
