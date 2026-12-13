@@ -1,0 +1,277 @@
+"use strict";
+
+const craftingRecipe = document.getElementById("crafting-recipe");
+const craftingQuantity = document.getElementById("crafting-quantity");
+const craftingExample = document.getElementById("crafting-example");
+const craftingScan = document.getElementById("crafting-scan");
+const craftingStatus = document.getElementById("crafting-status");
+const craftingResults = document.getElementById("crafting-results");
+const craftingTree = document.getElementById("crafting-tree");
+const craftingBaseMaterials = document.getElementById("crafting-base-materials");
+const craftingScannedList = document.getElementById("crafting-scanned-list");
+const craftingScannedToggle = document.getElementById("crafting-scanned-toggle");
+const craftingScannedTitle = document.getElementById("crafting-scanned-title");
+const craftingScannedCount = document.getElementById("crafting-scanned-count");
+const craftingHoneyCost = document.getElementById("crafting-honey-cost");
+const craftingNumber = new Intl.NumberFormat("en-US");
+const craftingCategoryOrder = ["Masks", "Boots", "Belts", "Bags", "Planters", "Tools", "Blender"];
+let craftingCatalog = [];
+let craftingInventory = null;
+let craftingBusy = false;
+
+function craftingFormat(value) {
+  return craftingNumber.format(value || 0);
+}
+
+function craftingSetStatus(message, error = false) {
+  craftingStatus.textContent = message;
+  craftingStatus.toggleAttribute("data-error", error);
+}
+
+function craftingSetBusy(value) {
+  craftingBusy = value;
+  craftingRecipe.disabled = value || !craftingCatalog.length;
+  craftingQuantity.disabled = value || !craftingCatalog.length;
+  document.getElementById("crafting-quantity-minus").disabled = value || !craftingCatalog.length;
+  document.getElementById("crafting-quantity-plus").disabled = value || !craftingCatalog.length;
+  craftingExample.disabled = value || !craftingCatalog.length;
+}
+
+function craftingPopulateCatalog() {
+  const grouped = new Map();
+  for (const recipe of craftingCatalog) {
+    if (!grouped.has(recipe.category)) grouped.set(recipe.category, []);
+    grouped.get(recipe.category).push(recipe);
+  }
+  craftingRecipe.replaceChildren();
+  for (const category of craftingCategoryOrder) {
+    const recipes = grouped.get(category);
+    if (!recipes?.length) continue;
+    const group = document.createElement("optgroup");
+    group.label = category;
+    recipes.sort((a, b) => a.name.localeCompare(b.name));
+    for (const recipe of recipes) {
+      const option = document.createElement("option");
+      option.value = recipe.id;
+      option.textContent = recipe.name;
+      group.append(option);
+    }
+    craftingRecipe.append(group);
+  }
+  craftingRecipe.value = craftingCatalog.some(recipe => recipe.id === "coconut_canister")
+    ? "coconut_canister"
+    : craftingCatalog[0]?.id || "";
+  craftingSetBusy(false);
+}
+
+function craftingIcon(item, alt = "") {
+  const image = document.createElement("img");
+  image.className = "crafting-item-icon";
+  image.src = "/api/crafting/icons/" + encodeURIComponent(item);
+  image.alt = alt;
+  image.addEventListener("error", () => { image.hidden = true; }, { once: true });
+  return image;
+}
+
+function craftingRenderNode(row) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "crafting-row";
+  const head = document.createElement("div");
+  head.className = "crafting-row-head";
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "crafting-row-toggle";
+  toggle.textContent = "›";
+  toggle.disabled = !row.children?.length;
+  toggle.setAttribute("aria-label", "Expand " + row.name + " recipe");
+  const icon = craftingIcon(row.item);
+  const name = document.createElement("span");
+  name.className = "crafting-item-name";
+  name.textContent = row.name;
+  const count = document.createElement("span");
+  count.className = "crafting-item-count";
+  count.append(document.createTextNode(craftingFormat(row.have) + " / " + craftingFormat(row.required)));
+  if (row.missing > 0) {
+    const missing = document.createElement("span");
+    missing.className = "crafting-missing";
+    missing.textContent = "Missing: " + craftingFormat(row.missing);
+    count.append(missing);
+  }
+  head.append(toggle, icon, name, count);
+  wrapper.append(head);
+
+  if (row.children?.length) {
+    const children = document.createElement("div");
+    children.className = "crafting-row-children";
+    for (const child of row.children) children.append(craftingRenderNode(child));
+    const expanded = row.missing > 0;
+    children.hidden = !expanded;
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.addEventListener("click", () => {
+      children.hidden = !children.hidden;
+      toggle.setAttribute("aria-expanded", String(!children.hidden));
+      toggle.setAttribute("aria-label", (children.hidden ? "Expand " : "Collapse ") + row.name + " recipe");
+    });
+    wrapper.append(children);
+  }
+  return wrapper;
+}
+
+function craftingRenderMaterial(row, className = "crafting-material-card") {
+  const card = document.createElement("div");
+  card.className = className;
+  card.append(craftingIcon(row.item));
+  const name = document.createElement("span");
+  name.className = "crafting-material-name";
+  name.textContent = row.name;
+  const count = document.createElement("span");
+  count.className = "crafting-material-count";
+  const summary = document.createElement("strong");
+  summary.textContent = craftingFormat(row.have) + " / " + craftingFormat(row.required);
+  count.append(summary);
+  if (row.missing > 0) {
+    const missing = document.createElement("span");
+    missing.textContent = "Missing " + craftingFormat(row.missing);
+    count.append(missing);
+  } else {
+    card.dataset.complete = "true";
+  }
+  card.append(name, count);
+  return card;
+}
+
+function craftingRenderScannedItem(row) {
+  const card = document.createElement("div");
+  card.className = "crafting-material-card";
+  card.append(craftingIcon(row.item));
+  const name = document.createElement("span");
+  name.className = "crafting-material-name";
+  name.textContent = row.name;
+  const count = document.createElement("span");
+  count.className = "crafting-material-count";
+  const value = document.createElement("strong");
+  value.textContent = craftingFormat(row.count);
+  count.append(value);
+  card.append(name, count);
+  return card;
+}
+
+function craftingRender(result) {
+  document.getElementById("crafting-result-name").textContent = result.recipeName;
+  const details = [];
+  if (result.unlock) details.push("Unlock: " + result.unlock);
+  details.push("Example inventory · not a live Roblox scan");
+  document.getElementById("crafting-result-meta").textContent = details.join(" · ");
+  document.getElementById("crafting-quantity-label").textContent = "Amount ×" + craftingFormat(result.quantity);
+
+  craftingHoneyCost.hidden = result.honeyCost <= 0;
+  craftingHoneyCost.querySelector("strong").textContent = craftingFormat(result.honeyCost);
+
+  craftingTree.replaceChildren();
+  for (const row of result.ingredients) craftingTree.append(craftingRenderNode(row));
+
+  craftingBaseMaterials.replaceChildren();
+  if (result.baseMaterials.length) {
+    for (const row of result.baseMaterials) craftingBaseMaterials.append(craftingRenderMaterial(row));
+  } else {
+    const empty = document.createElement("p");
+    empty.className = "crafting-empty";
+    empty.textContent = "No base materials are needed for this recipe.";
+    craftingBaseMaterials.append(empty);
+  }
+
+  craftingScannedList.replaceChildren();
+  if (result.scannedItems.length) {
+    for (const row of result.scannedItems) {
+      craftingScannedList.append(craftingRenderScannedItem(row));
+    }
+  } else {
+    const empty = document.createElement("p");
+    empty.className = "crafting-empty";
+    empty.textContent = "The example inventory is empty.";
+    craftingScannedList.append(empty);
+  }
+  craftingScannedCount.textContent = result.scannedItems.length + " items";
+  craftingScannedTitle.textContent = craftingScannedList.hidden
+    ? "Show items in example inventory"
+    : "Hide items in example inventory";
+  craftingResults.hidden = false;
+}
+
+async function craftingCalculate() {
+  if (craftingBusy || !craftingInventory) return;
+  const quantity = craftingQuantity.valueAsNumber;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 9999) {
+    craftingSetStatus("Choose an amount between 1 and 9,999.", true);
+    return;
+  }
+  craftingSetBusy(true);
+  craftingSetStatus("Updating the recipe…");
+  try {
+    const response = await fetch("/api/crafting/calculate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ recipeId: craftingRecipe.value, quantity, inventory: craftingInventory }),
+    });
+    if (!response.ok) throw new Error((await response.text()).trim());
+    const result = await response.json();
+    craftingRender(result);
+    craftingSetStatus("Example inventory loaded — these values are for preview only.");
+  } catch (error) {
+    craftingSetStatus(error.message || "Could not calculate this recipe.", true);
+  } finally {
+    craftingSetBusy(false);
+  }
+}
+
+async function craftingLoadExample() {
+  if (craftingBusy) return;
+  craftingSetBusy(true);
+  craftingSetStatus("Loading example inventory…");
+  try {
+    const response = await fetch("/api/crafting/example-inventory");
+    if (!response.ok) throw new Error((await response.text()).trim());
+    craftingInventory = await response.json();
+    craftingSetBusy(false);
+    await craftingCalculate();
+  } catch (error) {
+    craftingSetStatus(error.message || "Could not load the example inventory.", true);
+    craftingSetBusy(false);
+  }
+}
+
+async function craftingLoadCatalog() {
+  try {
+    const response = await fetch("/api/crafting/catalog");
+    if (!response.ok) throw new Error((await response.text()).trim());
+    craftingCatalog = await response.json();
+    craftingPopulateCatalog();
+  } catch (error) {
+    craftingSetStatus(error.message || "Could not load crafting recipes.", true);
+  }
+}
+
+craftingExample.addEventListener("click", craftingLoadExample);
+craftingRecipe.addEventListener("change", () => {
+  if (craftingInventory) craftingCalculate();
+});
+craftingQuantity.addEventListener("change", () => {
+  if (craftingInventory) craftingCalculate();
+});
+document.getElementById("crafting-quantity-minus").addEventListener("click", () => {
+  craftingQuantity.value = Math.max(1, (craftingQuantity.valueAsNumber || 1) - 1);
+  if (craftingInventory) craftingCalculate();
+});
+document.getElementById("crafting-quantity-plus").addEventListener("click", () => {
+  craftingQuantity.value = Math.min(9999, (craftingQuantity.valueAsNumber || 1) + 1);
+  if (craftingInventory) craftingCalculate();
+});
+craftingScannedToggle.addEventListener("click", () => {
+  craftingScannedList.hidden = !craftingScannedList.hidden;
+  craftingScannedToggle.setAttribute("aria-expanded", String(!craftingScannedList.hidden));
+  craftingScannedTitle.textContent = craftingScannedList.hidden
+    ? "Show items in example inventory"
+    : "Hide items in example inventory";
+});
+
+craftingLoadCatalog();
