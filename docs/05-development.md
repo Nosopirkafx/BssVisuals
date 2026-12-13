@@ -8,18 +8,21 @@ internal/console/console_windows.go    UTF-8, VT, title, IsTTY
 internal/splash/splash.go              баннер/шаги/Ready
 internal/splash/banner.txt             ASCII BSS
 internal/roblox/roblox.go              Find/Focus/ClientRect/PID
-internal/hud/hud.go                    WebView2 lifecycle, track, click-through, metrics bridge
-internal/hud/hud.html                  разметка/стили HUD, setMetrics
+internal/webui/server.go               локальная страница, API и состояние
+internal/webui/config.go               Current.json, профили и библиотека
+internal/webui/settings.js             WebUI и HUD editor
+internal/appearance/*.go               модель оверлеев, темы и геометрия
+internal/hud/hud.go                    Watermark renderer, WebView2, track
+internal/hud/hud.html                  разметка/стили Watermark HUD
 internal/hud/stickers/*.webp           3 стикера (embed)
-internal/metrics/metrics.go            Service, Snapshot, форматирование, StopAll
-internal/metrics/fps_etw_windows.go    ETW DXGI present-счётчик
-internal/metrics/ping_windows.go       лог Roblox, UDP-проверка + ICMP/TCP
 internal/indicator/indicator.go        точка, layered-окно, drawDot
-internal/overlay/overlay.go            legacy ready-тост (не используется)
+internal/overlay/precision_windows.go  захват экрана, детектор и окно Buff Panel
+internal/overlay/boost_detection.go   распознавание Red Boost и Focus
+internal/overlay/overlay.go            старый ready-тост
 internal/winapi/winapi.go              WinAPI bindings/constants/structs
 AGENTS.md                              правила агента
 docs/*.md                              документация
-fps_ping_plan.md                       реализация и ограничения FPS/пинга
+fps_ping_plan.md                       исторический план разработки FPS/пинга
 ```
 
 `.opencode/` и `SKILLS.md` — локальные скиллы/инструменты, не часть приложения.
@@ -59,7 +62,7 @@ go build -trimpath -ldflags "-s -w" -o BssVisuals.exe ./cmd/bssvisuals
 - После изменения размеров/отступов обнови `docs/04-behavior-spec.md` и
   быстрые факты в `docs/README.md`.
 
-### HUD: верхний отступ
+### HUD: позиция и размер
 
 Файл: `cmd/bssvisuals/main.go`, флаг:
 
@@ -67,20 +70,28 @@ go build -trimpath -ldflags "-s -w" -o BssVisuals.exe ./cmd/bssvisuals
 hudTop := flag.Int("hud-top", appearance.DefaultWatermarkTop, "watermark top offset in px from the Roblox client top")
 ```
 
-- `Top` — фиксированный отступ от верха клиента, не auto-anchor.
-- Проверка в реальной игре: измерить низ плашек Honey/Pollen и верх HUD.
-  На тестовом окне 1494×599 низ плашек ≈56, HUD 58, зазор 2 px.
-- Обнови `docs/02-build-and-run.md`, `docs/04-behavior-spec.md`, `docs/README.md`.
+- `--hud-top` задаёт начальную позицию по Y; пользовательские X/Y из профиля
+  имеют приоритет.
+- Основной редактор позиции — `Visuals → HUD`: перетаскивание и целочисленные
+  X/Y на схеме `1919×1079`. Обе панели имеют независимые координаты.
+- При перетаскивании центр прилипает к оси схемы в пределах `14 px`; красные
+  защищённые зоны нельзя перекрывать.
+- Размер ватермарки регулируется слайдером `Size` в той же карточке от `75%`
+  до `150%`, шаг `1%`. Buff Panel сохраняет фиксированные размеры строк.
+- Обновляй `docs/04-behavior-spec.md`, `docs/03-architecture.md` и быстрый
+  снимок в `docs/README.md` при смене геометрии.
 
 ### HUD: стикеры
 
 Папка: `internal/hud/stickers/*.webp`.
 
 - `//go:embed hud.html stickers/*.webp` подхватывает все WebP.
-- `buildHTML` читает каталог, выбирает случайный файл, кодирует в base64.
-- Должен быть хотя бы один файл; иначе `[hud] assets unavailable`.
+- Пользователь выбирает одну картинку из встроенной или пользовательской
+  библиотеки; загрузки копируются в `%APPDATA%\BssVisuals\library`.
+- Если картинка не выбрана или недоступна, HUD может показывать текстовую
+  ватермарку без изображения.
 - Держи картинки маленькими; они попадают в бинарник.
-- Проверка: несколько запусков `--hud-demo` — стикер должен меняться.
+- Проверка: выбери изображение в библиотеке и проверь его в превью и HUD.
 - Обнови количество/описание в `docs/04` и `docs/03`, если оно изменилось.
 
 ### Точка: размер, цвет, отступ
@@ -95,13 +106,13 @@ hudTop := flag.Int("hud-top", appearance.DefaultWatermarkTop, "watermark top off
 
 ### Фокус HUD/точки
 
-Функции `alive` и `isForeground` есть **в двух местах**:
-`internal/hud/hud.go` и `internal/indicator/indicator.go`. Они должны совпадать
-по смыслу.
+Функции проверки живого окна и foreground реализованы в `internal/hud`,
+`internal/indicator` и `internal/overlay`. Все три оверлея должны совпадать
+по правилу видимости.
 
 - Сейчас видимость: окно живо, видимо, не свёрнуто и Roblox/его дочернее окно
   в foreground.
-- При изменении правь обе копии; при желании вынеси в общий пакет, но это
+- При изменении синхронизируй все три проверки; при желании вынеси их в общий пакет, но это
   отдельный рефакторинг.
 - Проверка: запустить игру, Alt+Tab, Win+D, свернуть, закрыть, вернуться.
 - Обнови `docs/04`, `AGENTS.md` (если меняется правило).
@@ -124,35 +135,30 @@ hudTop := flag.Int("hud-top", appearance.DefaultWatermarkTop, "watermark top off
   `"GetWindowLong"+"PtrW"` намеренно. Не «исправляй» на цельный литерал.
 - После добавления — `go vet ./...`, сборка, проверка на реальном окне.
 
-### Метрики (FPS/пинг)
+### Buff Panel и распознавание баффов
 
-Реализация: `internal/metrics`, мост в `internal/hud`.
+Реализация: `internal/overlay/precision_windows.go` и
+`internal/overlay/boost_detection.go`.
 
-- `metrics.New(target)` получает PID; `Start` запускает ETW и пинг.
-- `hud.Run` запускает сервис только для `Target != 0`; демо не запускают метрики.
-- HUD обновляется через `w.Dispatch(func(){ w.Eval("window.setMetrics(...)") })`;
-  `Eval` только на UI-потоке WebView2, не из произвольной горутины.
-- `window.setMetrics({ping,fps})` меняет `#ping`/`#fps` и вызывает
-  `reportHudSize()`, иначе окно не расширится под `net 45 ms`.
-- `svc.SetActive(false)` обязателен при скрытии HUD; иначе пинг продолжает
-  ходить в фоне, а FPS считается впустую.
-- `metrics.StopAll()` вызывается в `main` после `waitExit`; не заменяй на
-  `os.Exit` без остановки ETW.
-- Отладка: `BSS_METRICS_DEBUG=1` печатает снимки и первые ETW-события.
+- Цикл запускается только при наличии WebUI-настроек, работает каждые `200 мс`
+  и использует `BitBlt` для снимка верхней части клиентского окна Roblox.
+- Настройки читаются через callback; выбранный набор `BuffPanelSettings`
+  определяет, какие детекторы запускать.
+- Не добавляй чтение памяти игры, хуки или игровые UDP-пакеты.
+- Таймеры: Red Boost `15 с`, Focus `20 с`, Precision `60 с`. Время вычисляется
+  по доле оставшейся заливки значка.
+- `Dynamic` рендерит только выбранные активные строки и скрывает пустую панель.
+  `Checklist` оставляет выбранные строки и показывает `Needed` без активного
+  баффа. Пресеты только задают выбранный список.
+- Панель `172 px` шириной; строка — `30 px`. X/Y читаются из отдельного
+  `BuffPosition` и проходят проверку защищённых зон через `HUDPlacement`.
+- При потере foreground Roblox захват приостанавливается. Не держи GDI capture
+  в фоне и очищай ресурсы при выходе.
+- Precision может запускать краткое напоминание в ватермарке, когда остаётся
+  `20 с` или меньше; оно показывается `2 с` один раз за цикл.
 
-FPS: ETW `Microsoft-Windows-DXGI`, события `0x2a`/`0x37`, фильтр по PID.
-Без admin `StartTraceW` вернёт `ERROR_ACCESS_DENIED`; это нормальный fallback
-`N/A`, не пытайся обойти UAC.
-
-Пинг: IP — из последнего `%LOCALAPPDATA%\Roblox\logs\*Player_*.log`
-(`serverId`/`UDMUX`). `GetExtendedUdpTable` remote не содержит, поэтому она
-только подтверждает наличие IPv4 UDP-сокета; затем `IcmpSendEcho`. TCP
-`www.roblox.com:443` — только fallback с меткой `net`. Не отправляй UDP на
-игровой порт.
-
-Проверка: `go vet ./...`, сборка, запуск с Roblox, `0 ms`/`N` (в зависимости
-от admin), Alt+Tab → пауза, закрытие Roblox → авто-выход. Для FPS нужен
-отдельный запуск консоли от администратора.
+Проверяй Dynamic и Checklist отдельно, включая выключенную панель, пустой выбор,
+Red/White preset, таймеры, Alt+Tab, скрытие Roblox и выход из игры.
 
 ## Ручная проверка координат
 
@@ -176,7 +182,8 @@ $p = New-Object W+POINT; [W]::ClientToScreen($h, [ref]$p) | Out-Null
 ```
 
 Для скриншота области используй `System.Drawing.Bitmap` + `Graphics.CopyFromScreen`.
-После теста закрой приложение (Enter) и проверь `Get-Process BssVisuals`.
+После теста закрой приложение из WebUI или через Photon Bee в трее и проверь
+`Get-Process BssVisuals`.
 
 ## Подводные камни
 
@@ -192,31 +199,26 @@ $p = New-Object W+POINT; [W]::ClientToScreen($h, [ref]$p) | Out-Null
    `GetAncestor(..., GA_ROOT)`.
 6. **SetForegroundWindow.** Windows может отказать; после WebView2 HUD
    возвращает фокус Roblox, но при неудаче нужен клик пользователя.
-7. **HUD center.** Центр по клиенту, не по промежутку Honey/Pollen. Не меняй
-   без задачи.
-8. **Top фиксирован.** При другом окне/UI scale зазор плывёт; `--hud-top`
-   подстраивается вручную.
+7. **HUD position.** Пользователь задаёт расположение в `Visuals → HUD`.
+   Начальная позиция ватермарки по Y — `100 px`; пользовательские координаты
+   хранятся относительно схемы `1919×1079`.
+8. **Protected zones.** Новые оверлеи и масштаб ватермарки должны проходить
+   проверку столкновения целиком; недостаточно проверять только точку X/Y.
 9. **Layered alpha.** BGRA premultiplied; иначе будут чёрные/светлые ореолы.
 10. **`--demo`/`--hud-demo`.** Живут 10 секунд; если убить процесс, окна
     уничтожаются ОС, но graceful cleanup не выполняется.
-11. **ETW-структуры.** `WNODE_HEADER` — 48 байт (`Version/Linkage` — два
-    `ULONG`, не `ULONG64`), `EVENT_TRACE_PROPERTIES.LoggerNameOffset` — 120,
-    `EVENT_TRACE_HEADER` — 48, `EVENT_TRACE` — 88. Ошибка раскладки даёт
-    `StartTraceW: 161`; проверяй `unsafe.Sizeof/Offsetof` при правках.
-12. **ETW и admin.** Системная real-time сессия требует admin/Performance Log
-    Users. Не добавляй автоматический UAC; при отказе — `N/A FPS`.
-13. **UDP-таблица.** `MIB_UDPROW_OWNER_PID` не содержит remote-адреса; не
-    пытайся найти сервер в UDP-таблице. Она проверяет наличие сокета, IP
-    берётся из лога; не отправляй кастомные пакеты на игровой порт.
-14. **Лог Roblox.** Выбирается последний `*Player_*.log`; `serverId`/`UDMUX`
-    сбрасывается при `Client:Disconnect`/`Closing connection`. При нескольких
-    клиентах лог не привязан к PID — известное ограничение.
-15. **ICMP/TCP.** `IcmpSendEcho` без admin; TCP `net` — не пинг матча. `0 ms`
-    возможен. Все таймауты — в `ping_windows.go`.
-16. **Auto-exit.** `watchRoblox` проверяет `IsWindow`, а не foreground;
+11. **Pixel detection.** Палитра и фон могут меняться. Проверяй распознавание
+    на разных фонах и состояниях баффа; избегай детектора по одному цвету.
+12. **Сглаживание пропусков.** Для Red Boost и Focus пропуски до `600 мс`
+    сглаживаются; при отключении выбора сбрасывай старые образцы.
+13. **Захват верхней полосы.** Размер захватываемого прямоугольника следует
+    клиентской области. Не делай снимок, когда Roblox не foreground.
+14. **Веб-задержка.** Блок ватермарки измеряет TCP-путь до `www.roblox.com`;
+    это не пинг игрового сервера.
+15. **Auto-exit.** `watchRoblox` проверяет `IsWindow`, а не foreground;
     закрытие игры завершает процесс. Не добавляй авто-реконнект без задачи.
-17. **Консоль.** UTF-8 и VT включаются вручную; `--plain` отключает цвета.
-18. **Артефакты.** `BssVisuals.exe`, `dist/`, логи, `.opencode/` не коммитить.
+16. **Консоль.** UTF-8 и VT включаются вручную; `--plain` отключает цвета.
+17. **Артефакты.** `BssVisuals.exe`, `dist/`, логи, `.opencode/` не коммитить.
 
 ## Обновление документации
 
