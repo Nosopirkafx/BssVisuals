@@ -100,25 +100,42 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 	if !p.point(322, 217).In(frame.Bounds()) {
 		return nil, errors.New("Make the Roblox window larger so the inventory fits.")
 	}
+	waitForPanel := func(delay time.Duration) (*image.RGBA, error) {
+		deadline := time.Now().Add(delay)
+		for {
+			if p.open(frame) {
+				return frame, nil
+			}
+			if time.Now().After(deadline) {
+				return nil, nil
+			}
+			if !pause(ctx, 90*time.Millisecond) {
+				return nil, scanStopped()
+			}
+			var err error
+			frame, err = snapshot()
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
 	if !p.open(frame) {
 		if err := touch(p.point(30, 27), 0); err != nil {
 			return nil, err
 		}
-		if !pause(ctx, 550*time.Millisecond) {
-			return nil, scanStopped()
-		}
-		frame, err = snapshot()
+		opened, err := waitForPanel(2 * time.Second)
 		if err != nil {
 			return nil, err
 		}
-		if !p.open(frame) {
-			return nil, errors.New("The inventory did not open. Open it in Roblox and try again.")
+		if opened == nil {
+			return nil, errors.New("Could not confirm the inventory panel after clicking its icon. Leave the inventory open and scan again.")
 		}
+		frame = opened
 	}
 
 	// Прокрутка разрешена только в подтверждённой панели.
 	scroll := func(wheel int32) (*image.RGBA, error) {
-		if !p.open(frame) || len(p.rows(frame, t)) == 0 {
+		if !p.open(frame) {
 			return nil, errors.New("The inventory is no longer visible.")
 		}
 		if err := touch(p.point(120, 194), wheel); err != nil {
@@ -127,13 +144,21 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 		if !pause(ctx, 280*time.Millisecond) {
 			return nil, scanStopped()
 		}
-		return snapshot()
+		next, err := snapshot()
+		if err != nil {
+			return nil, err
+		}
+		frame = next
+		return waitForPanel(time.Second)
 	}
 	for i := 0; i < 10; i++ {
 		before := p.signature(frame)
 		frame, err = scroll(480)
 		if err != nil {
 			return nil, err
+		}
+		if frame == nil {
+			return nil, errors.New("Could not confirm the inventory panel after scrolling up. Leave it open and scan again.")
 		}
 		if p.signature(frame) == before {
 			break
@@ -165,6 +190,13 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 		frame, err = scroll(-120)
 		if err != nil {
 			return nil, err
+		}
+		if frame == nil {
+			// Не теряем уже прочитанные значения, если панель пропала.
+			if len(inventory) > 0 {
+				return inventory, nil
+			}
+			return nil, errors.New("Could not confirm the inventory panel after scrolling down. Leave it open and scan again.")
 		}
 		if p.signature(frame) == before {
 			stationary++

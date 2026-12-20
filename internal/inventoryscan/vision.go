@@ -88,7 +88,24 @@ func (p panel) open(im *image.RGBA) bool {
 			}
 		}
 	}
-	return yellow >= 24 && green >= 24
+	return yellow >= 24 && green >= 24 || p.hasList(im)
+}
+
+// Подтверждаем список по повторяющейся геометрии строк. Проверка не
+// зависит от цветов кнопок в шапке и от успешного чтения чисел.
+func (p panel) hasList(im *image.RGBA) bool {
+	matches := 0
+	for y := 126; y <= 306; y += 3 {
+		left, right := p.point(91, y), p.point(296, y)
+		lr, lg, lb := rgb(im, left.X, left.Y)
+		rr, rg, rb := rgb(im, right.X, right.Y)
+		// В строке область описания светлее области с иконкой.
+		if lr >= 187 && lg >= 196 && lb >= 193 && max(lr, lg, lb)-min(lr, lg, lb) < 27 &&
+			rr >= lr+9 && rg >= lg+9 && rb >= lb+9 && max(rr, rg, rb)-min(rr, rg, rb) < 25 {
+			matches++
+		}
+	}
+	return matches >= 27
 }
 
 // Правая граница списка однотонная. Она отделяет панель от кадра игры.
