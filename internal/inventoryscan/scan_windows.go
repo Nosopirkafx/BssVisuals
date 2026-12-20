@@ -57,6 +57,7 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 	}
 	tooltipMissing := errors.New("The Eggs/Items tooltip did not appear.")
 	var p panel
+	const cursorDrift = 8
 	screenPoint := func(pt image.Point) winapi.POINT {
 		return winapi.POINT{X: rect.X + int32(pt.X), Y: rect.Y + int32(pt.Y)}
 	}
@@ -66,7 +67,7 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 		}
 		if moved {
 			current, ok := winapi.CursorPosition()
-			if !ok || current != last {
+			if !ok || !mouseNear(current, last, cursorDrift) {
 				return scanStopped()
 			}
 		}
@@ -78,7 +79,7 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 			return scanStopped()
 		}
 		current, ok := winapi.CursorPosition()
-		if !ok || current != pos {
+		if !ok || !mouseNear(current, pos, cursorDrift) {
 			return errors.New("The cursor could not stay over the inventory. Release mouse lock or open the inventory and try again.")
 		}
 		return nil
@@ -89,7 +90,7 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 		}
 		if moved {
 			current, ok := winapi.CursorPosition()
-			if !ok || current != last {
+			if !ok || !mouseNear(current, last, cursorDrift) {
 				return scanStopped()
 			}
 		}
@@ -121,7 +122,7 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 		}
 		current, cursorOK := winapi.CursorPosition()
 		currentRect, rectOK := roblox.ClientRect(hwnd)
-		if !cursorOK || current != pos || !rectOK || currentRect != rect || winapi.MouseTarget(pos) != hwnd {
+		if !cursorOK || !mouseNear(current, pos, cursorDrift) || !rectOK || currentRect != rect || winapi.MouseTarget(current) != hwnd {
 			return errors.New("The cursor could not stay over the inventory. Release mouse lock or open the inventory and try again.")
 		}
 		if wheel != 0 {
@@ -152,8 +153,12 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 			return tooltipMissing
 		}
 		current, cursorOK = winapi.CursorPosition()
-		if !cursorOK || current != pos || !foreground(hwnd) || winapi.MouseTarget(pos) != hwnd || ctx.Err() != nil || winapi.EscapeHeld() {
+		if !cursorOK || !mouseNear(current, pos, cursorDrift) || !foreground(hwnd) ||
+			winapi.MouseTarget(current) != hwnd || ctx.Err() != nil || winapi.EscapeHeld() {
 			return scanStopped()
+		}
+		if !mouseNear(current, pos, 3) {
+			return tooltipMissing
 		}
 		if !winapi.InventoryMouseButton(true) {
 			return errors.New("Windows did not send the inventory click to Roblox.")
@@ -314,6 +319,7 @@ func awaitRoblox(ctx context.Context, hwnd uintptr) error {
 	const automaticAttempts = 6
 	deadline := time.Now().Add(focusWait)
 	flashing := false
+	switchTried := false
 	defer func() {
 		if flashing {
 			winapi.FlashTaskbar(hwnd, false)
@@ -344,6 +350,12 @@ func awaitRoblox(ctx context.Context, hwnd uintptr) error {
 			stable = 0
 			if tick < automaticAttempts*2 && tick%2 == 0 && minimized == 0 {
 				roblox.Focus(hwnd)
+			} else if tick >= automaticAttempts*2 && minimized == 0 && !switchTried {
+				switchTried = true
+				// Дополнительная попытка по явному запросу из интерфейса.
+				if winapi.SwitchToThisWindow.Find() == nil {
+					winapi.SwitchToThisWindow.Call(hwnd, 0)
+				}
 			} else if tick >= automaticAttempts*2 && !flashing {
 				winapi.FlashTaskbar(hwnd, true)
 				flashing = true
@@ -354,6 +366,13 @@ func awaitRoblox(ctx context.Context, hwnd uintptr) error {
 		}
 	}
 	return errors.New("Roblox did not come to the front. Start the scan and select the flashing Roblox button on the taskbar within 20 seconds.")
+}
+
+func mouseNear(current, expected winapi.POINT, tolerance int64) bool {
+	dx := int64(current.X) - int64(expected.X)
+	dy := int64(current.Y) - int64(expected.Y)
+	return dx >= -tolerance && dx <= tolerance && dy >= -tolerance && dy <= tolerance &&
+		dx*dx+dy*dy <= tolerance*tolerance
 }
 
 func foreground(hwnd uintptr) bool {

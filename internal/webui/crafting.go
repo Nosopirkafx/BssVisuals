@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"time"
 
 	"bssvisuals/internal/crafting"
@@ -21,6 +23,8 @@ func (s *Session) SetInventoryScanner(scanner InventoryScanner) {
 
 func (s *Session) registerCrafting(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/crafting/scan", s.scanCraftingInventory)
+	mux.HandleFunc("GET /api/crafting/inventory", s.getCraftingInventory)
+	mux.HandleFunc("POST /api/crafting/inventory", s.saveCraftingInventory)
 	mux.HandleFunc("GET /api/crafting/catalog", func(w http.ResponseWriter, r *http.Request) {
 		recipes, err := crafting.Recipes()
 		if err != nil {
@@ -66,13 +70,11 @@ func (s *Session) registerCrafting(mux *http.ServeMux) {
 }
 
 func (s *Session) scanCraftingInventory(w http.ResponseWriter, r *http.Request) {
-	var request struct {
-		RecipeID string `json:"recipeId"`
-	}
+	var request struct{}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 512))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&request) != nil || decoder.Decode(new(any)) != io.EOF || request.RecipeID != "coconut_canister" {
-		http.Error(w, "Inventory scanning is available for Coconut Canister.", http.StatusBadRequest)
+	if decoder.Decode(&request) != nil || decoder.Decode(new(any)) != io.EOF {
+		http.Error(w, "Invalid inventory scan request.", http.StatusBadRequest)
 		return
 	}
 	s.mu.Lock()
@@ -104,6 +106,70 @@ func (s *Session) scanCraftingInventory(w http.ResponseWriter, r *http.Request) 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(inventory)
+}
+
+func (s *Session) getCraftingInventory(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	if s.configDir == "" {
+		json.NewEncoder(w).Encode(nil)
+		return
+	}
+	data, err := os.ReadFile(filepath.Join(s.configDir, "CraftingInventory.json"))
+	if os.IsNotExist(err) {
+		json.NewEncoder(w).Encode(nil)
+		return
+	}
+	var inventory map[string]int64
+	if err != nil || json.Unmarshal(data, &inventory) != nil || !validCraftingInventory(inventory) {
+		http.Error(w, "Could not read the saved inventory.", http.StatusInternalServerError)
+		return
+	}
+	json.NewEncoder(w).Encode(inventory)
+}
+
+func (s *Session) saveCraftingInventory(w http.ResponseWriter, r *http.Request) {
+	var inventory map[string]int64
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+	if decoder.Decode(&inventory) != nil || decoder.Decode(new(any)) != io.EOF || !validCraftingInventory(inventory) {
+		http.Error(w, "Invalid inventory counts.", http.StatusBadRequest)
+		return
+	}
+	if s.configDir == "" {
+		http.Error(w, "The inventory folder is unavailable.", http.StatusServiceUnavailable)
+		return
+	}
+	data, err := json.MarshalIndent(inventory, "", "  ")
+	if err == nil {
+		err = writeConfigFile(filepath.Join(s.configDir, "CraftingInventory.json"), data)
+	}
+	if err != nil {
+		fmt.Printf("  [crafting] inventory save: %v\n", err)
+		http.Error(w, "Could not save inventory counts.", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func validCraftingInventory(inventory map[string]int64) bool {
+	if inventory == nil || len(inventory) > 256 {
+		return false
+	}
+	recipes, err := crafting.Recipes()
+	if err != nil {
+		return false
+	}
+	materials := make(map[string]bool)
+	for _, recipe := range recipes {
+		for _, ingredient := range recipe.Ingredients {
+			materials[ingredient.Item] = true
+		}
+	}
+	for item, count := range inventory {
+		if !materials[item] || count < 0 || count > 9_007_199_254_740_991 {
+			return false
+		}
+	}
+	return true
 }
 
 func writeCraftingError(w http.ResponseWriter, err error) {

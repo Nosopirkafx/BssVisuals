@@ -301,14 +301,17 @@
           <button id="crafting-example" class="primary-action" type="button" disabled>Load example inventory</button>
           <button id="crafting-scan" class="profile-action" type="button" disabled>Scan in Roblox</button>
         </div>
-        <p id="crafting-stage-note" class="help">Live scanning is available for Coconut Canister. Keep Roblox visible and leave the mouse still while scanning.</p>
+        <p id="crafting-stage-note" class="help">Scan or edit your inventory once, then use it with any recipe.</p>
         <p id="crafting-status" class="crafting-status" role="status"></p>
       </div>
       <form id="crafting-scan-review" class="crafting-toolbar" hidden>
         <h2>Inventory counts</h2>
         <p id="crafting-scan-review-note" class="help"></p>
         <div id="crafting-scan-review-items" class="crafting-review-items"></div>
-        <button class="profile-action" type="submit">Apply counts</button>
+        <div class="crafting-actions">
+          <button class="primary-action" type="submit">Apply counts</button>
+          <button id="crafting-cancel-edit" class="profile-action" type="button">Cancel</button>
+        </div>
       </form>
       <section id="crafting-results" class="crafting-results" aria-live="polite" hidden>
         <header class="crafting-summary">
@@ -336,13 +339,17 @@
             <div id="crafting-base-materials" class="crafting-material-grid"></div>
           </section>
         </div>
-        <section class="crafting-scanned" aria-labelledby="crafting-scanned-title">
+      </section>
+      <section id="crafting-inventory-section" class="crafting-scanned" aria-labelledby="crafting-scanned-title" hidden>
           <button id="crafting-scanned-toggle" type="button" aria-expanded="false" aria-controls="crafting-scanned-list">
-            <span id="crafting-scanned-title">Show items in example inventory</span>
+            <span id="crafting-scanned-title">Saved inventory</span>
             <span id="crafting-scanned-count"></span>
           </button>
+          <div class="crafting-inventory-actions crafting-actions">
+            <button id="crafting-edit-inventory" class="profile-action" type="button">Edit inventory</button>
+            <button id="crafting-use-saved" class="profile-action" type="button" hidden>Use saved inventory</button>
+          </div>
           <div id="crafting-scanned-list" class="crafting-material-grid" hidden></div>
-        </section>
       </section>
     </section>
     <section id="placeholder-page" hidden>

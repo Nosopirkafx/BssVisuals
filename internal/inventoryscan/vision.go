@@ -331,8 +331,18 @@ var quantityPattern = regexp.MustCompile(`^(?:[xX]([0-9][0-9,]*)|([0-9][0-9,]*)/
 func (p panel) quantity(im *image.RGBA, t templates, item string) (int64, bool) {
 	capped := item == "coconut" || item == "refreshing_vial"
 	if !capped && item != "royal_jelly" {
-		return p.quantityAtThreshold(im, t, 224, false, false)
+		if amount, ok := p.quantityAtThreshold(im, t, 224, false, false); ok {
+			return amount, true
+		}
+		if amount, ok := p.readFineQuantity(im, t, false); ok {
+			return amount, true
+		}
+		return p.readFineQuantity(im, t, true)
 	}
+	return p.readFineQuantity(im, t, capped)
+}
+
+func (p panel) readFineQuantity(im *image.RGBA, t templates, capped bool) (int64, bool) {
 	var count int64
 	found := false
 	for _, threshold := range [...]int{224, 207} {

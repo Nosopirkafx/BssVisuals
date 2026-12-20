@@ -51,7 +51,7 @@ Go, один `.exe`, `CGO_ENABLED=0`. Без инъекций, чтения па
 | [05-development.md](05-development.md) | Рецепты изменений, проверка, pitfalls | Меняются правила разработки |
 | [06-roadmap-and-open-questions.md](06-roadmap-and-open-questions.md) | Текущие ограничения и возможные функции | Меняется состояние проекта |
 | [07-feature-plan.md](07-feature-plan.md) | Готовые продуктовые части и следующие игровые функции | Меняются цели/приоритеты |
-| [crafting-inventory-scan.md](crafting-inventory-scan.md) | Сканирование Coconut Canister и проверка в игре | Меняется сканер инвентаря |
+| [crafting-inventory-scan.md](crafting-inventory-scan.md) | Общая библиотека, сканирование и проверка в игре | Меняется сканер инвентаря |
 | [`../fps_ping_plan.md`](../fps_ping_plan.md) | Исторические заметки о FPS/пинге | Меняется этот план |
 
 ## Быстрые факты
@@ -82,7 +82,7 @@ Go, один `.exe`, `CGO_ENABLED=0`. Без инъекций, чтения па
 - Buff Panel поддерживает `Dynamic` и `Checklist`; пресеты `Red`/`White` задают список баффов.
 - Распознаются Precision, Red Boost и Focus по экранным пикселям; Precision напоминает о продлении.
 - В `Tools → Crafting Calculator` доступен расчёт по примеру инвентаря
-  и экспериментальное [сканирование для Coconut Canister](crafting-inventory-scan.md).
+  и [общая библиотека инвентаря со сканированием](crafting-inventory-scan.md).
 
 Готово:
 
@@ -96,7 +96,7 @@ Go, один `.exe`, `CGO_ENABLED=0`. Без инъекций, чтения па
 Не готово / отложено:
 
 - дополнительные таймеры и игровые модули из [плана функций](07-feature-plan.md);
-- проверка сканера Coconut Canister в игре и расширение на остальные рецепты;
+- проверка распознавания всех материалов каталога в живой игре;
 - хоткеи, чтение инвентаря и Star Saw;
 - авто-привязка к HUD Roblox и авто-реконнект.
 

@@ -15,25 +15,29 @@ const craftingScannedList = document.getElementById("crafting-scanned-list");
 const craftingScannedToggle = document.getElementById("crafting-scanned-toggle");
 const craftingScannedTitle = document.getElementById("crafting-scanned-title");
 const craftingScannedCount = document.getElementById("crafting-scanned-count");
+const craftingInventorySection = document.getElementById("crafting-inventory-section");
+const craftingEditInventory = document.getElementById("crafting-edit-inventory");
+const craftingUseSaved = document.getElementById("crafting-use-saved");
 const craftingHoneyCost = document.getElementById("crafting-honey-cost");
 const craftingNumber = new Intl.NumberFormat("en-US");
 const craftingCategoryOrder = ["Masks", "Boots", "Belts", "Bags", "Planters", "Tools", "Blender"];
 let craftingCatalog = [];
+const craftingMaterials = new Map();
 let craftingInventory = null;
+let craftingSavedInventory = null;
 let craftingBusy = false;
 let craftingCalculation = null;
-let craftingScanSnapshot = null;
-let craftingScanPartial = false;
-const craftingScanRecipe = "coconut_canister";
 
 function craftingUpdateScanControls() {
-  craftingScan.disabled = craftingBusy || craftingRecipe.value !== craftingScanRecipe;
-  craftingScanReview.hidden = !craftingScanSnapshot || craftingRecipe.value !== craftingScanRecipe;
+  craftingScan.disabled = craftingBusy || !craftingCatalog.length;
+  craftingEditInventory.disabled = craftingBusy || !craftingCatalog.length || !craftingScanReview.hidden;
+  craftingUseSaved.disabled = craftingBusy;
+  craftingUseSaved.hidden = !craftingSavedInventory || craftingInventory === craftingSavedInventory;
   for (const control of craftingScanReview.elements) control.disabled = craftingBusy;
 }
 
-function craftingInventoryForRecipe() {
-  return craftingRecipe.value === craftingScanRecipe ? craftingInventory : craftingScanSnapshot ? null : craftingInventory;
+function craftingIsUnread(item) {
+  return craftingInventory === craftingSavedInventory && !Object.hasOwn(craftingInventory, item);
 }
 
 function craftingFormat(value) {
@@ -60,6 +64,12 @@ function craftingPopulateCatalog() {
   for (const recipe of craftingCatalog) {
     if (!grouped.has(recipe.category)) grouped.set(recipe.category, []);
     grouped.get(recipe.category).push(recipe);
+    for (const ingredient of recipe.ingredients) {
+      craftingMaterials.set(ingredient.item, ingredient.item.replaceAll("_", " ").replace(/\b[a-z]/g, c => c.toUpperCase()));
+    }
+  }
+  for (const recipe of craftingCatalog) {
+    if (craftingMaterials.has(recipe.id)) craftingMaterials.set(recipe.id, recipe.name);
   }
   craftingRecipe.replaceChildren();
   for (const category of craftingCategoryOrder) {
@@ -79,7 +89,6 @@ function craftingPopulateCatalog() {
   craftingRecipe.value = craftingCatalog.some(recipe => recipe.id === "coconut_canister")
     ? "coconut_canister"
     : craftingCatalog[0]?.id || "";
-  craftingSetBusy(false);
 }
 
 function craftingIcon(item, alt = "") {
@@ -108,8 +117,9 @@ function craftingRenderNode(row) {
   name.textContent = row.name;
   const count = document.createElement("span");
   count.className = "crafting-item-count";
-  count.append(document.createTextNode(craftingFormat(row.have) + " / " + craftingFormat(row.required)));
-  if (row.missing > 0) {
+  const unread = craftingIsUnread(row.item);
+  count.append(document.createTextNode((unread ? "Unread" : craftingFormat(row.have)) + " / " + craftingFormat(row.required)));
+  if (row.missing > 0 && !unread) {
     const missing = document.createElement("span");
     missing.className = "crafting-missing";
     missing.textContent = "Missing: " + craftingFormat(row.missing);
@@ -145,13 +155,14 @@ function craftingRenderMaterial(row, className = "crafting-material-card") {
   const count = document.createElement("span");
   count.className = "crafting-material-count";
   const summary = document.createElement("strong");
-  summary.textContent = craftingFormat(row.have) + " / " + craftingFormat(row.required);
+  const unread = craftingIsUnread(row.item);
+  summary.textContent = (unread ? "Unread" : craftingFormat(row.have)) + " / " + craftingFormat(row.required);
   count.append(summary);
-  if (row.missing > 0) {
+  if (row.missing > 0 && !unread) {
     const missing = document.createElement("span");
     missing.textContent = "Missing " + craftingFormat(row.missing);
     count.append(missing);
-  } else {
+  } else if (!unread) {
     card.dataset.complete = "true";
   }
   card.append(name, count);
@@ -178,7 +189,7 @@ function craftingRender(result) {
   document.getElementById("crafting-result-name").textContent = result.recipeName;
   const details = [];
   if (result.unlock) details.push("Unlock: " + result.unlock);
-  details.push(craftingScanSnapshot ? "Roblox inventory" : "Example inventory");
+  details.push(craftingInventory === craftingSavedInventory ? "Saved inventory" : "Example inventory");
   document.getElementById("crafting-result-meta").textContent = details.join(" · ");
   document.getElementById("crafting-quantity-label").textContent = "Amount ×" + craftingFormat(result.quantity);
 
@@ -198,77 +209,58 @@ function craftingRender(result) {
     craftingBaseMaterials.append(empty);
   }
 
-  craftingScannedList.replaceChildren();
-  const inventoryRows = craftingScanSnapshot
-    ? result.scannedItems.filter(row => Object.hasOwn(craftingScanSnapshot, row.item))
-      .map(row => ({ ...row, count: craftingScanSnapshot[row.item] }))
-    : result.scannedItems;
-  for (const row of inventoryRows) {
-    craftingScannedList.append(craftingRenderScannedItem(row));
-  }
-  if (!inventoryRows.length) {
-    const empty = document.createElement("p");
-    empty.className = "crafting-empty";
-    empty.textContent = craftingScanSnapshot ? "No inventory counts were recognized." : "The example inventory is empty.";
-    craftingScannedList.append(empty);
-  }
-  craftingScannedCount.textContent = inventoryRows.length + " items";
-  craftingUpdateInventoryTitle();
   craftingResults.hidden = false;
 }
 
-function craftingUpdateInventoryTitle() {
-  const action = craftingScannedList.hidden ? "Show" : "Hide";
-  const source = craftingScanSnapshot ? " scanned items" : " items in example inventory";
-  craftingScannedTitle.textContent = action + source;
+function craftingRenderInventory(expand = false) {
+  craftingInventorySection.hidden = false;
+  const saved = craftingSavedInventory;
+  const inventory = saved ?? craftingInventory;
+  craftingScannedTitle.textContent = saved || !inventory ? "Saved inventory" : "Example inventory";
+  const entries = Object.entries(inventory ?? {});
+  entries.sort(([a], [b]) => craftingMaterials.get(a).localeCompare(craftingMaterials.get(b)));
+  craftingScannedList.replaceChildren();
+  for (const [item, count] of entries) {
+    craftingScannedList.append(craftingRenderScannedItem({ item, count, name: craftingMaterials.get(item) }));
+  }
+  if (!entries.length) {
+    const empty = document.createElement("p");
+    empty.className = "crafting-empty";
+    empty.textContent = "No counts saved yet.";
+    craftingScannedList.append(empty);
+  }
+  craftingScannedCount.textContent = entries.length + " items";
+  if (expand) craftingScannedList.hidden = false;
+  craftingScannedToggle.setAttribute("aria-expanded", String(!craftingScannedList.hidden));
 }
 
-function craftingReviewScan(result) {
-  const required = new Map();
-  function visit(rows) {
-    for (const row of rows) {
-      required.set(row.item, row.name);
-      if (Object.hasOwn(craftingInventory, row.item)) visit(row.children || []);
-    }
+function craftingOpenEditor(counts, message) {
+  const entries = Array.from(craftingMaterials).sort((a, b) => a[1].localeCompare(b[1]));
+  craftingScanReviewItems.replaceChildren();
+  for (const [item, name] of entries) {
+    const label = document.createElement("label");
+    label.append(name);
+    const input = document.createElement("input");
+    input.name = item;
+    input.type = "number";
+    input.min = "0";
+    input.max = String(Number.MAX_SAFE_INTEGER);
+    input.step = "1";
+    input.value = counts[item] ?? "";
+    input.placeholder = "Unread";
+    label.append(input);
+    craftingScanReviewItems.append(label);
   }
-  visit(result.ingredients);
-  for (const row of result.scannedItems) required.set(row.item, row.name);
-  const inputs = new Map(Array.from(craftingScanReviewItems.querySelectorAll("input"), input => [input.name, input]));
-  const missing = [];
-  for (const [item, name] of required) {
-    const known = Object.hasOwn(craftingInventory, item);
-    if (!known) missing.push(name);
-    let input = inputs.get(item);
-    if (!input) {
-      const label = document.createElement("label");
-      label.append(name);
-      input = document.createElement("input");
-      input.name = item;
-      input.type = "number";
-      input.min = "0";
-      input.max = String(Number.MAX_SAFE_INTEGER);
-      input.step = "1";
-      label.append(input);
-      craftingScanReviewItems.append(label);
-    }
-    inputs.delete(item);
-    input.value = known ? craftingInventory[item] : "";
-    input.placeholder = known ? "" : "Unread";
-    input.required = !known;
-  }
-  for (const input of inputs.values()) input.closest("label").remove();
-  const recognized = Object.keys(craftingScanSnapshot).length;
-  const progress = craftingScanPartial ? "The scan stopped early. " : "";
-  craftingScanReviewNote.textContent = progress + (missing.length
-    ? `Recognized ${recognized} item types. Fill in the unread counts. Enter 0 for an item you do not have.`
-    : `Recognized ${recognized} item types. Check the counts and correct any that differ from Roblox.`);
-  return missing.length === 0;
+  craftingScanReviewNote.textContent = message + " Leave unknown counts blank. Enter 0 for an item you do not have.";
+  craftingScanReview.hidden = false;
+  craftingUpdateScanControls();
+  craftingScanReview.scrollIntoView({ block: "nearest" });
 }
 
 async function craftingCalculate() {
   if (craftingBusy) return;
   craftingCalculation?.abort();
-  const inventory = craftingInventoryForRecipe();
+  const inventory = craftingInventory;
   if (!inventory) {
     craftingResults.hidden = true;
     craftingSetStatus("");
@@ -293,13 +285,11 @@ async function craftingCalculate() {
     if (!response.ok) throw new Error((await response.text()).trim());
     const result = await response.json();
     if (calculation.signal.aborted) return;
-    if (craftingScanSnapshot && !craftingReviewScan(result)) {
-      craftingResults.hidden = true;
-      craftingSetStatus("Check the unread counts before calculating.");
-      return;
-    }
     craftingRender(result);
-    craftingSetStatus(craftingScanSnapshot ? "Check the inventory counts." : "");
+    const hasUnread = rows => rows.some(row => craftingIsUnread(row.item) || hasUnread(row.children ?? []));
+    craftingSetStatus(hasUnread(result.ingredients)
+      ? "Estimated totals use zero for unread counts. Edit inventory to fill them in."
+      : "");
   } catch (error) {
     if (calculation.signal.aborted) return;
     craftingResults.hidden = true;
@@ -318,8 +308,8 @@ async function craftingLoadExample() {
     const response = await fetch("/api/crafting/example-inventory");
     if (!response.ok) throw new Error((await response.text()).trim());
     craftingInventory = await response.json();
-    craftingScanSnapshot = null;
-    craftingScanPartial = false;
+    craftingScanReview.hidden = true;
+    craftingRenderInventory(true);
     craftingSetBusy(false);
     await craftingCalculate();
   } catch (error) {
@@ -332,20 +322,21 @@ async function craftingScanInventory() {
   if (craftingScan.disabled) return;
   craftingCalculation?.abort();
   craftingSetBusy(true);
-  craftingSetStatus("Opening Roblox… If it stays behind the browser, select its flashing taskbar button within 20 seconds. Leave the mouse still once the scan begins. Press Esc to stop.");
+  craftingSetStatus("Opening Roblox… Keep the game in front while scanning. Press Esc to stop.");
   try {
     const response = await fetch("/api/crafting/scan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ recipeId: craftingScanRecipe }),
+      body: "{}",
     });
     if (!response.ok) throw new Error((await response.text()).trim());
-    craftingScanSnapshot = await response.json();
-    craftingScanPartial = response.headers.get("X-Inventory-Partial") === "true";
-    craftingInventory = { ...craftingScanSnapshot };
-    craftingScanReviewItems.replaceChildren();
+    const scanned = await response.json();
+    const partial = response.headers.get("X-Inventory-Partial") === "true";
+    const progress = partial ? "The scan stopped early. " : "";
+    craftingOpenEditor({ ...craftingSavedInventory, ...scanned },
+      progress + `Read ${Object.keys(scanned).length} item counts. Previously saved counts remain where the scan read no new value.`);
     craftingSetBusy(false);
-    await craftingCalculate();
+    craftingSetStatus("Review the counts and apply to save.");
   } catch (error) {
     craftingSetStatus(error.message || "Could not scan the Roblox inventory.", true);
     craftingSetBusy(false);
@@ -353,25 +344,65 @@ async function craftingScanInventory() {
 }
 
 async function craftingLoadCatalog() {
+  craftingSetBusy(true);
   try {
     const response = await fetch("/api/crafting/catalog");
     if (!response.ok) throw new Error((await response.text()).trim());
     craftingCatalog = await response.json();
     craftingPopulateCatalog();
+    const saved = await fetch("/api/crafting/inventory");
+    if (!saved.ok) throw new Error((await saved.text()).trim());
+    craftingSavedInventory = await saved.json();
+    craftingInventory = craftingSavedInventory;
+    craftingSetBusy(false);
+    craftingRenderInventory(Boolean(craftingSavedInventory));
+    await craftingCalculate();
   } catch (error) {
+    craftingSetBusy(false);
+    if (craftingCatalog.length) craftingRenderInventory();
     craftingSetStatus(error.message || "Could not load crafting recipes.", true);
   }
 }
 
 craftingExample.addEventListener("click", craftingLoadExample);
 craftingScan.addEventListener("click", craftingScanInventory);
-craftingScanReview.addEventListener("submit", event => {
+craftingScanReview.addEventListener("submit", async event => {
   event.preventDefault();
-  if (!craftingScanSnapshot || craftingBusy) return;
+  if (craftingBusy || craftingScanReview.hidden) return;
+  const inventory = {};
   for (const input of craftingScanReviewItems.querySelectorAll("input")) {
-    if (input.value === "") delete craftingInventory[input.name];
-    else craftingInventory[input.name] = input.valueAsNumber;
+    if (input.value !== "") inventory[input.name] = input.valueAsNumber;
   }
+  craftingCalculation?.abort();
+  craftingSetBusy(true);
+  craftingSetStatus("Saving inventory…");
+  try {
+    const response = await fetch("/api/crafting/inventory", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(inventory),
+    });
+    if (!response.ok) throw new Error((await response.text()).trim());
+    craftingSavedInventory = inventory;
+    craftingInventory = inventory;
+    craftingScanReview.hidden = true;
+    craftingRenderInventory(true);
+    craftingSetBusy(false);
+    await craftingCalculate();
+  } catch (error) {
+    craftingSetStatus(error.message || "Could not save inventory.", true);
+    craftingSetBusy(false);
+  }
+});
+craftingEditInventory.addEventListener("click", () => craftingOpenEditor(craftingSavedInventory ?? {}, "Edit your saved inventory."));
+document.getElementById("crafting-cancel-edit").addEventListener("click", () => {
+  craftingScanReview.hidden = true;
+  craftingUpdateScanControls();
+  craftingCalculate();
+});
+craftingUseSaved.addEventListener("click", () => {
+  craftingInventory = craftingSavedInventory;
+  craftingUpdateScanControls();
   craftingCalculate();
 });
 craftingRecipe.addEventListener("change", () => {
@@ -392,7 +423,6 @@ document.getElementById("crafting-quantity-plus").addEventListener("click", () =
 craftingScannedToggle.addEventListener("click", () => {
   craftingScannedList.hidden = !craftingScannedList.hidden;
   craftingScannedToggle.setAttribute("aria-expanded", String(!craftingScannedList.hidden));
-  craftingUpdateInventoryTitle();
 });
 
 craftingLoadCatalog();
