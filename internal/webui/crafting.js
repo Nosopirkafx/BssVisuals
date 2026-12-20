@@ -246,7 +246,7 @@ function craftingReviewScan(result) {
       input.name = item;
       input.type = "number";
       input.min = "0";
-      input.max = "2147483647";
+      input.max = String(Number.MAX_SAFE_INTEGER);
       input.step = "1";
       label.append(input);
       craftingScanReviewItems.append(label);

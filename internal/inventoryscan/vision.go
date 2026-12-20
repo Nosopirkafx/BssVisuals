@@ -20,10 +20,11 @@ type glyph struct {
 }
 
 type templates struct {
-	Egg    [][]int
-	Names  map[string][]glyph
-	Digits map[string][]glyph
-	Icons  map[string][][4]int
+	Egg        [][]int
+	Names      map[string][]glyph
+	Digits     map[string][]glyph
+	FineDigits map[string][]glyph
+	Icons      map[string][][4]int
 }
 
 // Координаты в панели приведены к масштабу присланного снимка.
@@ -224,7 +225,7 @@ func (p panel) rows(im *image.RGBA, t templates) []visibleRow {
 		item := row.identify(im, t)
 		count, read := int64(0), false
 		if item != "" {
-			count, read = row.quantity(im, t)
+			count, read = row.quantity(im, t, item)
 		}
 		result = append(result, visibleRow{item, count, read})
 		y += p.point(0, 77).Y - p.y
@@ -327,11 +328,39 @@ func abs(n int) int { return max(n, -n) }
 
 var quantityPattern = regexp.MustCompile(`^(?:[xX]([0-9][0-9,]*)|([0-9][0-9,]*)/[0-9][0-9,]*)$`)
 
-func (p panel) quantity(im *image.RGBA, t templates) (int64, bool) {
+func (p panel) quantity(im *image.RGBA, t templates, item string) (int64, bool) {
+	capped := item == "coconut" || item == "refreshing_vial"
+	if !capped && item != "royal_jelly" {
+		return p.quantityAtThreshold(im, t, 224, false, false)
+	}
+	var count int64
+	found := false
+	for _, threshold := range [...]int{224, 207} {
+		n, ok := p.quantityAtThreshold(im, t, threshold, capped, true)
+		if !ok {
+			continue
+		}
+		if found && count != n {
+			return 0, false
+		}
+		count, found = n, true
+	}
+	return count, found
+}
+
+func (p panel) quantityAtThreshold(im *image.RGBA, t templates, threshold int, capped, enhanced bool) (int64, bool) {
 	area := p.box(10, 48, 96, 76)
+	baselines := []int{73, 71, 69, 75, 67, 65}
+	maxHeight := 23
+	if enhanced {
+		area = p.box(2, 41, 96, 84)
+		baselines = append(baselines, 77, 63, 79, 61, 59, 57)
+		maxHeight = 27
+	}
+	area = area.Intersect(im.Bounds())
 	white := func(x, y int) bool {
 		r, g, b := rgb(im, x, y)
-		return min(r, g, b) >= 224
+		return min(r, g, b) >= threshold
 	}
 	// Количество выровнено по правому краю. Берём подряд идущие белые
 	// символы, окружённые тёмной обводкой, и проверяем формат целиком.
@@ -349,24 +378,29 @@ func (p panel) quantity(im *image.RGBA, t templates) (int64, bool) {
 		}
 		glyphs = append(glyphs, r)
 	}
-	for _, lower := range []int{73, 71, 69, 75, 67, 65} {
+	for _, lower := range baselines {
 		var line []image.Rectangle
 		for _, r := range glyphs {
-			if r.Dy() < max(2, int(2*p.scale)) || r.Dy() > int(23*p.scale) ||
-				abs(r.Max.Y-p.point(0, lower).Y) > max(2, int(3*p.scale)) {
+			tallSlash := capped && r.Dx()*2 < r.Dy() && r.Dy() >= int(10*p.scale)
+			tolerance := max(2, int(3*p.scale))
+			if tallSlash {
+				tolerance *= 2
+			}
+			if (enhanced && r.Dx() > int(16*p.scale)) || r.Dy() < max(2, int(2*p.scale)) ||
+				r.Dy() > int(float64(maxHeight)*p.scale) || abs(r.Max.Y-p.point(0, lower).Y) > tolerance {
 				continue
 			}
 			line = append(line, r)
 		}
 		slices.SortFunc(line, func(a, b image.Rectangle) int { return a.Min.X - b.Min.X })
-		if count, ok := readLine(line, p, white, t); ok {
+		if count, ok := readLine(line, p, white, t, capped, enhanced); ok {
 			return count, true
 		}
 	}
 	return 0, false
 }
 
-func readLine(line []image.Rectangle, p panel, ink func(int, int) bool, t templates) (int64, bool) {
+func readLine(line []image.Rectangle, p panel, ink func(int, int) bool, t templates, capped, enhanced bool) (int64, bool) {
 	if len(line) < 2 || len(line) > 13 || line[len(line)-1].Max.X < p.point(76, 0).X {
 		return 0, false
 	}
@@ -378,9 +412,23 @@ func readLine(line []image.Rectangle, p panel, ink func(int, int) bool, t templa
 		s := shape(r, 12, 18, ink)
 		best, next, char := 1.0, 1.0, ""
 		for c, variants := range t.Digits {
+			if enhanced {
+				if !capped && i == 0 {
+					if c != "x" && c != "X" {
+						continue
+					}
+				} else if c == "x" || c == "X" || c == "/" && (!capped || i == 0 || i == len(line)-1) {
+					continue
+				}
+			}
 			d := 1.0
 			for _, v := range variants {
 				d = min(d, distance(s, v))
+			}
+			if enhanced {
+				for _, v := range t.FineDigits[c] {
+					d = min(d, distance(s, v))
+				}
 			}
 			if d < best {
 				best, next, char = d, best, c
@@ -397,8 +445,25 @@ func readLine(line []image.Rectangle, p panel, ink func(int, int) bool, t templa
 	if m == nil {
 		return 0, false
 	}
-	n, err := strconv.ParseInt(strings.ReplaceAll(m[1]+m[2], ",", ""), 10, 32)
-	return n, err == nil
+	bits := 32
+	if enhanced {
+		bits = 63
+	}
+	if enhanced && capped != (m[2] != "") {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(strings.ReplaceAll(m[1]+m[2], ",", ""), 10, bits)
+	if err != nil || n > 9_007_199_254_740_991 {
+		return 0, false
+	}
+	if capped {
+		_, limit, _ := strings.Cut(text.String(), "/")
+		capacity, err := strconv.ParseInt(strings.ReplaceAll(limit, ",", ""), 10, 63)
+		if err != nil || n > capacity {
+			return 0, false
+		}
+	}
+	return n, true
 }
 
 func whiteComponents(rect image.Rectangle, ink func(int, int) bool) []image.Rectangle {
