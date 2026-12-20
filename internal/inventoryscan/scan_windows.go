@@ -19,33 +19,16 @@ import (
 func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	ctx, cancel := context.WithTimeout(ctx, 55*time.Second)
-	defer cancel()
 	t, err := loadTemplates()
 	if err != nil {
 		return nil, errors.New("Inventory recognition data is unavailable.")
 	}
-	if !pause(ctx, 1200*time.Millisecond) {
-		return nil, scanStopped()
-	}
 	previousWindow, _, _ := winapi.GetForegroundWindow.Call()
-	if minimized, _, _ := winapi.IsIconic.Call(hwnd); minimized != 0 {
-		winapi.ShowWindow.Call(hwnd, winapi.SW_RESTORE)
+	if err := awaitRoblox(ctx, hwnd); err != nil {
+		return nil, err
 	}
-	for tries := 0; !foreground(hwnd) && tries < 32; tries++ {
-		if tries%4 == 0 {
-			roblox.Focus(hwnd)
-		}
-		if !pause(ctx, 250*time.Millisecond) {
-			return nil, scanStopped()
-		}
-	}
-	if !foreground(hwnd) {
-		return nil, errors.New("Switch to Roblox when the scan starts and try again.")
-	}
-	if !pause(ctx, 250*time.Millisecond) {
-		return nil, scanStopped()
-	}
+	ctx, cancel := context.WithTimeout(ctx, 55*time.Second)
+	defer cancel()
 	rect, ok := roblox.ClientRect(hwnd)
 	if !ok || rect.W < 340 || rect.H < 380 {
 		return nil, errors.New("Make the Roblox window larger and try again.")
@@ -323,6 +306,54 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 		}
 	}
 	return inventory, nil
+}
+
+func awaitRoblox(ctx context.Context, hwnd uintptr) error {
+	const focusWait = 20 * time.Second
+	const interval = 125 * time.Millisecond
+	const automaticAttempts = 6
+	deadline := time.Now().Add(focusWait)
+	flashing := false
+	defer func() {
+		if flashing {
+			winapi.FlashTaskbar(hwnd, false)
+		}
+	}()
+
+	if hwnd == 0 {
+		return errors.New("The Roblox window is no longer available.")
+	}
+	if minimized, _, _ := winapi.IsIconic.Call(hwnd); minimized != 0 {
+		winapi.ShowWindowAsync.Call(hwnd, winapi.SW_RESTORE)
+	}
+	stable := 0
+	for tick := 0; time.Now().Before(deadline); tick++ {
+		if ctx.Err() != nil || winapi.EscapeHeld() {
+			return scanStopped()
+		}
+		if valid, _, _ := winapi.IsWindow.Call(hwnd); valid == 0 {
+			return errors.New("The Roblox window is no longer available.")
+		}
+		minimized, _, _ := winapi.IsIconic.Call(hwnd)
+		if minimized == 0 && foreground(hwnd) {
+			stable++
+			if stable >= 3 {
+				return nil
+			}
+		} else {
+			stable = 0
+			if tick < automaticAttempts*2 && tick%2 == 0 && minimized == 0 {
+				roblox.Focus(hwnd)
+			} else if tick >= automaticAttempts*2 && !flashing {
+				winapi.FlashTaskbar(hwnd, true)
+				flashing = true
+			}
+		}
+		if !pause(ctx, interval) {
+			return scanStopped()
+		}
+	}
+	return errors.New("Roblox did not come to the front. Start the scan and select the flashing Roblox button on the taskbar within 20 seconds.")
 }
 
 func foreground(hwnd uintptr) bool {

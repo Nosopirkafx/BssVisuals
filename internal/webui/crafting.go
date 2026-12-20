@@ -89,7 +89,7 @@ func (s *Session) scanCraftingInventory(w http.ResponseWriter, r *http.Request) 
 	defer s.inventoryScanMu.Unlock()
 
 	// У обычных запросов WebUI короткий таймаут. Прокрутка списка занимает дольше.
-	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(60 * time.Second)); err != nil {
+	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(80 * time.Second)); err != nil {
 		http.Error(w, "The inventory scan could not start.", http.StatusInternalServerError)
 		return
 	}

@@ -332,7 +332,7 @@ async function craftingScanInventory() {
   if (craftingScan.disabled) return;
   craftingCalculation?.abort();
   craftingSetBusy(true);
-  craftingSetStatus("Scanning inventory… Leave the mouse still. Switch to Roblox if needed. Press Esc to stop. Return here when scrolling stops.");
+  craftingSetStatus("Opening Roblox… If it stays behind the browser, select its flashing taskbar button within 20 seconds. Leave the mouse still once the scan begins. Press Esc to stop.");
   try {
     const response = await fetch("/api/crafting/scan", {
       method: "POST",
