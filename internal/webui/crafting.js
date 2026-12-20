@@ -23,6 +23,7 @@ let craftingInventory = null;
 let craftingBusy = false;
 let craftingCalculation = null;
 let craftingScanSnapshot = null;
+let craftingScanPartial = false;
 const craftingScanRecipe = "coconut_canister";
 
 function craftingUpdateScanControls() {
@@ -257,9 +258,10 @@ function craftingReviewScan(result) {
   }
   for (const input of inputs.values()) input.closest("label").remove();
   const recognized = Object.keys(craftingScanSnapshot).length;
-  craftingScanReviewNote.textContent = missing.length
+  const progress = craftingScanPartial ? "The scan stopped early. " : "";
+  craftingScanReviewNote.textContent = progress + (missing.length
     ? `Recognized ${recognized} item types. Fill in the unread counts. Enter 0 for an item you do not have.`
-    : `Recognized ${recognized} item types. Check the counts and correct any that differ from Roblox.`;
+    : `Recognized ${recognized} item types. Check the counts and correct any that differ from Roblox.`);
   return missing.length === 0;
 }
 
@@ -293,11 +295,11 @@ async function craftingCalculate() {
     if (calculation.signal.aborted) return;
     if (craftingScanSnapshot && !craftingReviewScan(result)) {
       craftingResults.hidden = true;
-      craftingSetStatus("Inventory scan finished. Check the unread counts before calculating.");
+      craftingSetStatus("Check the unread counts before calculating.");
       return;
     }
     craftingRender(result);
-    craftingSetStatus(craftingScanSnapshot ? "Inventory scan finished. Check the counts." : "");
+    craftingSetStatus(craftingScanSnapshot ? "Check the inventory counts." : "");
   } catch (error) {
     if (calculation.signal.aborted) return;
     craftingResults.hidden = true;
@@ -317,6 +319,7 @@ async function craftingLoadExample() {
     if (!response.ok) throw new Error((await response.text()).trim());
     craftingInventory = await response.json();
     craftingScanSnapshot = null;
+    craftingScanPartial = false;
     craftingSetBusy(false);
     await craftingCalculate();
   } catch (error) {
@@ -338,6 +341,7 @@ async function craftingScanInventory() {
     });
     if (!response.ok) throw new Error((await response.text()).trim());
     craftingScanSnapshot = await response.json();
+    craftingScanPartial = response.headers.get("X-Inventory-Partial") === "true";
     craftingInventory = { ...craftingScanSnapshot };
     craftingScanReviewItems.replaceChildren();
     craftingSetBusy(false);

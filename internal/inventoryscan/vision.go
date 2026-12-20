@@ -75,6 +75,10 @@ func locatePanel(im *image.RGBA, t templates) (panel, bool) {
 }
 
 func (p panel) open(im *image.RGBA) bool {
+	return p.hasHeader(im) || p.hasList(im)
+}
+
+func (p panel) hasHeader(im *image.RGBA) bool {
 	yellow, green := 0, 0
 	for y := 82; y <= 110; y += 4 {
 		for x := 38; x <= 277; x += 5 {
@@ -88,43 +92,96 @@ func (p panel) open(im *image.RGBA) bool {
 			}
 		}
 	}
-	return yellow >= 24 && green >= 24 || p.hasList(im)
+	return yellow >= 24 && green >= 24
+}
+
+// Уже открытую панель можно найти по её шапке, даже когда значок яйца
+// выделен и отличается от шаблона.
+func locateOpenPanel(im *image.RGBA) (panel, bool) {
+	scales := []float64{1, .9, 1.1, .8, 1.2, .7, 1.3, .6, 1.4, 1.5, 1.65, 1.8, 2}
+	for _, scale := range scales {
+		p := panel{scale: scale}
+		for p.x = 0; p.x <= 14; p.x += 3 {
+			for p.y = 35; p.y < min(335, im.Bounds().Dy()-int(217*scale)); p.y += 3 {
+				q := p.point(120, 94)
+				r, g, b := rgb(im, q.X, q.Y)
+				if r <= 155 || g <= 135 || r < b+54 || g < b+44 {
+					continue
+				}
+				if p.hasHeader(im) && p.hasList(im) {
+					return p.alignList(im), true
+				}
+			}
+		}
+	}
+	return panel{}, false
+}
+
+func (p panel) alignList(im *image.RGBA) panel {
+	best := p
+	maxScore := 0
+	for step := -5; step <= 5; step++ {
+		candidate := p
+		candidate.scale += float64(step) * .01
+		for delta := -8; delta <= 8; delta++ {
+			candidate.y = p.y + delta
+			score := 0
+			for y := 126; y <= 306; y += 3 {
+				if candidate.rowBand(im, candidate.point(0, y).Y) {
+					score++
+				}
+			}
+			if candidate.hasHeader(im) && score > maxScore {
+				best, maxScore = candidate, score
+			}
+		}
+	}
+	return best
 }
 
 // Подтверждаем список по повторяющейся геометрии строк. Проверка не
 // зависит от цветов кнопок в шапке и от успешного чтения чисел.
 func (p panel) hasList(im *image.RGBA) bool {
 	matches := 0
-	for y := 126; y <= 306; y += 3 {
-		left, right := p.point(91, y), p.point(296, y)
-		lr, lg, lb := rgb(im, left.X, left.Y)
-		rr, rg, rb := rgb(im, right.X, right.Y)
-		// В строке область описания светлее области с иконкой.
-		if lr >= 187 && lg >= 196 && lb >= 193 && max(lr, lg, lb)-min(lr, lg, lb) < 27 &&
-			rr >= lr+9 && rg >= lg+9 && rb >= lb+9 && max(rr, rg, rb)-min(rr, rg, rb) < 25 {
+	for y := 126; y <= 360; y += 3 {
+		if p.rowBand(im, p.point(0, y).Y) {
 			matches++
 		}
 	}
 	return matches >= 27
 }
 
-// Правая граница списка однотонная. Она отделяет панель от кадра игры.
-func (p panel) bottom(im *image.RGBA) int {
-	ref := p.point(306, 134)
-	r, g, b := rgb(im, ref.X, ref.Y)
-	run := 0
-	for y := ref.Y; y < im.Bounds().Max.Y; y++ {
-		cr, cg, cb := rgb(im, ref.X, y)
-		if abs(cr-r)+abs(cg-g)+abs(cb-b) > 40 {
-			run++
-			if run >= max(5, int(8*p.scale)) {
-				return y - run + 1
-			}
-		} else {
-			run = 0
+func (p panel) rowBand(im *image.RGBA, y int) bool {
+	left, right := 0, 0
+	for _, x := range [...]int{3, 83, 91} {
+		r, g, b := rgb(im, p.point(x, 0).X, y)
+		if abs(r-212)+abs(g-221)+abs(b-218) <= 23 {
+			left++
 		}
 	}
-	return im.Bounds().Max.Y
+	for _, x := range [...]int{100, 116, 281, 294, 302} {
+		r, g, b := rgb(im, p.point(x, 0).X, y)
+		if r >= 222 && g >= 229 && b >= 226 && max(r, g, b)-min(r, g, b) <= 18 {
+			right++
+		}
+	}
+	return left >= 2 && right >= 2
+}
+
+// Ищем нижнюю границу по фонам строк, чтобы ползунок и блики на
+// правой границе панели не обрезали список.
+func (p panel) bottom(im *image.RGBA) int {
+	top := p.point(0, 126).Y
+	bottom := top
+	for y := top; y < im.Bounds().Max.Y; y += 2 {
+		if p.rowBand(im, y) {
+			bottom = y + 2
+		}
+		if y-bottom > int(98*p.scale) {
+			break
+		}
+	}
+	return min(bottom, im.Bounds().Max.Y)
 }
 
 type visibleRow struct {
@@ -141,11 +198,18 @@ func (p panel) rows(im *image.RGBA, t templates) []visibleRow {
 	}
 	top := p.point(0, 126).Y
 	fullHeight := p.point(0, 76).Y - p.y
-	x1, x2 := p.point(117, 0).X, p.point(296, 0).X
+	isBrightBand := func(y int) bool {
+		hits := 0
+		for _, x := range [...]int{101, 114, 281, 294, 302} {
+			if bright(p.point(x, 0).X, y) {
+				hits++
+			}
+		}
+		return hits >= 3
+	}
 	isStart := func(y int) bool {
-		return bright(x1, y+1) && bright(x2, y+1) &&
-			!bright(x1, y-2) && !bright(x2, y-2) &&
-			bright(x2, y+fullHeight-2)
+		return isBrightBand(y+1) && !isBrightBand(y-2) &&
+			isBrightBand(y+fullHeight-2)
 	}
 	var result []visibleRow
 	bottom := p.bottom(im)

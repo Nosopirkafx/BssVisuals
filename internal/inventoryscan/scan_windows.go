@@ -43,6 +43,9 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 	if !foreground(hwnd) {
 		return nil, errors.New("Switch to Roblox when the scan starts and try again.")
 	}
+	if !pause(ctx, 250*time.Millisecond) {
+		return nil, scanStopped()
+	}
 	rect, ok := roblox.ClientRect(hwnd)
 	if !ok || rect.W < 340 || rect.H < 380 {
 		return nil, errors.New("Make the Roblox window larger and try again.")
@@ -190,19 +193,30 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 		return nil, err
 	}
 	p, ok = locatePanel(frame, t)
+	if !ok || !p.open(frame) {
+		if opened, found := locateOpenPanel(frame); found {
+			p, ok = opened, true
+		}
+	}
 	if !ok {
 		return nil, errors.New("The Bee Swarm Simulator inventory icon was not found. Make sure the game is loaded.")
 	}
 	if !p.point(322, 217).In(frame.Bounds()) {
 		return nil, errors.New("Make the Roblox window larger so the inventory fits.")
 	}
-	waitForPanel := func(delay time.Duration) (*image.RGBA, error) {
+	waitForPanel := func(delay time.Duration, relocate bool) (*image.RGBA, error) {
 		deadline := time.Now().Add(delay)
 		for {
 			if p.open(frame) {
 				return frame, nil
 			}
 			if time.Now().After(deadline) {
+				if relocate {
+					if opened, found := locateOpenPanel(frame); found {
+						p = opened
+						return frame, nil
+					}
+				}
 				return nil, nil
 			}
 			if !pause(ctx, 90*time.Millisecond) {
@@ -226,7 +240,7 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 		if clickErr != nil {
 			return nil, clickErr
 		}
-		opened, err := waitForPanel(2 * time.Second)
+		opened, err := waitForPanel(2*time.Second, true)
 		if err != nil {
 			return nil, err
 		}
@@ -252,29 +266,11 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 			return nil, err
 		}
 		frame = next
-		return waitForPanel(time.Second)
+		return waitForPanel(3*time.Second, true)
 	}
-	for i := 0; i < 10; i++ {
-		before := p.signature(frame)
-		frame, err = scroll(480)
-		if err != nil {
-			return nil, err
-		}
-		if frame == nil {
-			return nil, errors.New("Could not confirm the inventory panel after scrolling up. Leave it open and scan again.")
-		}
-		if p.signature(frame) == before {
-			break
-		}
-	}
-
 	inventory := make(map[string]int64)
 	conflict := make(map[string]bool)
-	stationary := 0
-	for i := 0; i < 100; i++ {
-		if !p.open(frame) {
-			return nil, errors.New("The inventory is no longer visible.")
-		}
+	readFrame := func() {
 		for _, row := range p.rows(frame, t) {
 			if !row.read || conflict[row.item] {
 				continue
@@ -286,20 +282,39 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 				inventory[row.item] = row.count
 			}
 		}
+	}
+	panelLost := errors.New("The inventory panel could no longer be confirmed after scrolling.")
+	for i := 0; i < 10; i++ {
+		readFrame()
+		before := p.signature(frame)
+		frame, err = scroll(240)
+		if err != nil {
+			return inventory, err
+		}
+		if frame == nil {
+			return inventory, panelLost
+		}
+		if p.signature(frame) == before {
+			break
+		}
+	}
+
+	stationary := 0
+	for i := 0; i < 100; i++ {
+		if !p.open(frame) {
+			return inventory, panelLost
+		}
+		readFrame()
 		if len(inventory) == len(t.Names) || stationary >= 2 {
 			break
 		}
 		before := p.signature(frame)
 		frame, err = scroll(-120)
 		if err != nil {
-			return nil, err
+			return inventory, err
 		}
 		if frame == nil {
-			// Не теряем уже прочитанные значения, если панель пропала.
-			if len(inventory) > 0 {
-				return inventory, nil
-			}
-			return nil, errors.New("Could not confirm the inventory panel after scrolling down. Leave it open and scan again.")
+			return inventory, panelLost
 		}
 		if p.signature(frame) == before {
 			stationary++
@@ -344,11 +359,14 @@ func (p panel) signature(im *image.RGBA) uint64 {
 	box := p.box(98, 126, 303, 1500).Intersect(im.Bounds())
 	box.Max.Y = min(box.Max.Y, p.bottom(im))
 	for y := box.Min.Y; y < box.Max.Y; y += 3 {
+		inList := p.rowBand(im, y)
 		for x := box.Min.X; x < box.Max.X; x += 3 {
-			r, g, b := rgb(im, x, y)
 			var value byte
-			if r < 100 && g < 115 && b < 130 {
-				value = 1
+			if inList {
+				r, g, b := rgb(im, x, y)
+				if r < 100 && g < 115 && b < 130 {
+					value = 1
+				}
 			}
 			h.Write([]byte{value})
 		}

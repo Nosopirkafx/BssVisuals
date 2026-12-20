@@ -96,8 +96,11 @@ func (s *Session) scanCraftingInventory(w http.ResponseWriter, r *http.Request) 
 	inventory, err := scan(r.Context())
 	if err != nil {
 		fmt.Printf("  [crafting] inventory scan: %v\n", err)
-		http.Error(w, err.Error(), http.StatusConflict)
-		return
+		if len(inventory) == 0 {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		w.Header().Set("X-Inventory-Partial", "true")
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(inventory)
