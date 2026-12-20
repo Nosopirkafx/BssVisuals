@@ -35,7 +35,8 @@ WebUI хранит текущее состояние и сообщает об и
 | `internal/console` | UTF-8 (CP 65001), ANSI VT, заголовок консоли, IsTTY |
 | `internal/roblox` | Поиск окна Roblox, фокус/restore, клиентский прямоугольник, PID |
 | `internal/webui` | Локальный HTTP UI/API, состояние, конфиги, профили и библиотека изображений |
-| `internal/crafting` | Встроенные рецепты/иконки и рекурсивный расчёт материалов; live-сканер пока не подключён |
+| `internal/crafting` | Встроенные рецепты, иконки и рекурсивный расчёт материалов |
+| `internal/inventoryscan` | Захват видимого окна Roblox и распознавание инвентаря для Coconut Canister |
 | `internal/appearance` | Настройки ватермарки/Buff Panel, размеры, темы, шрифты, координаты и защищённые зоны |
 | `internal/hud` | WebView2 ватермарка: ассеты, HTML, снимок кадра, позиция, фокус, click-through |
 | `internal/indicator` | Нативная жёлтая точка: layered-окно, DIB, позиция, фокус |

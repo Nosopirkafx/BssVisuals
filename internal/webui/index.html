@@ -295,15 +295,21 @@
           <div class="crafting-amount">
             <label for="crafting-quantity">Amount</label>
             <button id="crafting-quantity-minus" type="button" aria-label="Decrease amount" disabled>−</button>
-            <input id="crafting-quantity" type="number" min="1" max="9999" value="1" disabled>
+            <input id="crafting-quantity" type="number" min="1" max="9999" step="1" inputmode="numeric" value="1" disabled>
             <button id="crafting-quantity-plus" type="button" aria-label="Increase amount" disabled>+</button>
           </div>
           <button id="crafting-example" class="primary-action" type="button" disabled>Load example inventory</button>
           <button id="crafting-scan" class="profile-action" type="button" disabled>Scan in Roblox</button>
         </div>
-        <p id="crafting-stage-note" class="help">Live inventory scanning is the next stage. The example uses values from the supplied screenshot.</p>
+        <p id="crafting-stage-note" class="help">Live scanning is available for Coconut Canister. Keep Roblox visible and leave the mouse still while scanning.</p>
         <p id="crafting-status" class="crafting-status" role="status"></p>
       </div>
+      <form id="crafting-scan-review" class="crafting-toolbar" hidden>
+        <h2>Inventory counts</h2>
+        <p id="crafting-scan-review-note" class="help"></p>
+        <div id="crafting-scan-review-items" class="crafting-review-items"></div>
+        <button class="profile-action" type="submit">Apply counts</button>
+      </form>
       <section id="crafting-results" class="crafting-results" aria-live="polite" hidden>
         <header class="crafting-summary">
           <div>

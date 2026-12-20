@@ -74,6 +74,10 @@
 .crafting-status { min-height: 1.4em; color: var(--muted); font-size: .84rem; }
 .crafting-status:empty { display: none; }
 .crafting-status[data-error] { color: #ffaaa5; }
+#crafting-scan-review { margin-top: 16px; }
+.crafting-review-items { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 8px; }
+.crafting-review-items label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: .85rem; }
+.crafting-review-items input { width: 7em; max-width: 46%; padding: 5px; background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 4px; }
 
 .crafting-results { margin-top: 24px; }
 .crafting-summary {

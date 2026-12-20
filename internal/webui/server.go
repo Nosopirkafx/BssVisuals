@@ -21,16 +21,18 @@ import (
 var assets embed.FS
 
 type Session struct {
-	url         string
-	server      *http.Server
-	mu          sync.Mutex
-	watermark   appearance.Watermark
-	exit        chan struct{}
-	once        sync.Once
-	images      []libraryImage
-	pinnedImage string
-	nextImageID int
-	configDir   string
+	url              string
+	server           *http.Server
+	mu               sync.Mutex
+	watermark        appearance.Watermark
+	exit             chan struct{}
+	once             sync.Once
+	images           []libraryImage
+	pinnedImage      string
+	nextImageID      int
+	configDir        string
+	inventoryScanner InventoryScanner
+	inventoryScanMu  sync.Mutex
 }
 
 // Start открывает настройки на локальном порту до завершения приложения.

@@ -1,0 +1,262 @@
+//go:build windows
+
+package inventoryscan
+
+import (
+	"context"
+	"errors"
+	"hash/fnv"
+	"image"
+	"runtime"
+	"time"
+	"unsafe"
+
+	"bssvisuals/internal/roblox"
+	"bssvisuals/internal/winapi"
+)
+
+// Scan работает с видимой панелью инвентаря в одном окне Roblox.
+func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	ctx, cancel := context.WithTimeout(ctx, 55*time.Second)
+	defer cancel()
+	t, err := loadTemplates()
+	if err != nil {
+		return nil, errors.New("Inventory recognition data is unavailable.")
+	}
+	if !pause(ctx, 1200*time.Millisecond) {
+		return nil, scanStopped()
+	}
+	previousWindow, _, _ := winapi.GetForegroundWindow.Call()
+	if minimized, _, _ := winapi.IsIconic.Call(hwnd); minimized != 0 {
+		winapi.ShowWindow.Call(hwnd, winapi.SW_RESTORE)
+	}
+	roblox.Focus(hwnd)
+	for tries := 0; !foreground(hwnd) && tries < 20; tries++ {
+		if !pause(ctx, 250*time.Millisecond) {
+			return nil, scanStopped()
+		}
+	}
+	if !foreground(hwnd) {
+		return nil, errors.New("Switch to Roblox when the scan starts and try again.")
+	}
+	rect, ok := roblox.ClientRect(hwnd)
+	if !ok || rect.W < 340 || rect.H < 380 {
+		return nil, errors.New("Make the Roblox window larger and try again.")
+	}
+	original, restore := winapi.CursorPosition()
+	var last winapi.POINT
+	moved := false
+	defer func() {
+		current, ok := winapi.CursorPosition()
+		if restore && moved && ok && current == last && foreground(hwnd) {
+			winapi.MoveCursor(original)
+		}
+		if previousWindow != 0 && previousWindow != hwnd && foreground(hwnd) && !winapi.EscapeHeld() {
+			winapi.SetForegroundWindow.Call(previousWindow)
+		}
+	}()
+	snapshot := func() (*image.RGBA, error) {
+		if !foreground(hwnd) || ctx.Err() != nil || winapi.EscapeHeld() {
+			return nil, scanStopped()
+		}
+		current, ok := roblox.ClientRect(hwnd)
+		if !ok || current != rect {
+			return nil, errors.New("The Roblox window moved during the scan. Try again.")
+		}
+		return capture(rect)
+	}
+	touch := func(pt image.Point, wheel int32) error {
+		if !foreground(hwnd) || ctx.Err() != nil || winapi.EscapeHeld() {
+			return scanStopped()
+		}
+		if moved {
+			current, ok := winapi.CursorPosition()
+			if !ok || current != last {
+				return scanStopped()
+			}
+		}
+		pos := winapi.POINT{X: rect.X + int32(pt.X), Y: rect.Y + int32(pt.Y)}
+		if pt.X < 0 || pt.Y < 0 || pt.X >= int(rect.W) || pt.Y >= int(rect.H) ||
+			winapi.MouseTarget(pos) != hwnd || !winapi.MoveCursor(pos) {
+			return errors.New("The Roblox inventory is covered by another window.")
+		}
+		last, moved = pos, true
+		if !foreground(hwnd) || winapi.MouseTarget(pos) != hwnd || !winapi.InventoryMouse(wheel) {
+			return errors.New("Windows did not send the inventory input to Roblox.")
+		}
+		return nil
+	}
+
+	frame, err := snapshot()
+	if err != nil {
+		return nil, err
+	}
+	p, ok := locatePanel(frame, t)
+	if !ok {
+		return nil, errors.New("The Bee Swarm Simulator inventory icon was not found. Make sure the game is loaded.")
+	}
+	if !p.point(322, 217).In(frame.Bounds()) {
+		return nil, errors.New("Make the Roblox window larger so the inventory fits.")
+	}
+	if !p.open(frame) {
+		if err := touch(p.point(30, 27), 0); err != nil {
+			return nil, err
+		}
+		if !pause(ctx, 550*time.Millisecond) {
+			return nil, scanStopped()
+		}
+		frame, err = snapshot()
+		if err != nil {
+			return nil, err
+		}
+		if !p.open(frame) {
+			return nil, errors.New("The inventory did not open. Open it in Roblox and try again.")
+		}
+	}
+
+	// Прокрутка разрешена только в подтверждённой панели.
+	scroll := func(wheel int32) (*image.RGBA, error) {
+		if !p.open(frame) || len(p.rows(frame, t)) == 0 {
+			return nil, errors.New("The inventory is no longer visible.")
+		}
+		if err := touch(p.point(120, 194), wheel); err != nil {
+			return nil, err
+		}
+		if !pause(ctx, 280*time.Millisecond) {
+			return nil, scanStopped()
+		}
+		return snapshot()
+	}
+	for i := 0; i < 10; i++ {
+		before := p.signature(frame)
+		frame, err = scroll(480)
+		if err != nil {
+			return nil, err
+		}
+		if p.signature(frame) == before {
+			break
+		}
+	}
+
+	inventory := make(map[string]int64)
+	conflict := make(map[string]bool)
+	stationary := 0
+	for i := 0; i < 100; i++ {
+		if !p.open(frame) {
+			return nil, errors.New("The inventory is no longer visible.")
+		}
+		for _, row := range p.rows(frame, t) {
+			if !row.read || conflict[row.item] {
+				continue
+			}
+			if previous, known := inventory[row.item]; known && previous != row.count {
+				delete(inventory, row.item)
+				conflict[row.item] = true
+			} else {
+				inventory[row.item] = row.count
+			}
+		}
+		if len(inventory) == len(t.Names) || stationary >= 2 {
+			break
+		}
+		before := p.signature(frame)
+		frame, err = scroll(-120)
+		if err != nil {
+			return nil, err
+		}
+		if p.signature(frame) == before {
+			stationary++
+		} else {
+			stationary = 0
+		}
+	}
+	return inventory, nil
+}
+
+func foreground(hwnd uintptr) bool {
+	fg, _, _ := winapi.GetForegroundWindow.Call()
+	root, _, _ := winapi.GetAncestor.Call(fg, winapi.GA_ROOT)
+	return hwnd != 0 && (fg == hwnd || root == hwnd)
+}
+
+func scanStopped() error {
+	return errors.New("Scan stopped. Keep Roblox in front and leave the mouse still while scanning.")
+}
+
+func pause(ctx context.Context, delay time.Duration) bool {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	keys := time.NewTicker(25 * time.Millisecond)
+	defer keys.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-timer.C:
+			return !winapi.EscapeHeld()
+		case <-keys.C:
+			if winapi.EscapeHeld() {
+				return false
+			}
+		}
+	}
+}
+
+func (p panel) signature(im *image.RGBA) uint64 {
+	h := fnv.New64a()
+	box := p.box(98, 126, 303, 1500).Intersect(im.Bounds())
+	box.Max.Y = min(box.Max.Y, p.bottom(im))
+	for y := box.Min.Y; y < box.Max.Y; y += 3 {
+		for x := box.Min.X; x < box.Max.X; x += 3 {
+			r, g, b := rgb(im, x, y)
+			var value byte
+			if r < 100 && g < 115 && b < 130 {
+				value = 1
+			}
+			h.Write([]byte{value})
+		}
+	}
+	return h.Sum64()
+}
+
+func capture(rect roblox.Rect) (*image.RGBA, error) {
+	w, h := min(rect.W, 700), min(rect.H, 1500)
+	err := errors.New("Could not capture the Roblox window.")
+	screen, _, _ := winapi.GetDC.Call(0)
+	if screen == 0 {
+		return nil, err
+	}
+	defer winapi.ReleaseDC.Call(0, screen)
+	dc, _, _ := winapi.CreateCompatibleDC.Call(screen)
+	if dc == 0 {
+		return nil, err
+	}
+	defer winapi.DeleteDC.Call(dc)
+	info := winapi.BITMAPINFO{BmiHeader: winapi.BITMAPINFOHEADER{
+		BiSize: uint32(unsafe.Sizeof(winapi.BITMAPINFOHEADER{})), BiWidth: w, BiHeight: -h,
+		BiPlanes: 1, BiBitCount: 32, BiCompression: winapi.BI_RGB,
+	}}
+	var bits unsafe.Pointer
+	bitmap, _, _ := winapi.CreateDIBSection.Call(screen, uintptr(unsafe.Pointer(&info)), winapi.DIB_RGB_COLORS, uintptr(unsafe.Pointer(&bits)), 0, 0)
+	if bitmap == 0 || bits == nil {
+		return nil, err
+	}
+	defer winapi.DeleteObject.Call(bitmap)
+	old, _, _ := winapi.SelectObject.Call(dc, bitmap)
+	if old == 0 || old == ^uintptr(0) {
+		return nil, err
+	}
+	defer winapi.SelectObject.Call(dc, old)
+	if ok, _, _ := winapi.BitBlt.Call(dc, 0, 0, uintptr(w), uintptr(h), screen, uintptr(rect.X), uintptr(rect.Y), winapi.SRCCOPY); ok == 0 {
+		return nil, err
+	}
+	winapi.GdiFlush.Call()
+	im := image.NewRGBA(image.Rect(0, 0, int(w), int(h)))
+	raw := unsafe.Slice((*byte)(bits), len(im.Pix))
+	for i := 0; i < len(raw); i += 4 {
+		im.Pix[i], im.Pix[i+1], im.Pix[i+2], im.Pix[i+3] = raw[i+2], raw[i+1], raw[i], 255
+	}
+	return im, nil
+}
