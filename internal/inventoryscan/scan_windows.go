@@ -32,8 +32,10 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 	if minimized, _, _ := winapi.IsIconic.Call(hwnd); minimized != 0 {
 		winapi.ShowWindow.Call(hwnd, winapi.SW_RESTORE)
 	}
-	roblox.Focus(hwnd)
-	for tries := 0; !foreground(hwnd) && tries < 20; tries++ {
+	for tries := 0; !foreground(hwnd) && tries < 32; tries++ {
+		if tries%4 == 0 {
+			roblox.Focus(hwnd)
+		}
 		if !pause(ctx, 250*time.Millisecond) {
 			return nil, scanStopped()
 		}
@@ -67,6 +69,8 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 		}
 		return capture(rect)
 	}
+	tooltipMissing := errors.New("The Eggs/Items tooltip did not appear.")
+	var p panel
 	touch := func(pt image.Point, wheel int32) error {
 		if !foreground(hwnd) || ctx.Err() != nil || winapi.EscapeHeld() {
 			return scanStopped()
@@ -107,6 +111,31 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 			}
 			return errors.New("Windows did not send the inventory input to Roblox.")
 		}
+		// Только свежая подсказка разрешает клик в окне игры.
+		confirmed := false
+		for attempt := 0; attempt < 4; attempt++ {
+			hoverFrame, err := snapshot()
+			if err != nil {
+				return err
+			}
+			if p.open(hoverFrame) {
+				return nil
+			}
+			if p.hasEggTooltip(hoverFrame) {
+				confirmed = true
+				break
+			}
+			if !pause(ctx, 110*time.Millisecond) {
+				return scanStopped()
+			}
+		}
+		if !confirmed {
+			return tooltipMissing
+		}
+		current, cursorOK = winapi.CursorPosition()
+		if !cursorOK || current != pos || !foreground(hwnd) || winapi.MouseTarget(pos) != hwnd || ctx.Err() != nil || winapi.EscapeHeld() {
+			return scanStopped()
+		}
 		if !winapi.InventoryMouseButton(true) {
 			return errors.New("Windows did not send the inventory click to Roblox.")
 		}
@@ -127,7 +156,7 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 	if err != nil {
 		return nil, err
 	}
-	p, ok := locatePanel(frame, t)
+	p, ok = locatePanel(frame, t)
 	if !ok {
 		return nil, errors.New("The Bee Swarm Simulator inventory icon was not found. Make sure the game is loaded.")
 	}
@@ -154,8 +183,15 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 		}
 	}
 	if !p.open(frame) {
-		if err := touch(p.point(30, 27), 0); err != nil {
-			return nil, err
+		var clickErr error
+		for _, offset := range []image.Point{{X: 30, Y: 27}, {X: 35, Y: 23}, {X: 25, Y: 32}, {X: 32, Y: 18}} {
+			clickErr = touch(p.point(offset.X, offset.Y), 0)
+			if !errors.Is(clickErr, tooltipMissing) {
+				break
+			}
+		}
+		if clickErr != nil {
+			return nil, clickErr
 		}
 		opened, err := waitForPanel(2 * time.Second)
 		if err != nil {
