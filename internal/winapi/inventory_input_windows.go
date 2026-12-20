@@ -52,17 +52,19 @@ func EscapeHeld() bool {
 	return state&0x8000 != 0
 }
 
-// InventoryMouse посылает только одну прокрутку или один левый клик.
-func InventoryMouse(wheel int32) bool {
-	events := [2]mouseEvent{{kind: mouseInput, flags: mouseDown}, {kind: mouseInput, flags: mouseUp}}
-	n := uintptr(2)
-	if wheel != 0 {
-		events[0] = mouseEvent{kind: mouseInput, flags: mouseWheel, data: wheel}
-		n = 1
+func InventoryMouseButton(down bool) bool {
+	if down {
+		return sendMouseEvent(mouseDown, 0)
 	}
-	written, _, _ := sendInput.Call(n, uintptr(unsafe.Pointer(&events[0])), unsafe.Sizeof(events[0]))
-	if n == 2 && written == 1 {
-		sendInput.Call(1, uintptr(unsafe.Pointer(&events[1])), unsafe.Sizeof(events[1]))
-	}
-	return written == n
+	return sendMouseEvent(mouseUp, 0)
+}
+
+func InventoryMouseWheel(delta int32) bool {
+	return sendMouseEvent(mouseWheel, delta)
+}
+
+func sendMouseEvent(flags uint32, data int32) bool {
+	input := mouseEvent{kind: mouseInput, flags: flags, data: data}
+	written, _, _ := sendInput.Call(1, uintptr(unsafe.Pointer(&input)), unsafe.Sizeof(input))
+	return written == 1
 }

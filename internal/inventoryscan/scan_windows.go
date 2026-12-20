@@ -79,12 +79,46 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 		}
 		pos := winapi.POINT{X: rect.X + int32(pt.X), Y: rect.Y + int32(pt.Y)}
 		if pt.X < 0 || pt.Y < 0 || pt.X >= int(rect.W) || pt.Y >= int(rect.H) ||
-			winapi.MouseTarget(pos) != hwnd || !winapi.MoveCursor(pos) {
+			winapi.MouseTarget(pos) != hwnd {
 			return errors.New("The Roblox inventory is covered by another window.")
 		}
-		last, moved = pos, true
-		if !foreground(hwnd) || winapi.MouseTarget(pos) != hwnd || !winapi.InventoryMouse(wheel) {
+		if !moved || last != pos {
+			if !winapi.MoveCursor(pos) {
+				return errors.New("Could not move the cursor to the Roblox inventory.")
+			}
+			last, moved = pos, true
+			// Roblox обрабатывает наведение и нажатие в разных кадрах.
+			const hoverDelay = 220 * time.Millisecond
+			if !pause(ctx, hoverDelay) {
+				return scanStopped()
+			}
+		}
+		if !foreground(hwnd) || ctx.Err() != nil || winapi.EscapeHeld() {
+			return scanStopped()
+		}
+		current, cursorOK := winapi.CursorPosition()
+		currentRect, rectOK := roblox.ClientRect(hwnd)
+		if !cursorOK || current != pos || !rectOK || currentRect != rect || winapi.MouseTarget(pos) != hwnd {
+			return errors.New("The cursor could not stay over the inventory. Release mouse lock or open the inventory and try again.")
+		}
+		if wheel != 0 {
+			if winapi.InventoryMouseWheel(wheel) {
+				return nil
+			}
 			return errors.New("Windows did not send the inventory input to Roblox.")
+		}
+		if !winapi.InventoryMouseButton(true) {
+			return errors.New("Windows did not send the inventory click to Roblox.")
+		}
+		const clickHold = 55 * time.Millisecond
+		active := pause(ctx, clickHold)
+		// Отпускаем кнопку и при отмене, чтобы она не осталась зажатой.
+		if !winapi.InventoryMouseButton(false) {
+			winapi.InventoryMouseButton(false)
+			return errors.New("Windows could not release the left mouse button.")
+		}
+		if !active {
+			return scanStopped()
 		}
 		return nil
 	}
