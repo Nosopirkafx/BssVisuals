@@ -140,7 +140,8 @@ func Calculate(recipeID string, quantity int64, inventory map[string]int64) (Cal
 	result := Calculation{
 		RecipeID: recipe.ID, RecipeName: recipe.Name, Category: recipe.Category,
 		Quantity: quantity, HoneyCost: honey, Unlock: recipe.Unlock,
-		Ingredients: make([]ItemRow, 0, len(recipe.Ingredients)),
+		Ingredients:   make([]ItemRow, 0, len(recipe.Ingredients)),
+		BaseMaterials: make([]ItemRow, 0),
 	}
 
 	var expand func(string, int64, map[string]bool) (ItemRow, error)

@@ -3,7 +3,6 @@
 const craftingRecipe = document.getElementById("crafting-recipe");
 const craftingQuantity = document.getElementById("crafting-quantity");
 const craftingExample = document.getElementById("crafting-example");
-const craftingScan = document.getElementById("crafting-scan");
 const craftingStatus = document.getElementById("crafting-status");
 const craftingResults = document.getElementById("crafting-results");
 const craftingTree = document.getElementById("crafting-tree");
@@ -18,6 +17,7 @@ const craftingCategoryOrder = ["Masks", "Boots", "Belts", "Bags", "Planters", "T
 let craftingCatalog = [];
 let craftingInventory = null;
 let craftingBusy = false;
+let craftingCalculation = null;
 
 function craftingFormat(value) {
   return craftingNumber.format(value || 0);
@@ -200,32 +200,40 @@ function craftingRender(result) {
 
 async function craftingCalculate() {
   if (craftingBusy || !craftingInventory) return;
+  craftingCalculation?.abort();
   const quantity = craftingQuantity.valueAsNumber;
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 9999) {
+    craftingResults.hidden = true;
     craftingSetStatus("Choose an amount between 1 and 9,999.", true);
     return;
   }
-  craftingSetBusy(true);
+  const calculation = new AbortController();
+  craftingCalculation = calculation;
   craftingSetStatus("Updating the recipe…");
   try {
     const response = await fetch("/api/crafting/calculate", {
       method: "POST",
+      signal: calculation.signal,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ recipeId: craftingRecipe.value, quantity, inventory: craftingInventory }),
     });
     if (!response.ok) throw new Error((await response.text()).trim());
     const result = await response.json();
+    if (calculation.signal.aborted) return;
     craftingRender(result);
-    craftingSetStatus("Example inventory loaded — these values are for preview only.");
+    craftingSetStatus("");
   } catch (error) {
+    if (calculation.signal.aborted) return;
+    craftingResults.hidden = true;
     craftingSetStatus(error.message || "Could not calculate this recipe.", true);
   } finally {
-    craftingSetBusy(false);
+    if (craftingCalculation === calculation) craftingCalculation = null;
   }
 }
 
 async function craftingLoadExample() {
   if (craftingBusy) return;
+  craftingCalculation?.abort();
   craftingSetBusy(true);
   craftingSetStatus("Loading example inventory…");
   try {
@@ -255,15 +263,15 @@ craftingExample.addEventListener("click", craftingLoadExample);
 craftingRecipe.addEventListener("change", () => {
   if (craftingInventory) craftingCalculate();
 });
-craftingQuantity.addEventListener("change", () => {
+craftingQuantity.addEventListener("input", () => {
   if (craftingInventory) craftingCalculate();
 });
 document.getElementById("crafting-quantity-minus").addEventListener("click", () => {
-  craftingQuantity.value = Math.max(1, (craftingQuantity.valueAsNumber || 1) - 1);
+  craftingQuantity.value = Math.max(1, Math.min(9999, Math.trunc(craftingQuantity.valueAsNumber || 1) - 1));
   if (craftingInventory) craftingCalculate();
 });
 document.getElementById("crafting-quantity-plus").addEventListener("click", () => {
-  craftingQuantity.value = Math.min(9999, (craftingQuantity.valueAsNumber || 1) + 1);
+  craftingQuantity.value = Math.max(1, Math.min(9999, Math.trunc(craftingQuantity.valueAsNumber || 1) + 1));
   if (craftingInventory) craftingCalculate();
 });
 craftingScannedToggle.addEventListener("click", () => {

@@ -56,7 +56,8 @@
 }
 .crafting-amount button:hover:not(:disabled) { color: var(--accent); background: rgb(255 255 255 / 5%); }
 .crafting-amount input {
-  width: 48px;
+  flex: none;
+  inline-size: max(80px, 6ch);
   height: 36px;
   padding: 0 4px;
   border: 0;
@@ -66,6 +67,7 @@
   background: transparent;
   text-align: center;
   font-variant-numeric: tabular-nums;
+  appearance: textfield;
 }
 .crafting-amount input::-webkit-inner-spin-button, .crafting-amount input::-webkit-outer-spin-button { margin: 0; appearance: none; }
 .crafting-stage-note { margin: 0; }
