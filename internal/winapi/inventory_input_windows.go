@@ -12,10 +12,18 @@ var (
 )
 
 const (
-	mouseInput = 0
-	mouseDown  = 0x0002
-	mouseUp    = 0x0004
-	mouseWheel = 0x0800
+	mouseInput          = 0
+	mouseDown           = 0x0002
+	mouseUp             = 0x0004
+	mouseWheel          = 0x0800
+	mouseMove           = 0x0001
+	mouseMoveNoCoalesce = 0x2000
+	mouseVirtualDesktop = 0x4000
+	mouseAbsolute       = 0x8000
+	smVirtualX          = 76
+	smVirtualY          = 77
+	smVirtualWidth      = 78
+	smVirtualHeight     = 79
 )
 
 type mouseEvent struct {
@@ -63,8 +71,30 @@ func InventoryMouseWheel(delta int32) bool {
 	return sendMouseEvent(mouseWheel, delta)
 }
 
+// InventoryMouseMove отправляет событие движения в координатах всех мониторов.
+func InventoryMouseMove(pt POINT) bool {
+	metric := func(id uintptr) int64 {
+		n, _, _ := GetSystemMetrics.Call(id)
+		return int64(int32(n))
+	}
+	x, y := int64(pt.X)-metric(smVirtualX), int64(pt.Y)-metric(smVirtualY)
+	width, height := metric(smVirtualWidth), metric(smVirtualHeight)
+	if x < 0 || x >= width || y < 0 || y >= height {
+		return false
+	}
+	return submitMouseEvent(mouseEvent{
+		kind:  mouseInput,
+		x:     int32((2*x + 1) * 65536 / (2 * width)),
+		y:     int32((2*y + 1) * 65536 / (2 * height)),
+		flags: mouseMove | mouseMoveNoCoalesce | mouseVirtualDesktop | mouseAbsolute,
+	})
+}
+
 func sendMouseEvent(flags uint32, data int32) bool {
-	input := mouseEvent{kind: mouseInput, flags: flags, data: data}
+	return submitMouseEvent(mouseEvent{kind: mouseInput, flags: flags, data: data})
+}
+
+func submitMouseEvent(input mouseEvent) bool {
 	written, _, _ := sendInput.Call(1, uintptr(unsafe.Pointer(&input)), unsafe.Sizeof(input))
 	return written == 1
 }

@@ -71,6 +71,32 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 	}
 	tooltipMissing := errors.New("The Eggs/Items tooltip did not appear.")
 	var p panel
+	screenPoint := func(pt image.Point) winapi.POINT {
+		return winapi.POINT{X: rect.X + int32(pt.X), Y: rect.Y + int32(pt.Y)}
+	}
+	moveTo := func(pos winapi.POINT) error {
+		if !foreground(hwnd) || ctx.Err() != nil || winapi.EscapeHeld() {
+			return scanStopped()
+		}
+		if moved {
+			current, ok := winapi.CursorPosition()
+			if !ok || current != last {
+				return scanStopped()
+			}
+		}
+		if winapi.MouseTarget(pos) != hwnd || !winapi.InventoryMouseMove(pos) {
+			return errors.New("Could not move the cursor over the Roblox inventory.")
+		}
+		last, moved = pos, true
+		if !pause(ctx, 40*time.Millisecond) {
+			return scanStopped()
+		}
+		current, ok := winapi.CursorPosition()
+		if !ok || current != pos {
+			return errors.New("The cursor could not stay over the inventory. Release mouse lock or open the inventory and try again.")
+		}
+		return nil
+	}
 	touch := func(pt image.Point, wheel int32) error {
 		if !foreground(hwnd) || ctx.Err() != nil || winapi.EscapeHeld() {
 			return scanStopped()
@@ -81,20 +107,27 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 				return scanStopped()
 			}
 		}
-		pos := winapi.POINT{X: rect.X + int32(pt.X), Y: rect.Y + int32(pt.Y)}
+		pos := screenPoint(pt)
 		if pt.X < 0 || pt.Y < 0 || pt.X >= int(rect.W) || pt.Y >= int(rect.H) ||
 			winapi.MouseTarget(pos) != hwnd {
 			return errors.New("The Roblox inventory is covered by another window.")
 		}
-		if !moved || last != pos {
-			if !winapi.MoveCursor(pos) {
-				return errors.New("Could not move the cursor to the Roblox inventory.")
+		if wheel == 0 {
+			// Входим в значок справа, посылая несколько событий движения.
+			start := p.point(57, 27)
+			for step := 0; step <= 3; step++ {
+				approach := start.Add(pt.Sub(start).Mul(step).Div(3))
+				if err := moveTo(screenPoint(approach)); err != nil {
+					return err
+				}
 			}
-			last, moved = pos, true
-			// Roblox обрабатывает наведение и нажатие в разных кадрах.
 			const hoverDelay = 220 * time.Millisecond
 			if !pause(ctx, hoverDelay) {
 				return scanStopped()
+			}
+		} else if !moved || last != pos {
+			if err := moveTo(pos); err != nil {
+				return err
 			}
 		}
 		if !foreground(hwnd) || ctx.Err() != nil || winapi.EscapeHeld() {
