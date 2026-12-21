@@ -13,13 +13,15 @@ func TestBuffDetectionScreenshots(t *testing.T) {
 	for _, c := range []struct {
 		name                  string
 		red, focus, precision int
+		stinger               int
 		stacks                [3]int
 	}{
-		{"red-boost-partial.png", 9, 0, 0, [3]int{10, 0, 0}},
-		{"red-boost-five.png", 6, 0, 0, [3]int{5, 0, 0}},
-		{"focus-ten.png", 0, 8, 0, [3]int{0, 10, 0}},
-		{"precision-dark.png", 0, 0, 47, [3]int{0, 0, 7}},
-		{"purple-flame.png", 0, 0, 0, [3]int{}},
+		{"red-boost-partial.png", 9, 0, 0, 0, [3]int{10, 0, 0}},
+		{"red-boost-five.png", 6, 0, 0, 0, [3]int{5, 0, 0}},
+		{"focus-ten.png", 0, 8, 0, 0, [3]int{0, 10, 0}},
+		{"precision-dark.png", 0, 0, 47, 0, [3]int{0, 0, 7}},
+		{"purple-flame.png", 0, 0, 0, 0, [3]int{}},
+		{"stinger-partial.png", 0, 0, 0, 14, [3]int{}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			file, err := os.Open("testdata/" + c.name)
@@ -47,6 +49,35 @@ func TestBuffDetectionScreenshots(t *testing.T) {
 				}
 				if got := inventoryscan.ReadBuffStack(pixels, width, reading.tile); got != c.stacks[i] {
 					t.Errorf("buff %d stacks: got %d, want %d", i, got, c.stacks[i])
+				}
+			}
+			if got := detectStinger(pixels, width, height).seconds; got != c.stinger {
+				t.Errorf("Stinger: got %d, want %d", got, c.stinger)
+			}
+			if c.name == "stinger-partial.png" {
+				full := append([]uint32(nil), pixels...)
+				for y := 6; y < 25; y++ {
+					for x := 6; x < 44; x++ {
+						p := full[y*width+x]
+						if abs(int(p>>16&255)-134)+abs(int(p>>8&255)-98)+abs(int(p&255)-110) <= 12 {
+							full[y*width+x] = 0xea2223
+						}
+					}
+				}
+				if got := detectStinger(full, width, height).seconds; got != 30 {
+					t.Errorf("full fill Stinger: got %d, want 30", got)
+				}
+				// Моделируем остаток 6 пикселей заливки на тёмном фоне.
+				for y := 25; y < 38; y++ {
+					for x := 6; x < 44; x++ {
+						p := pixels[y*width+x]
+						if abs(int(p>>16&255)-234)+abs(int(p>>8&255)-34)+abs(int(p&255)-35) <= 16 {
+							pixels[y*width+x] = 0x3a0909
+						}
+					}
+				}
+				if got := detectStinger(pixels, width, height).seconds; got != 4 {
+					t.Errorf("low fill Stinger: got %d, want 4", got)
 				}
 			}
 			if c.name == "precision-dark.png" {

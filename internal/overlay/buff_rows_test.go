@@ -9,13 +9,13 @@ func TestVisibleBuffRows(t *testing.T) {
 	panel := appearance.BuffPanelSettings{Mode: appearance.BuffDynamic, Enabled: true, RedBoost: true, Focus: true, Precision: true}
 	for _, c := range []struct {
 		mode   string
-		timers [3]int
-		want   [3]bool
+		timers [appearance.BuffCount]int
+		want   [appearance.BuffCount]bool
 	}{
-		{appearance.BuffDynamic, [3]int{0, 0, 42}, [3]bool{false, false, true}},
-		{appearance.BuffDynamic, [3]int{12, 18, 0}, [3]bool{true, true, false}},
-		{appearance.BuffDynamic, [3]int{}, [3]bool{}},
-		{appearance.BuffChecklist, [3]int{}, [3]bool{true, true, true}},
+		{appearance.BuffDynamic, [appearance.BuffCount]int{0, 0, 42}, [appearance.BuffCount]bool{false, false, true}},
+		{appearance.BuffDynamic, [appearance.BuffCount]int{12, 18, 0}, [appearance.BuffCount]bool{true, true, false}},
+		{appearance.BuffDynamic, [appearance.BuffCount]int{}, [appearance.BuffCount]bool{}},
+		{appearance.BuffChecklist, [appearance.BuffCount]int{}, [appearance.BuffCount]bool{true, true, true}},
 	} {
 		panel.Mode = c.mode
 		if got := visibleBuffRows(panel, c.timers); got != c.want {
@@ -23,12 +23,23 @@ func TestVisibleBuffRows(t *testing.T) {
 		}
 	}
 	panel.RedBoost = false
-	if got := visibleBuffRows(panel, [3]int{15, 0, 0}); got != ([3]bool{false, true, true}) {
+	if got := visibleBuffRows(panel, [appearance.BuffCount]int{15, 0, 0}); got != ([appearance.BuffCount]bool{false, true, true}) {
 		t.Fatalf("white checklist: %v", got)
 	}
 	panel.Enabled = false
-	if got := visibleBuffRows(panel, [3]int{15, 20, 60}); got != ([3]bool{}) {
+	if got := visibleBuffRows(panel, [appearance.BuffCount]int{15, 20, 60}); got != ([appearance.BuffCount]bool{}) {
 		t.Fatalf("disabled: %v", got)
+	}
+	panel = appearance.BuffPanelSettings{Mode: appearance.BuffDynamic, Enabled: true, Stinger: true}
+	if got := visibleBuffRows(panel, [appearance.BuffCount]int{15, 20, 60, 14}); got != ([appearance.BuffCount]bool{false, false, false, true}) {
+		t.Fatalf("only Stinger selected: %v", got)
+	}
+	if got := visibleBuffRows(panel, [appearance.BuffCount]int{}); got != ([appearance.BuffCount]bool{}) {
+		t.Fatalf("inactive Stinger: %v", got)
+	}
+	panel.Mode = appearance.BuffChecklist
+	if got := visibleBuffRows(panel, [appearance.BuffCount]int{}); got != ([appearance.BuffCount]bool{false, false, false, true}) {
+		t.Fatalf("Stinger checklist: %v", got)
 	}
 }
 

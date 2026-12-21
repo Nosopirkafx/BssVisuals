@@ -74,6 +74,7 @@ function buffSettings() {
     redBoost: Boolean(state?.boostMode),
     focus: Boolean(state?.boostMode),
     precision: true,
+    stinger: false,
   };
 }
 
@@ -348,6 +349,7 @@ function updateHudPreviewGeometry() {
   const configured = buffChoices.some(choice => buffs[choice.dataset.buffChoice]);
   for (const row of hudBuffs.children) {
     row.hidden = configured ? !buffs[row.dataset.buff] : row.dataset.buff !== "precision";
+    if (!row.hasAttribute("data-stacks")) continue;
     const show = buffs.showStacks && !(buffs.hideMaxStacks && row.dataset.stacks === "10");
     row.querySelector(".hud-buff-separator").hidden = !show;
     row.querySelector(".hud-buff-stack").hidden = !show;

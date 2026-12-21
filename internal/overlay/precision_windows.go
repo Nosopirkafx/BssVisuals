@@ -28,6 +28,11 @@ var redBoostIcon []byte
 //go:embed focus_icon.png
 var focusIcon []byte
 
+//go:embed stinger_icon.png
+var stingerIcon []byte
+
+const stingerIndex = 3
+
 // RunPrecision показывает таймер на отдельном прозрачном слое.
 func RunPrecision(target uintptr, settings func() appearance.Watermark, warn func(), stop <-chan struct{}) {
 	runtime.LockOSThread()
@@ -43,8 +48,8 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 	defer winapi.ReleaseDC.Call(0, screen)
 
 	const boxW, boxH = appearance.BuffPanelWidth, appearance.BuffRowHeight
-	assets := [...][]byte{redBoostIcon, focusIcon, precisionIcon}
-	var icons [3]image.Image
+	assets := [...][]byte{redBoostIcon, focusIcon, precisionIcon, stingerIcon}
+	var icons [appearance.BuffCount]image.Image
 	for i, asset := range assets {
 		icon, err := png.Decode(bytes.NewReader(asset))
 		if err != nil {
@@ -52,12 +57,12 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 		}
 		icons[i] = icon
 	}
-	mask, maskBMP, maskOld, maskBits := newSurface(screen, boxW, boxH*3)
+	mask, maskBMP, maskOld, maskBits := newSurface(screen, boxW, boxH*appearance.BuffCount)
 	if maskBMP == 0 {
 		return
 	}
 	defer releaseSurface(mask, maskBMP, maskOld)
-	layer, layerBMP, layerOld, layerBits := newSurface(screen, boxW, boxH*3)
+	layer, layerBMP, layerOld, layerBits := newSurface(screen, boxW, boxH*appearance.BuffCount)
 	if layerBMP == 0 {
 		return
 	}
@@ -99,9 +104,9 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 	defer ticker.Stop()
 	var reminder precisionReminder
 	var lastStyle bool
-	var lastRows [3]bool
-	var lastTimers, lastStacks [3]int
-	var boostSamples [3]boostSample
+	var lastRows [appearance.BuffCount]bool
+	var lastTimers, lastStacks [appearance.BuffCount]int
+	var boostSamples [appearance.BuffCount]boostSample
 	var shown bool
 	var lastPosition winapi.POINT
 	for {
@@ -115,11 +120,11 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 		state := settings()
 		panel := state.EffectiveBuffPanel()
 		selected := panel.Selection()
-		var readings [3]buffReading
-		var stacks [3]int
-		if !panel.Enabled || selected == ([3]bool{}) {
+		var readings [appearance.BuffCount]buffReading
+		var stacks [appearance.BuffCount]int
+		if !panel.Enabled || selected == ([appearance.BuffCount]bool{}) {
 			reminder = precisionReminder{}
-			boostSamples = [3]boostSample{}
+			boostSamples = [appearance.BuffCount]boostSample{}
 			if shown {
 				winapi.ShowWindow.Call(window, winapi.SW_HIDE)
 				shown = false
@@ -153,9 +158,12 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 					if panel.Focus {
 						readings[1] = detectBoost(pixels, int(captureW), int(captureH), focusBoost)
 					}
+					if panel.Stinger {
+						readings[stingerIndex] = detectStinger(pixels, int(captureW), int(captureH))
+					}
 					if panel.ShowStacks {
 						for i, reading := range readings {
-							if reading.seconds > 0 {
+							if i != stingerIndex && reading.seconds > 0 {
 								stacks[i] = inventoryscan.ReadBuffStack(pixels, int(captureW), reading.tile)
 							}
 						}
@@ -165,11 +173,11 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 		}
 
 		now := time.Now()
-		var timers [3]int
+		var timers [appearance.BuffCount]int
 		for i := range timers {
 			if inGame && selected[i] {
 				timers[i] = boostSamples[i].update(readings[i].seconds, now)
-				stacks[i] = panel.DisplayStack(boostSamples[i].updateStack(stacks[i], panel.ShowStacks && timers[i] > 0, now))
+				stacks[i] = panel.DisplayStack(boostSamples[i].updateStack(stacks[i], i != stingerIndex && panel.ShowStacks && timers[i] > 0, now))
 			} else {
 				boostSamples[i] = boostSample{}
 			}
@@ -207,11 +215,11 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 		position := winapi.POINT{X: rect.X + x, Y: rect.Y + y}
 		if changed || !shown {
 			clear(unsafe.Slice((*uint32)(maskBits), boxW*boxH*rows))
-			names := [...]string{"Red Boost", "Focus", "Precision"}
-			durations := [...]int{redBoostDuration, focusDuration, 60}
-			var rowIcons [3]image.Image
-			var rowTimers, rowDurations [3]int
-			var rowStackBounds [3]image.Rectangle
+			names := [...]string{"Red Boost", "Focus", "Precision", "Stinger"}
+			durations := [...]int{redBoostDuration, focusDuration, 60, stingerDuration}
+			var rowIcons [appearance.BuffCount]image.Image
+			var rowTimers, rowDurations [appearance.BuffCount]int
+			var rowStackBounds [appearance.BuffCount]image.Rectangle
 			row := 0
 			for i, visible := range included {
 				if !visible {
@@ -299,6 +307,11 @@ func drawBoostPanel(maskBits, layerBits unsafe.Pointer, w, rowH int32, icons []i
 			progressColor = 0x9fe5a9
 			if bssStyle {
 				progressColor = 0x4c805a
+			}
+		case stingerDuration:
+			progressColor = 0xff8e85
+			if bssStyle {
+				progressColor = 0xaf4b44
 			}
 		default:
 			if bssStyle {

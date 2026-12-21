@@ -2,9 +2,9 @@ package overlay
 
 import "bssvisuals/internal/appearance"
 
-func visibleBuffRows(panel appearance.BuffPanelSettings, timers [3]int) [3]bool {
+func visibleBuffRows(panel appearance.BuffPanelSettings, timers [appearance.BuffCount]int) [appearance.BuffCount]bool {
 	if !panel.Enabled {
-		return [3]bool{}
+		return [appearance.BuffCount]bool{}
 	}
 	rows := panel.Selection()
 	if panel.Mode == appearance.BuffDynamic {
