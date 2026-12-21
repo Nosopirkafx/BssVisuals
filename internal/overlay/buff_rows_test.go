@@ -31,3 +31,23 @@ func TestVisibleBuffRows(t *testing.T) {
 		t.Fatalf("disabled: %v", got)
 	}
 }
+
+func TestDisplayStack(t *testing.T) {
+	for _, c := range []struct {
+		show, hideMax bool
+		count, want   int
+	}{
+		{false, false, 5, 0},
+		{false, true, 10, 0},
+		{true, false, 10, 10},
+		{true, true, 10, 0},
+		{true, true, 9, 9},
+		{true, true, 1, 1},
+		{true, false, 0, 0},
+	} {
+		panel := appearance.BuffPanelSettings{ShowStacks: c.show, HideMaxStacks: c.hideMax}
+		if got := panel.DisplayStack(c.count); got != c.want {
+			t.Errorf("show=%t hideMax=%t count=%d: got %d, want %d", c.show, c.hideMax, c.count, got, c.want)
+		}
+	}
+}

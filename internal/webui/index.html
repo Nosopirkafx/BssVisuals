@@ -169,7 +169,9 @@
           </div>
           <div id="hud-buff-anchor" class="hud-preview-anchor" role="button" tabindex="0" aria-label="Move buff panel">
             <div id="hud-buffs-preview" class="hud-buffs-preview">
-              <span data-buff="redBoost">Red Boost <b>‒</b></span><span data-buff="focus">Focus <b>‒</b></span><span data-buff="precision">Precision <b>‒</b></span>
+              <span data-buff="redBoost" data-stacks="5"><span>Red Boost<span class="hud-buff-separator" hidden> | </span><span class="hud-buff-stack" hidden>x5</span></span><b>‒</b></span>
+              <span data-buff="focus" data-stacks="10"><span>Focus<span class="hud-buff-separator" hidden> | </span><span class="hud-buff-stack" hidden>x10</span></span><b>‒</b></span>
+              <span data-buff="precision" data-stacks="7"><span>Precision<span class="hud-buff-separator" hidden> | </span><span class="hud-buff-stack" hidden>x7</span></span><b>‒</b></span>
             </div>
           </div>
         </div>
@@ -261,6 +263,10 @@
         <label class="setting">
           <strong>Show stacks</strong>
           <input id="buff-panel-stacks" type="checkbox" role="switch" disabled>
+        </label>
+        <label class="setting">
+          <strong>Hide stacks at x10</strong>
+          <input id="buff-panel-hide-max-stacks" type="checkbox" role="switch" disabled>
         </label>
         <fieldset class="buff-card">
           <legend>Display mode</legend>

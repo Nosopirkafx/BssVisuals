@@ -204,10 +204,12 @@ input[role="switch"]:checked::before { transform: translateX(18px); background: 
 .hud-axis-x { top: 0; bottom: 0; left: 50%; border-left: 1px dashed #ded9ce; }
 .hud-axis-y { left: 0; right: 0; top: 50%; border-top: 1px dashed #ded9ce; }
 .hud-buffs-preview { width: 172px; border-radius: 7px; background: #171820; color: #f5f2fa; font-size: 13px; overflow: hidden; }
-.hud-buffs-preview span { display: flex; align-items: center; justify-content: space-between; height: 30px; padding: 0 10px; }
-.hud-buffs-preview span + span { border-top: 1px solid #31333d; }
+.hud-buffs-preview > span { display: flex; align-items: center; justify-content: space-between; height: 30px; padding: 0 10px; }
+.hud-buffs-preview > span + span { border-top: 1px solid #31333d; }
+.hud-buffs-preview b, .hud-buff-stack { color: #e4caff; }
 .hud-buffs-preview.bss-style { background: #e9f3f5; color: #233440; }
-.hud-buffs-preview.bss-style span + span { border-color: #c3d4d7; }
+.hud-buffs-preview.bss-style > span + span { border-color: #c3d4d7; }
+.hud-buffs-preview.bss-style .hud-buff-stack { color: #ffe6a3; background: #526266; }
 .hud-buffs-preview.bss-style b { color: #ffe6a3; background: #526266; padding: 1px 5px; }
 .hud-position-cards { display: grid; gap: 16px; min-width: 0; }
 .hud-position-card {

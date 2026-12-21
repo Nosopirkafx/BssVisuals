@@ -169,7 +169,7 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 		for i := range timers {
 			if inGame && selected[i] {
 				timers[i] = boostSamples[i].update(readings[i].seconds, now)
-				stacks[i] = boostSamples[i].updateStack(stacks[i], panel.ShowStacks && timers[i] > 0, now)
+				stacks[i] = panel.DisplayStack(boostSamples[i].updateStack(stacks[i], panel.ShowStacks && timers[i] > 0, now))
 			} else {
 				boostSamples[i] = boostSample{}
 			}
@@ -210,7 +210,8 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 			names := [...]string{"Red Boost", "Focus", "Precision"}
 			durations := [...]int{redBoostDuration, focusDuration, 60}
 			var rowIcons [3]image.Image
-			var rowTimers, rowDurations, rowStacks [3]int
+			var rowTimers, rowDurations [3]int
+			var rowStackBounds [3]image.Rectangle
 			row := 0
 			for i, visible := range included {
 				if !visible {
@@ -221,20 +222,23 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 				if timers[i] > 0 {
 					value = fmt.Sprintf("%ds", timers[i])
 				}
-				label := names[i]
-				labelX, valueX := int32(29), int32(boxW-10)
+				valueX := int32(boxW - 10)
 				if stacks[i] > 0 {
-					label = fmt.Sprintf("%s / x%d", label, stacks[i])
-					labelX, valueX = 26, boxW-8
+					const labelX = int32(26)
+					prefix := names[i] + " | "
+					stackX := labelX + drawPrecisionText(mask, prefix, labelX, y, false)
+					stackWidth := drawPrecisionText(mask, fmt.Sprintf("x%d", stacks[i]), stackX, y, false)
+					rowStackBounds[row] = image.Rect(int(stackX), 4, int(stackX+stackWidth), 22)
+					valueX = boxW - 8
+				} else {
+					drawPrecisionText(mask, names[i], 29, y, false)
 				}
-				drawPrecisionText(mask, label, labelX, y, false)
 				drawPrecisionText(mask, value, valueX, y, true)
 				rowIcons[row], rowTimers[row], rowDurations[row] = icons[i], timers[i], durations[i]
-				rowStacks[row] = stacks[i]
 				row++
 			}
 			winapi.GdiFlush.Call()
-			drawBoostPanel(maskBits, layerBits, boxW, boxH, rowIcons[:rows], rowTimers[:rows], rowDurations[:rows], rowStacks[:rows], style)
+			drawBoostPanel(maskBits, layerBits, boxW, boxH, rowIcons[:rows], rowTimers[:rows], rowDurations[:rows], rowStackBounds[:rows], style)
 		}
 		if !shown || changed || position != lastPosition {
 			size := winapi.SIZE{CX: boxW, CY: int32(boxH * rows)}
@@ -261,18 +265,19 @@ func releaseSurface(dc, bitmap, previous uintptr) {
 	}
 }
 
-func drawPrecisionText(dc uintptr, text string, x, y int32, alignRight bool) {
+func drawPrecisionText(dc uintptr, text string, x, y int32, alignRight bool) int32 {
 	label := syscall.StringToUTF16(text)
 	length := uintptr(len(label) - 1)
+	var size winapi.SIZE
+	winapi.GetTextExtentPoint32W.Call(dc, uintptr(unsafe.Pointer(&label[0])), length, uintptr(unsafe.Pointer(&size)))
 	if alignRight {
-		var size winapi.SIZE
-		winapi.GetTextExtentPoint32W.Call(dc, uintptr(unsafe.Pointer(&label[0])), length, uintptr(unsafe.Pointer(&size)))
 		x -= size.CX
 	}
 	winapi.TextOutW.Call(dc, uintptr(x), uintptr(y), uintptr(unsafe.Pointer(&label[0])), length)
+	return size.CX
 }
 
-func drawBoostPanel(maskBits, layerBits unsafe.Pointer, w, rowH int32, icons []image.Image, timers, durations, stacks []int, bssStyle bool) {
+func drawBoostPanel(maskBits, layerBits unsafe.Pointer, w, rowH int32, icons []image.Image, timers, durations []int, stackBounds []image.Rectangle, bssStyle bool) {
 	h := rowH * int32(len(timers))
 	mask := unsafe.Slice((*uint32)(maskBits), int(w*h))
 	layer := unsafe.Slice((*uint32)(layerBits), int(w*h))
@@ -311,7 +316,7 @@ func drawBoostPanel(maskBits, layerBits unsafe.Pointer, w, rowH int32, icons []i
 		icon := icons[row]
 		bounds := icon.Bounds()
 		timerLeft := w - 66
-		if stacks[row] > 0 {
+		if !stackBounds[row].Empty() {
 			timerLeft = w - 38
 		}
 		for y := int32(0); y < rowH; y++ {
@@ -332,7 +337,7 @@ func drawBoostPanel(maskBits, layerBits unsafe.Pointer, w, rowH int32, icons []i
 					if x-10 < fillWidth {
 						background = progressColor
 					}
-				case x >= timerLeft && x < w-6 && y >= 4 && y < 22:
+				case (x >= timerLeft && x < w-6 && y >= 4 && y < 22) || image.Pt(int(x), int(y)).In(stackBounds[row]):
 					color = valueColor
 					if bssStyle {
 						background = 0x526266

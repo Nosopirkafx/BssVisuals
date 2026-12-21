@@ -6,12 +6,13 @@ const (
 )
 
 type BuffPanelSettings struct {
-	Mode       string `json:"mode"`
-	Enabled    bool   `json:"enabled"`
-	ShowStacks bool   `json:"showStacks"`
-	RedBoost   bool   `json:"redBoost"`
-	Focus      bool   `json:"focus"`
-	Precision  bool   `json:"precision"`
+	Mode          string `json:"mode"`
+	Enabled       bool   `json:"enabled"`
+	ShowStacks    bool   `json:"showStacks"`
+	HideMaxStacks bool   `json:"hideMaxStacks"`
+	RedBoost      bool   `json:"redBoost"`
+	Focus         bool   `json:"focus"`
+	Precision     bool   `json:"precision"`
 }
 
 func (p BuffPanelSettings) Valid() bool {
@@ -20,6 +21,13 @@ func (p BuffPanelSettings) Valid() bool {
 
 func (p BuffPanelSettings) Selection() [3]bool {
 	return [3]bool{p.RedBoost, p.Focus, p.Precision}
+}
+
+func (p BuffPanelSettings) DisplayStack(count int) int {
+	if !p.ShowStacks || (p.HideMaxStacks && count == 10) {
+		return 0
+	}
+	return count
 }
 
 func (w Watermark) EffectiveBuffPanel() BuffPanelSettings {
