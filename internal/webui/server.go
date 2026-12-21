@@ -55,7 +55,7 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 	mux := http.NewServeMux()
 	s.registerLibrary(mux, builtins, updates)
 	s.registerProfiles(mux, updates, openFolder)
-	s.registerCrafting(mux)
+	s.registerCrafting(mux, openFolder)
 	mux.HandleFunc("GET /blocks.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		io.WriteString(w, appearance.BlockRenderer)

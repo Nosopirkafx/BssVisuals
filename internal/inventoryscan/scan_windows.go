@@ -16,7 +16,10 @@ import (
 )
 
 // Scan работает с видимой панелью инвентаря в одном окне Roblox.
-func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
+func Scan(ctx context.Context, hwnd uintptr, configDir string) (counts map[string]int64, scanErr error) {
+	trace := startTrace(configDir)
+	defer func() { trace.finish(counts, scanErr) }()
+	trace.log("start: hwnd=%d", hwnd)
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	t, err := loadTemplates()
@@ -27,9 +30,11 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 	if err := awaitRoblox(ctx, hwnd); err != nil {
 		return nil, err
 	}
+	trace.log("Roblox focused")
 	ctx, cancel := context.WithTimeout(ctx, 55*time.Second)
 	defer cancel()
 	rect, ok := roblox.ClientRect(hwnd)
+	trace.log("client: %+v valid=%t", rect, ok)
 	if !ok || rect.W < 340 || rect.H < 380 {
 		return nil, errors.New("Make the Roblox window larger and try again.")
 	}
@@ -58,6 +63,7 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 	tooltipMissing := errors.New("The Eggs/Items tooltip did not appear.")
 	var p panel
 	const cursorDrift = 8
+	hoverVerified := false
 	screenPoint := func(pt image.Point) winapi.POINT {
 		return winapi.POINT{X: rect.X + int32(pt.X), Y: rect.Y + int32(pt.Y)}
 	}
@@ -80,9 +86,60 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 		}
 		current, ok := winapi.CursorPosition()
 		if !ok || !mouseNear(current, pos, cursorDrift) {
+			trace.log("cursor movement missed: expected=%+v observed=%+v valid=%t", pos, current, ok)
 			return errors.New("The cursor could not stay over the inventory. Release mouse lock or open the inventory and try again.")
 		}
 		return nil
+	}
+	approach := func(target image.Point) error {
+		current, ok := winapi.CursorPosition()
+		if !ok {
+			return scanStopped()
+		}
+		start := image.Pt(int(current.X-rect.X), int(current.Y-rect.Y))
+		if !start.In(image.Rect(0, 0, int(rect.W), int(rect.H))) {
+			start = p.point(57, 27)
+			if err := moveTo(screenPoint(start)); err != nil {
+				return err
+			}
+		}
+		delta := target.Sub(start)
+		steps := max(1, (max(abs(delta.X), abs(delta.Y))+23)/24)
+		for i := 1; i <= steps; i++ {
+			if err := moveTo(screenPoint(start.Add(delta.Mul(i).Div(steps)))); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	hoverToEgg := func(pt image.Point) error {
+		if err := approach(p.point(57, 27)); err != nil {
+			return err
+		}
+		if err := approach(pt); err != nil {
+			return err
+		}
+		if !pause(ctx, 220*time.Millisecond) {
+			return scanStopped()
+		}
+		for attempt := 0; attempt < 4; attempt++ {
+			hoverFrame, err := snapshot()
+			if err != nil {
+				return err
+			}
+			if p.hasEggTooltip(hoverFrame) {
+				hoverVerified = true
+				trace.log("Eggs/Items tooltip confirmed")
+				return nil
+			}
+			if attempt == 3 {
+				trace.frame("tooltip missing", hoverFrame, p)
+			}
+			if !pause(ctx, 110*time.Millisecond) {
+				return scanStopped()
+			}
+		}
+		return tooltipMissing
 	}
 	touch := func(pt image.Point, wheel int32) error {
 		if !foreground(hwnd) || ctx.Err() != nil || winapi.EscapeHeld() {
@@ -100,20 +157,11 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 			return errors.New("The Roblox inventory is covered by another window.")
 		}
 		if wheel == 0 {
-			// Входим в значок справа, посылая несколько событий движения.
-			start := p.point(57, 27)
-			for step := 0; step <= 3; step++ {
-				approach := start.Add(pt.Sub(start).Mul(step).Div(3))
-				if err := moveTo(screenPoint(approach)); err != nil {
-					return err
-				}
-			}
-			const hoverDelay = 220 * time.Millisecond
-			if !pause(ctx, hoverDelay) {
-				return scanStopped()
+			if err := hoverToEgg(pt); err != nil {
+				return err
 			}
 		} else if !moved || last != pos {
-			if err := moveTo(pos); err != nil {
+			if err := approach(pt); err != nil {
 				return err
 			}
 		}
@@ -126,30 +174,28 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 			return errors.New("The cursor could not stay over the inventory. Release mouse lock or open the inventory and try again.")
 		}
 		if wheel != 0 {
+			view, err := snapshot()
+			if err != nil {
+				return err
+			}
+			if !p.open(view) || !p.rowBand(view, int(current.Y-rect.Y)) {
+				trace.frame("scroll target not in inventory row", view, p)
+				return errors.New("Could not confirm the cursor is over an inventory row.")
+			}
 			if winapi.InventoryMouseWheel(wheel) {
 				return nil
 			}
 			return errors.New("Windows did not send the inventory input to Roblox.")
 		}
-		// Только свежая подсказка разрешает клик в окне игры.
-		confirmed := false
-		for attempt := 0; attempt < 4; attempt++ {
-			hoverFrame, err := snapshot()
-			if err != nil {
-				return err
-			}
-			if p.open(hoverFrame) {
-				return nil
-			}
-			if p.hasEggTooltip(hoverFrame) {
-				confirmed = true
-				break
-			}
-			if !pause(ctx, 110*time.Millisecond) {
-				return scanStopped()
-			}
+		// Проверяем свежий кадр непосредственно перед кликом.
+		hoverFrame, err := snapshot()
+		if err != nil {
+			return err
 		}
-		if !confirmed {
+		if p.open(hoverFrame) {
+			return nil
+		}
+		if !p.hasEggTooltip(hoverFrame) {
 			return tooltipMissing
 		}
 		current, cursorOK = winapi.CursorPosition()
@@ -187,8 +233,10 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 		}
 	}
 	if !ok {
+		trace.frame("no inventory anchor", frame, panel{})
 		return nil, errors.New("The Bee Swarm Simulator inventory icon was not found. Make sure the game is loaded.")
 	}
+	trace.frame("initial", frame, p)
 	if !p.point(322, 217).In(frame.Bounds()) {
 		return nil, errors.New("Make the Roblox window larger so the inventory fits.")
 	}
@@ -205,6 +253,7 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 						return frame, nil
 					}
 				}
+				trace.frame("panel not confirmed", frame, p)
 				return nil, nil
 			}
 			if !pause(ctx, 90*time.Millisecond) {
@@ -236,14 +285,35 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 			return nil, errors.New("Could not confirm the inventory panel after clicking its icon. Leave the inventory open and scan again.")
 		}
 		frame = opened
+		trace.frame("inventory opened", frame, p)
 	}
 
+	if !hoverVerified {
+		if err := hoverToEgg(p.point(30, 27)); err != nil {
+			return nil, err
+		}
+		frame, err = snapshot()
+		if err != nil {
+			return nil, err
+		}
+	}
 	// Прокрутка разрешена только в подтверждённой панели.
 	scroll := func(wheel int32) (*image.RGBA, error) {
 		if !p.open(frame) {
 			return nil, errors.New("The inventory is no longer visible.")
 		}
-		if err := touch(p.point(120, 194), wheel); err != nil {
+		trace.log("scroll: delta=%d", wheel)
+		if start, end, ok := p.thumb(frame); ok {
+			trace.log("scrollbar before: top=%d bottom=%d", start, end)
+		}
+		target := p.point(140, 194)
+		for y := target.Y; y < p.bottom(frame)-int(12*p.scale); y += 3 {
+			if p.rowBand(frame, y-10) && p.rowBand(frame, y) && p.rowBand(frame, y+10) {
+				target.Y = y
+				break
+			}
+		}
+		if err := touch(target, wheel); err != nil {
 			return nil, err
 		}
 		if !pause(ctx, 280*time.Millisecond) {
@@ -259,7 +329,10 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 	inventory := make(map[string]int64)
 	conflict := make(map[string]bool)
 	readFrame := func() {
-		for _, row := range p.rows(frame, t) {
+		trace.frame("read rows", frame, p)
+		rows := p.rows(frame, t)
+		trace.log("visible rows: %+v", rows)
+		for _, row := range rows {
 			if !row.read || conflict[row.item] {
 				continue
 			}
@@ -272,7 +345,8 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 		}
 	}
 	panelLost := errors.New("The inventory panel could no longer be confirmed after scrolling.")
-	for i := 0; i < 10; i++ {
+	topStill := 0
+	for i := 0; i < 40; i++ {
 		readFrame()
 		before := p.signature(frame)
 		frame, err = scroll(240)
@@ -283,7 +357,15 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 			return inventory, panelLost
 		}
 		if p.signature(frame) == before {
-			break
+			topStill++
+			if topStill >= 2 {
+				if start, _, known := p.thumb(frame); known && start > p.point(0, 90).Y {
+					return inventory, errors.New("The inventory did not scroll toward the top. See scan logs.")
+				}
+				break
+			}
+		} else {
+			topStill = 0
 		}
 	}
 
@@ -293,7 +375,13 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 			return inventory, panelLost
 		}
 		readFrame()
-		if len(inventory) == len(t.Names) || stationary >= 2 {
+		if stationary >= 2 {
+			if _, end, known := p.thumb(frame); known && end < p.bottom(frame)-int(24*p.scale) {
+				return inventory, errors.New("The inventory stopped scrolling before the bottom. See scan logs.")
+			}
+			break
+		}
+		if len(inventory) == len(t.Names) {
 			break
 		}
 		before := p.signature(frame)
@@ -309,6 +397,9 @@ func Scan(ctx context.Context, hwnd uintptr) (map[string]int64, error) {
 		} else {
 			stationary = 0
 		}
+	}
+	if len(inventory) == 0 {
+		return nil, errors.New("No inventory counts were recognized. Open scan logs to inspect the attempt.")
 	}
 	return inventory, nil
 }
@@ -406,7 +497,7 @@ func pause(ctx context.Context, delay time.Duration) bool {
 
 func (p panel) signature(im *image.RGBA) uint64 {
 	h := fnv.New64a()
-	box := p.box(98, 126, 303, 1500).Intersect(im.Bounds())
+	box := p.box(98, 72, 303, 1500).Intersect(im.Bounds())
 	box.Max.Y = min(box.Max.Y, p.bottom(im))
 	for y := box.Min.Y; y < box.Max.Y; y += 3 {
 		inList := p.rowBand(im, y)

@@ -4,6 +4,7 @@ const craftingRecipe = document.getElementById("crafting-recipe");
 const craftingQuantity = document.getElementById("crafting-quantity");
 const craftingExample = document.getElementById("crafting-example");
 const craftingScan = document.getElementById("crafting-scan");
+const craftingOpenLogs = document.getElementById("crafting-open-logs");
 const craftingScanReview = document.getElementById("crafting-scan-review");
 const craftingScanReviewItems = document.getElementById("crafting-scan-review-items");
 const craftingScanReviewNote = document.getElementById("crafting-scan-review-note");
@@ -30,6 +31,7 @@ let craftingCalculation = null;
 
 function craftingUpdateScanControls() {
   craftingScan.disabled = craftingBusy || !craftingCatalog.length;
+  craftingOpenLogs.disabled = craftingBusy;
   craftingEditInventory.disabled = craftingBusy || !craftingCatalog.length || !craftingScanReview.hidden;
   craftingUseSaved.disabled = craftingBusy;
   craftingUseSaved.hidden = !craftingSavedInventory || craftingInventory === craftingSavedInventory;
@@ -366,6 +368,18 @@ async function craftingLoadCatalog() {
 
 craftingExample.addEventListener("click", craftingLoadExample);
 craftingScan.addEventListener("click", craftingScanInventory);
+craftingOpenLogs.addEventListener("click", async () => {
+  try {
+    const response = await fetch("/api/crafting/open-scan-logs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    if (!response.ok) throw new Error((await response.text()).trim());
+  } catch (error) {
+    craftingSetStatus(error.message || "Could not open scan logs.", true);
+  }
+});
 craftingScanReview.addEventListener("submit", async event => {
   event.preventDefault();
   if (craftingBusy || craftingScanReview.hidden) return;

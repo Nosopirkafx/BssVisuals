@@ -110,7 +110,7 @@ func main() {
 	if settings != nil {
 		defer settings.Close()
 		settings.SetInventoryScanner(func(ctx context.Context) (map[string]int64, error) {
-			return inventoryscan.Scan(ctx, hwnd)
+			return inventoryscan.Scan(ctx, hwnd, configDir)
 		})
 		hudOptions.Watermark = settings.Watermark
 		stopPrecision := make(chan struct{})

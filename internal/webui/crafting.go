@@ -21,8 +21,20 @@ func (s *Session) SetInventoryScanner(scanner InventoryScanner) {
 	s.inventoryScanner = scanner
 }
 
-func (s *Session) registerCrafting(mux *http.ServeMux) {
+func (s *Session) registerCrafting(mux *http.ServeMux, openFolder func(string) bool) {
 	mux.HandleFunc("POST /api/crafting/scan", s.scanCraftingInventory)
+	mux.HandleFunc("POST /api/crafting/open-scan-logs", func(w http.ResponseWriter, r *http.Request) {
+		if s.configDir == "" || openFolder == nil {
+			http.Error(w, "The scan logs folder is unavailable.", http.StatusServiceUnavailable)
+			return
+		}
+		folder := filepath.Join(s.configDir, "CraftingScanLogs")
+		if err := os.MkdirAll(folder, 0700); err != nil || !openFolder(folder) {
+			http.Error(w, "Could not open the scan logs folder.", http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("GET /api/crafting/inventory", s.getCraftingInventory)
 	mux.HandleFunc("POST /api/crafting/inventory", s.saveCraftingInventory)
 	mux.HandleFunc("GET /api/crafting/catalog", func(w http.ResponseWriter, r *http.Request) {

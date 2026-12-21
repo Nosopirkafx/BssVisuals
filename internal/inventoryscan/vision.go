@@ -144,7 +144,7 @@ func (p panel) alignList(im *image.RGBA) panel {
 // зависит от цветов кнопок в шапке и от успешного чтения чисел.
 func (p panel) hasList(im *image.RGBA) bool {
 	matches := 0
-	for y := 126; y <= 360; y += 3 {
+	for y := 72; y <= 360; y += 3 {
 		if p.rowBand(im, p.point(0, y).Y) {
 			matches++
 		}
@@ -172,7 +172,7 @@ func (p panel) rowBand(im *image.RGBA, y int) bool {
 // Ищем нижнюю границу по фонам строк, чтобы ползунок и блики на
 // правой границе панели не обрезали список.
 func (p panel) bottom(im *image.RGBA) int {
-	top := p.point(0, 126).Y
+	top := p.point(0, 72).Y
 	bottom := top
 	for y := top; y < im.Bounds().Max.Y; y += 2 {
 		if p.rowBand(im, y) {
@@ -185,40 +185,58 @@ func (p panel) bottom(im *image.RGBA) int {
 	return min(bottom, im.Bounds().Max.Y)
 }
 
+// Ползунок нужен для различения края списка и несработавшей прокрутки.
+func (p panel) thumb(im *image.RGBA) (int, int, bool) {
+	x := p.point(314, 0).X
+	top, bottom := p.point(0, 72).Y, p.bottom(im)
+	bestStart, bestEnd, start := 0, 0, top
+	for y := top; y <= bottom; y++ {
+		r, g, b := rgb(im, x, y)
+		gray := min(r, g, b) >= 200 && max(r, g, b) <= 235 && max(r, g, b)-min(r, g, b) <= 25
+		if !gray || y == bottom {
+			if y-start > bestEnd-bestStart {
+				bestStart, bestEnd = start, y
+			}
+			start = y + 1
+		}
+	}
+	return bestStart, bestEnd, bestEnd-bestStart >= int(18*p.scale)
+}
+
 type visibleRow struct {
 	item  string
 	count int64
 	read  bool
+	y     int
 }
 
-// Строки начинаются после тёмного разделителя и имеют два светлых фона.
+// Начало строки определяем по переходу фоновой полосы и заголовку.
+// Шапка инвентаря прокручивается вместе со списком.
 func (p panel) rows(im *image.RGBA, t templates) []visibleRow {
-	bright := func(x, y int) bool {
-		r, g, b := rgb(im, x, y)
-		return r > 208 && g > 214 && b > 210 && max(r, g, b)-min(r, g, b) < 23
-	}
-	top := p.point(0, 126).Y
-	fullHeight := p.point(0, 76).Y - p.y
-	isBrightBand := func(y int) bool {
+	top := p.point(0, 72).Y
+	fullHeight := p.point(0, 79).Y - p.y
+	titleBand := func(y int) bool {
 		hits := 0
 		for _, x := range [...]int{101, 114, 281, 294, 302} {
-			if bright(p.point(x, 0).X, y) {
+			r, g, b := rgb(im, p.point(x, 0).X, y)
+			if abs(r-244)+abs(g-247)+abs(b-246) <= 23 {
 				hits++
 			}
 		}
-		return hits >= 3
+		return hits >= 2
+	}
+	leftBand := func(y int) bool {
+		r, g, b := rgb(im, p.point(3, 0).X, y)
+		return abs(r-212)+abs(g-221)+abs(b-218) <= 23
 	}
 	isStart := func(y int) bool {
-		return isBrightBand(y+1) && !isBrightBand(y-2) &&
-			isBrightBand(y+fullHeight-2)
+		return leftBand(y) && !leftBand(y-1) &&
+			titleBand(y+int(4*p.scale)) && leftBand(y+int(30*p.scale))
 	}
 	var result []visibleRow
 	bottom := p.bottom(im)
 	for y := top; y+fullHeight < bottom; y++ {
 		if !isStart(y) {
-			continue
-		}
-		if y > top && isStart(y-1) {
 			continue
 		}
 		row := panel{x: p.x, y: y, scale: p.scale}
@@ -227,8 +245,8 @@ func (p panel) rows(im *image.RGBA, t templates) []visibleRow {
 		if item != "" {
 			count, read = row.quantity(im, t, item)
 		}
-		result = append(result, visibleRow{item, count, read})
-		y += p.point(0, 77).Y - p.y
+		result = append(result, visibleRow{item, count, read, y})
+		y += fullHeight - 1
 	}
 	return result
 }
