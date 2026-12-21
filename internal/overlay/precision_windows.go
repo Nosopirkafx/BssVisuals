@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"math/rand/v2"
 	"runtime"
 	"syscall"
 	"time"
@@ -31,6 +32,24 @@ var focusIcon []byte
 //go:embed stinger_icon.png
 var stingerIcon []byte
 
+//go:embed bear_black_icon.png
+var bearBlackIcon []byte
+
+//go:embed bear_brown_icon.png
+var bearBrownIcon []byte
+
+//go:embed bear_panda_icon.png
+var bearPandaIcon []byte
+
+//go:embed bear_polar_icon.png
+var bearPolarIcon []byte
+
+//go:embed bear_mother_icon.png
+var bearMotherIcon []byte
+
+//go:embed bear_science_icon.png
+var bearScienceIcon []byte
+
 const stingerIndex = 3
 
 // RunPrecision показывает таймер на отдельном прозрачном слое.
@@ -48,8 +67,8 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 	defer winapi.ReleaseDC.Call(0, screen)
 
 	const boxW, boxH = appearance.BuffPanelWidth, appearance.BuffRowHeight
-	assets := [...][]byte{redBoostIcon, focusIcon, precisionIcon, stingerIcon}
-	var icons [appearance.BuffCount]image.Image
+	assets := [...][]byte{redBoostIcon, focusIcon, precisionIcon, stingerIcon, bearBlackIcon, bearBrownIcon, bearPandaIcon, bearPolarIcon, bearMotherIcon, bearScienceIcon}
+	var icons [maxBuffRows]image.Image
 	for i, asset := range assets {
 		icon, err := png.Decode(bytes.NewReader(asset))
 		if err != nil {
@@ -57,16 +76,20 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 		}
 		icons[i] = icon
 	}
-	mask, maskBMP, maskOld, maskBits := newSurface(screen, boxW, boxH*appearance.BuffCount)
+	mask, maskBMP, maskOld, maskBits := newSurface(screen, boxW, boxH*maxBuffRows)
 	if maskBMP == 0 {
 		return
 	}
 	defer releaseSurface(mask, maskBMP, maskOld)
-	layer, layerBMP, layerOld, layerBits := newSurface(screen, boxW, boxH*appearance.BuffCount)
+	layer, layerBMP, layerOld, layerBits := newSurface(screen, boxW, boxH*maxBuffRows)
 	if layerBMP == 0 {
 		return
 	}
 	defer releaseSurface(layer, layerBMP, layerOld)
+	var scaled, scaledBMP, scaledOld uintptr
+	var scaledBits unsafe.Pointer
+	var scaledW, scaledH int32
+	defer func() { releaseSurface(scaled, scaledBMP, scaledOld) }()
 
 	face, _ := syscall.UTF16PtrFromString("Segoe UI")
 	font, _, _ := winapi.CreateFontW.Call(
@@ -104,9 +127,12 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 	defer ticker.Stop()
 	var reminder precisionReminder
 	var lastStyle bool
-	var lastRows [appearance.BuffCount]bool
-	var lastTimers, lastStacks [appearance.BuffCount]int
-	var boostSamples [appearance.BuffCount]boostSample
+	var lastAccent uint32
+	var lastScale, lastOpacity int
+	var lastRows [maxBuffRows]bool
+	var lastTimers, lastStacks [maxBuffRows]int
+	var boostSamples [maxBuffRows]boostSample
+	morphPlaceholder := rand.IntN(morphCount)
 	var shown bool
 	var lastPosition winapi.POINT
 	for {
@@ -119,12 +145,12 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 		observed := false
 		state := settings()
 		panel := state.EffectiveBuffPanel()
-		selected := panel.Selection()
-		var readings [appearance.BuffCount]buffReading
-		var stacks [appearance.BuffCount]int
-		if !panel.Enabled || selected == ([appearance.BuffCount]bool{}) {
+		selected := selectedBuffRows(panel)
+		var readings [maxBuffRows]buffReading
+		var stacks [maxBuffRows]int
+		if !panel.Enabled || selected == ([maxBuffRows]bool{}) {
 			reminder = precisionReminder{}
-			boostSamples = [appearance.BuffCount]boostSample{}
+			boostSamples = [maxBuffRows]boostSample{}
 			if shown {
 				winapi.ShowWindow.Call(window, winapi.SW_HIDE)
 				shown = false
@@ -161,9 +187,13 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 					if panel.Stinger {
 						readings[stingerIndex] = detectStinger(pixels, int(captureW), int(captureH))
 					}
+					if panel.BearMorph {
+						morphs := detectBearMorphs(pixels, int(captureW), int(captureH))
+						copy(readings[firstMorphIndex:], morphs[:])
+					}
 					if panel.ShowStacks {
 						for i, reading := range readings {
-							if i != stingerIndex && reading.seconds > 0 {
+							if i < stingerIndex && reading.seconds > 0 {
 								stacks[i] = inventoryscan.ReadBuffStack(pixels, int(captureW), reading.tile)
 							}
 						}
@@ -173,11 +203,11 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 		}
 
 		now := time.Now()
-		var timers [appearance.BuffCount]int
+		var timers [maxBuffRows]int
 		for i := range timers {
 			if inGame && selected[i] {
 				timers[i] = boostSamples[i].update(readings[i].seconds, now)
-				stacks[i] = panel.DisplayStack(boostSamples[i].updateStack(stacks[i], i != stingerIndex && panel.ShowStacks && timers[i] > 0, now))
+				stacks[i] = panel.DisplayStack(boostSamples[i].updateStack(stacks[i], i < stingerIndex && panel.ShowStacks && timers[i] > 0, now))
 			} else {
 				boostSamples[i] = boostSample{}
 			}
@@ -187,7 +217,7 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 		} else if reminder.update(timers[2], observed, now) && warn != nil {
 			warn()
 		}
-		included := visibleBuffRows(panel, timers)
+		included := visibleBuffRows(panel, timers, morphPlaceholder)
 		rows := 0
 		for _, visible := range included {
 			if visible {
@@ -203,8 +233,15 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 		}
 
 		style := state.BSSStyle
-		changed := timers != lastTimers || stacks != lastStacks || style != lastStyle || included != lastRows
-		x, y, fits := appearance.HUDPlacement(state.BuffPosition, rect.W, rect.H, boxW, int32(boxH*rows), rect.W/2, rect.H/2)
+		accent := appearance.AccentRGB(state.Accent)
+		scale := state.BuffScale
+		if !appearance.ValidWatermarkScale(scale) {
+			scale = 100
+		}
+		opacity := state.BuffOpacity
+		drawW, drawH := scaledBuffSize(boxW, scale), scaledBuffSize(int32(boxH*rows), scale)
+		changed := timers != lastTimers || stacks != lastStacks || style != lastStyle || included != lastRows || accent != lastAccent || scale != lastScale || opacity != lastOpacity
+		x, y, fits := appearance.HUDPlacement(state.BuffPosition, rect.W, rect.H, drawW, drawH, rect.W/2, rect.H/2)
 		if !fits {
 			if shown {
 				winapi.ShowWindow.Call(window, winapi.SW_HIDE)
@@ -212,14 +249,29 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 			}
 			continue
 		}
+		if scale != 100 && (scaledW != drawW || scaledH != scaledBuffSize(boxH*maxBuffRows, scale) || scaledBMP == 0) {
+			releaseSurface(scaled, scaledBMP, scaledOld)
+			scaledW, scaledH = drawW, scaledBuffSize(boxH*maxBuffRows, scale)
+			scaled, scaledBMP, scaledOld, scaledBits = newSurface(screen, scaledW, scaledH)
+			if scaledBMP == 0 {
+				if shown {
+					winapi.ShowWindow.Call(window, winapi.SW_HIDE)
+					shown = false
+				}
+				continue
+			}
+		} else if scale == 100 && scaledBMP != 0 {
+			releaseSurface(scaled, scaledBMP, scaledOld)
+			scaledBMP = 0
+		}
 		position := winapi.POINT{X: rect.X + x, Y: rect.Y + y}
 		if changed || !shown {
 			clear(unsafe.Slice((*uint32)(maskBits), boxW*boxH*rows))
-			names := [...]string{"Red Boost", "Focus", "Precision", "Stinger"}
-			durations := [...]int{redBoostDuration, focusDuration, 60, stingerDuration}
-			var rowIcons [appearance.BuffCount]image.Image
-			var rowTimers, rowDurations [appearance.BuffCount]int
-			var rowStackBounds [appearance.BuffCount]image.Rectangle
+			names := [...]string{"Red Boost", "Focus", "Precision", "Stinger", "Black Bear", "Brown Bear", "Panda Bear", "Polar Bear", "Mother Bear", "Science Bear"}
+			durations := [...]int{redBoostDuration, focusDuration, 60, stingerDuration, bearMorphDuration, bearMorphDuration, bearMorphDuration, bearMorphDuration, bearMorphDuration, bearMorphDuration}
+			var rowIcons [maxBuffRows]image.Image
+			var rowTimers, rowDurations [maxBuffRows]int
+			var rowStackBounds [maxBuffRows]image.Rectangle
 			row := 0
 			for i, visible := range included {
 				if !visible {
@@ -227,35 +279,46 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 				}
 				y := int32(row*boxH + 5)
 				value := "Needed"
+				name := names[i]
 				if timers[i] > 0 {
 					value = fmt.Sprintf("%ds", timers[i])
+				} else if i >= firstMorphIndex {
+					name = "Bear Morph"
 				}
 				valueX := int32(boxW - 10)
 				if stacks[i] > 0 {
 					const labelX = int32(26)
-					prefix := names[i] + " | "
+					prefix := name + " | "
 					stackX := labelX + drawPrecisionText(mask, prefix, labelX, y, false)
 					stackWidth := drawPrecisionText(mask, fmt.Sprintf("x%d", stacks[i]), stackX, y, false)
 					rowStackBounds[row] = image.Rect(int(stackX), 4, int(stackX+stackWidth), 22)
 					valueX = boxW - 8
 				} else {
-					drawPrecisionText(mask, names[i], 29, y, false)
+					drawPrecisionText(mask, name, 29, y, false)
 				}
 				drawPrecisionText(mask, value, valueX, y, true)
 				rowIcons[row], rowTimers[row], rowDurations[row] = icons[i], timers[i], durations[i]
 				row++
 			}
 			winapi.GdiFlush.Call()
-			drawBoostPanel(maskBits, layerBits, boxW, boxH, rowIcons[:rows], rowTimers[:rows], rowDurations[:rows], rowStackBounds[:rows], style)
+			drawBoostPanel(maskBits, layerBits, boxW, boxH, rowIcons[:rows], rowTimers[:rows], rowDurations[:rows], rowStackBounds[:rows], style, accent)
+			if scale != 100 {
+				scalePanelPixels(unsafe.Slice((*uint32)(layerBits), boxW*boxH*rows), unsafe.Slice((*uint32)(scaledBits), int(drawW*drawH)), boxW, boxH*rows, int(drawW), int(drawH))
+			}
 		}
 		if !shown || changed || position != lastPosition {
-			size := winapi.SIZE{CX: boxW, CY: int32(boxH * rows)}
+			size := winapi.SIZE{CX: drawW, CY: drawH}
 			source := winapi.POINT{}
-			blend := winapi.BLENDFUNCTION{BlendOp: winapi.AC_SRC_OVER, SourceConstantAlpha: 255, AlphaFormat: winapi.AC_SRC_ALPHA}
+			blend := winapi.BLENDFUNCTION{BlendOp: winapi.AC_SRC_OVER, SourceConstantAlpha: appearance.OpacityAlpha(opacity), AlphaFormat: winapi.AC_SRC_ALPHA}
+			surface := layer
+			if scale != 100 {
+				surface = scaled
+			}
 			winapi.UpdateLayeredWindow.Call(window, screen, uintptr(unsafe.Pointer(&position)),
-				uintptr(unsafe.Pointer(&size)), layer, uintptr(unsafe.Pointer(&source)), 0,
+				uintptr(unsafe.Pointer(&size)), surface, uintptr(unsafe.Pointer(&source)), 0,
 				uintptr(unsafe.Pointer(&blend)), winapi.ULW_ALPHA)
 			lastStyle, lastPosition = style, position
+			lastAccent, lastScale, lastOpacity = accent, scale, opacity
 			lastRows, lastTimers, lastStacks = included, timers, stacks
 		}
 		if !shown {
@@ -285,18 +348,18 @@ func drawPrecisionText(dc uintptr, text string, x, y int32, alignRight bool) int
 	return size.CX
 }
 
-func drawBoostPanel(maskBits, layerBits unsafe.Pointer, w, rowH int32, icons []image.Image, timers, durations []int, stackBounds []image.Rectangle, bssStyle bool) {
+func drawBoostPanel(maskBits, layerBits unsafe.Pointer, w, rowH int32, icons []image.Image, timers, durations []int, stackBounds []image.Rectangle, bssStyle bool, accent uint32) {
 	h := rowH * int32(len(timers))
 	mask := unsafe.Slice((*uint32)(maskBits), int(w*h))
 	layer := unsafe.Slice((*uint32)(layerBits), int(w*h))
 	panel, divider, track := uint32(0x171820), uint32(0x31333d), uint32(0x333541)
-	name, timerColor, inactive := uint32(0xf5f2fa), uint32(0xe4caff), uint32(0xbab9c5)
+	name, inactive := uint32(0xf5f2fa), uint32(0xbab9c5)
 	if bssStyle {
 		panel, divider, track = 0xe9f3f5, 0xc3d4d7, 0xb9cbd0
-		name, timerColor, inactive = 0x233440, 0xffe6a3, 0xe0e8e9
+		name, inactive = 0x233440, 0xe0e8e9
 	}
 	for row, seconds := range timers {
-		progressColor := timerColor
+		progressColor := uint32(0xe4caff)
 		switch durations[row] {
 		case redBoostDuration:
 			progressColor = 0xff8e85
@@ -319,12 +382,9 @@ func drawBoostPanel(maskBits, layerBits unsafe.Pointer, w, rowH int32, icons []i
 			}
 		}
 		fillWidth := int32(seconds) * (w - 20) / int32(durations[row])
-		valueColor := timerColor
+		valueColor := accent
 		if seconds == 0 {
 			valueColor = inactive
-		}
-		if durations[row] == 60 && seconds > 0 && seconds <= precisionWarningSeconds {
-			valueColor = 0xffc867
 		}
 		icon := icons[row]
 		bounds := icon.Bounds()

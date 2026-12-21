@@ -188,7 +188,7 @@ func TestWatermarkSession(t *testing.T) {
 	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"buffPanel":{"mode":"invalid","enabled":true}}`); code != 400 {
 		t.Fatalf("invalid buff mode accepted: HTTP %d", code)
 	}
-	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"buffPanel":{"mode":"checklist","enabled":true,"showStacks":true,"hideMaxStacks":true,"focus":true,"precision":true,"stinger":true}}`); code != 200 {
+	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"buffPanel":{"mode":"checklist","enabled":true,"showStacks":true,"hideMaxStacks":true,"focus":true,"precision":true,"stinger":true,"bearMorph":true}}`); code != 200 {
 		t.Fatalf("White checklist rejected: HTTP %d", code)
 	}
 	if code, _ := request("POST", "/api/profiles/save", session.URL(), `{"name":"Farm.json"}`); code != 204 {
@@ -212,15 +212,15 @@ func TestWatermarkSession(t *testing.T) {
 	}
 	defer restarted.Close()
 	if state := restarted.Watermark(); !state.Visible || !state.Glow || state.Text != "Flower run" ||
-		state.Font != "segoe" || state.Accent != "mint" || state.Top != 74 || !state.Bottom || !state.BSSStyle || state.BuffPanel.Mode != "checklist" || !state.BuffPanel.Enabled || !state.BuffPanel.ShowStacks || !state.BuffPanel.HideMaxStacks || state.BuffPanel.RedBoost || !state.BuffPanel.Focus || !state.BuffPanel.Precision || !state.BuffPanel.Stinger || state.WatermarkPosition.X != 1000 || state.BuffPosition.Y != 630 || state.Scale != 117 || state.Sticker != image ||
+		state.Font != "segoe" || state.Accent != "mint" || state.Top != 74 || !state.Bottom || !state.BSSStyle || state.BuffPanel.Mode != "checklist" || !state.BuffPanel.Enabled || !state.BuffPanel.ShowStacks || !state.BuffPanel.HideMaxStacks || state.BuffPanel.RedBoost || !state.BuffPanel.Focus || !state.BuffPanel.Precision || !state.BuffPanel.Stinger || !state.BuffPanel.BearMorph || state.WatermarkPosition.X != 1000 || state.BuffPosition.Y != 630 || state.Scale != 117 || state.Sticker != image ||
 		strings.Join(state.Blocks, ",") != "clock,image,text,latency" {
 		t.Fatalf("wrong state after restart: %+v", state)
 	}
 	session = restarted
-	if code, _ := request("PUT", "/api/watermark", restarted.URL(), `{"buffPanel":{"mode":"checklist","enabled":true,"showStacks":false,"hideMaxStacks":false,"focus":true,"precision":true,"stinger":false}}`); code != 200 || restarted.Watermark().BuffPanel.ShowStacks || restarted.Watermark().BuffPanel.HideMaxStacks || restarted.Watermark().BuffPanel.Stinger {
+	if code, _ := request("PUT", "/api/watermark", restarted.URL(), `{"buffPanel":{"mode":"checklist","enabled":true,"showStacks":false,"hideMaxStacks":false,"focus":true,"precision":true,"stinger":false,"bearMorph":false}}`); code != 200 || restarted.Watermark().BuffPanel.ShowStacks || restarted.Watermark().BuffPanel.HideMaxStacks || restarted.Watermark().BuffPanel.Stinger || restarted.Watermark().BuffPanel.BearMorph {
 		t.Fatalf("could not disable stack display: HTTP %d", code)
 	}
-	if code, _ := request("POST", "/api/profiles/load", restarted.URL(), `{"name":"Farm.json"}`); code != 200 || !restarted.Watermark().BuffPanel.ShowStacks || !restarted.Watermark().BuffPanel.HideMaxStacks || !restarted.Watermark().BuffPanel.Stinger {
+	if code, _ := request("POST", "/api/profiles/load", restarted.URL(), `{"name":"Farm.json"}`); code != 200 || !restarted.Watermark().BuffPanel.ShowStacks || !restarted.Watermark().BuffPanel.HideMaxStacks || !restarted.Watermark().BuffPanel.Stinger || !restarted.Watermark().BuffPanel.BearMorph {
 		t.Fatalf("could not restore stack display profile: HTTP %d", code)
 	}
 	profile, err := os.ReadFile(filepath.Join(configDir, "Current.json"))

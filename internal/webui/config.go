@@ -36,6 +36,9 @@ type savedConfig struct {
 	Top               int32                        `json:"top"`
 	Bottom            bool                         `json:"bottom"`
 	Scale             int                          `json:"scale"`
+	Opacity           int                          `json:"opacity"`
+	BuffScale         int                          `json:"buffScale"`
+	BuffOpacity       int                          `json:"buffOpacity"`
 	Font              string                       `json:"font"`
 	BSSStyle          bool                         `json:"bssStyle"`
 	Accent            string                       `json:"accent"`
@@ -117,13 +120,15 @@ func (s *Session) loadConfig() error {
 }
 
 func decodeConfig(data []byte) (savedConfig, error) {
-	config := savedConfig{Scale: 100}
+	config := savedConfig{Scale: 100, Opacity: 100, BuffScale: 100, BuffOpacity: 100}
 	if err := json.Unmarshal(data, &config); err != nil {
 		return config, err
 	}
 	if config.Version != 1 || config.Blocks == nil || config.Images == nil ||
 		(config.BuffPanel.Mode != "" && !config.BuffPanel.Valid()) || !validBlocks(config.Blocks) || !validWatermarkText(config.Text) ||
-		!config.WatermarkPosition.Valid() || !config.BuffPosition.Valid() || !appearance.ValidWatermarkScale(config.Scale) || !appearance.ValidFont(config.Font) || !validAccent(config.Accent) {
+		!config.WatermarkPosition.Valid() || !config.BuffPosition.Valid() || !appearance.ValidWatermarkScale(config.Scale) ||
+		!appearance.ValidWatermarkScale(config.BuffScale) || !appearance.ValidOpacity(config.Opacity) || !appearance.ValidOpacity(config.BuffOpacity) ||
+		!appearance.ValidFont(config.Font) || !validAccent(config.Accent) {
 		return config, errors.New("invalid or unsupported configuration")
 	}
 	return config, nil
@@ -136,6 +141,9 @@ func (s *Session) applyAppearance(config savedConfig) {
 	s.watermark.WatermarkPosition = config.WatermarkPosition
 	s.watermark.BuffPosition = config.BuffPosition
 	s.watermark.Scale = config.Scale
+	s.watermark.Opacity = config.Opacity
+	s.watermark.BuffScale = config.BuffScale
+	s.watermark.BuffOpacity = config.BuffOpacity
 	s.watermark.Font = config.Font
 	s.watermark.BSSStyle = config.BSSStyle
 	s.watermark.Accent = config.Accent
@@ -157,6 +165,7 @@ func (s *Session) saveProfile(path string) error {
 	state := s.watermark
 	config := savedConfig{
 		Version: 1, WatermarkPosition: state.WatermarkPosition, BuffPosition: state.BuffPosition, Text: state.Text, Top: state.Top, Bottom: state.Bottom, Scale: state.Scale, Font: state.Font,
+		Opacity: state.Opacity, BuffScale: state.BuffScale, BuffOpacity: state.BuffOpacity,
 		BuffPanel: state.BuffPanel, BSSStyle: state.BSSStyle, Accent: state.Accent, Glow: state.Glow, Precision: state.Precision, BoostMode: state.BoostMode, Blocks: state.Blocks,
 		Images: make([]savedImage, 0, len(s.images)), Pinned: s.pinnedImage, NextID: s.nextImageID,
 	}

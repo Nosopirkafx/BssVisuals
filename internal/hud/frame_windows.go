@@ -10,7 +10,7 @@ import (
 )
 
 // paintFrame передаёт композитору премультиплицированные BGRA-пиксели.
-func paintFrame(hwnd uintptr, frame image.Image) bool {
+func paintFrame(hwnd uintptr, frame image.Image, opacity byte) bool {
 	bounds := frame.Bounds()
 	w, h := int32(bounds.Dx()), int32(bounds.Dy())
 	dc, _, _ := winapi.CreateCompatibleDC.Call(0)
@@ -38,7 +38,7 @@ func paintFrame(hwnd uintptr, frame image.Image) bool {
 	}
 	size := winapi.SIZE{CX: w, CY: h}
 	src := winapi.POINT{}
-	blend := winapi.BLENDFUNCTION{SourceConstantAlpha: 255, AlphaFormat: winapi.AC_SRC_ALPHA}
+	blend := winapi.BLENDFUNCTION{SourceConstantAlpha: opacity, AlphaFormat: winapi.AC_SRC_ALPHA}
 	ok, _, _ := winapi.UpdateLayeredWindow.Call(hwnd, 0, 0, uintptr(unsafe.Pointer(&size)),
 		dc, uintptr(unsafe.Pointer(&src)), 0, uintptr(unsafe.Pointer(&blend)), winapi.ULW_ALPHA)
 	return ok != 0

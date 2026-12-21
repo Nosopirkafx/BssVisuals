@@ -125,6 +125,8 @@
           </div>
           <label class="hud-size-label" for="watermark-scale">Size <output id="watermark-scale-value" for="watermark-scale">1.00×</output></label>
         <input id="watermark-scale" type="range" min="75" max="150" step="1" value="100" disabled>
+        <label class="hud-size-label" for="watermark-opacity">Opacity <output id="watermark-opacity-value" for="watermark-opacity">100%</output></label>
+        <input id="watermark-opacity" type="range" min="0" max="100" step="1" value="100" disabled>
         </form>
         <form class="hud-position-card watermark-form" data-hud-position="buffPosition" aria-labelledby="hud-buff-title">
           <h2 id="hud-buff-title">Buff panel</h2>
@@ -132,6 +134,10 @@
             <label>X <input name="x" type="number" step="1" min="0" max="1918" required disabled></label>
             <label>Y <input name="y" type="number" step="1" min="0" max="1078" required disabled></label>
           </div>
+          <label class="hud-size-label" for="buff-scale">Size <output id="buff-scale-value" for="buff-scale">1.00×</output></label>
+          <input id="buff-scale" type="range" min="75" max="150" step="1" value="100" disabled>
+          <label class="hud-size-label" for="buff-opacity">Opacity <output id="buff-opacity-value" for="buff-opacity">100%</output></label>
+          <input id="buff-opacity" type="range" min="0" max="100" step="1" value="100" disabled>
         </form>
       </div>
       <figure class="hud-preview">
@@ -173,6 +179,7 @@
               <span data-buff="focus" data-stacks="10"><span>Focus<span class="hud-buff-separator" hidden> | </span><span class="hud-buff-stack" hidden>x10</span></span><b>‒</b></span>
               <span data-buff="precision" data-stacks="7"><span>Precision<span class="hud-buff-separator" hidden> | </span><span class="hud-buff-stack" hidden>x7</span></span><b>‒</b></span>
               <span data-buff="stinger"><span>Stinger</span><b>‒</b></span>
+              <span data-buff="bearMorph"><span>Bear Morph</span><b>‒</b></span>
             </div>
           </div>
         </div>
@@ -286,10 +293,11 @@
             <button type="button" class="profile-action" data-buff-preset="red" disabled>Red preset</button>
             <button type="button" class="profile-action" data-buff-preset="white" disabled>White preset</button>
           </div>
-          <label class="buff-choice"><input type="checkbox" data-buff-choice="redBoost" disabled> Red Boost</label>
-          <label class="buff-choice"><input type="checkbox" data-buff-choice="focus" disabled> Focus</label>
-          <label class="buff-choice"><input type="checkbox" data-buff-choice="precision" disabled> Precision</label>
-          <label class="buff-choice"><input type="checkbox" data-buff-choice="stinger" disabled> Stinger</label>
+          <label class="buff-choice"><input type="checkbox" data-buff-choice="redBoost" disabled><img src="/buff-icons/red_boost_icon.png" alt=""> Red Boost</label>
+          <label class="buff-choice"><input type="checkbox" data-buff-choice="focus" disabled><img src="/buff-icons/focus_icon.png" alt=""> Focus</label>
+          <label class="buff-choice"><input type="checkbox" data-buff-choice="precision" disabled><img src="/buff-icons/precision_icon.png" alt=""> Precision</label>
+          <label class="buff-choice"><input type="checkbox" data-buff-choice="stinger" disabled><img src="/buff-icons/stinger_icon.png" alt=""> Stinger</label>
+          <label class="buff-choice"><input type="checkbox" data-buff-choice="bearMorph" disabled><span class="buff-choice-icons"><img src="/buff-icons/bear_black_icon.png" alt=""><img src="/buff-icons/bear_brown_icon.png" alt=""><img src="/buff-icons/bear_panda_icon.png" alt=""><img src="/buff-icons/bear_polar_icon.png" alt=""><img src="/buff-icons/bear_mother_icon.png" alt=""><img src="/buff-icons/bear_science_icon.png" alt=""></span> Bear Morph</label>
         </fieldset>
       </div>
     </section>

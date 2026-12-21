@@ -26,6 +26,9 @@ type Watermark struct {
 	Top               int32             `json:"top"`
 	Bottom            bool              `json:"bottom"`
 	Scale             int               `json:"scale"`
+	Opacity           int               `json:"opacity"`
+	BuffScale         int               `json:"buffScale"`
+	BuffOpacity       int               `json:"buffOpacity"`
 	Font              string            `json:"font"`
 	BSSStyle          bool              `json:"bssStyle"`
 	Accent            string            `json:"accent"`
@@ -39,6 +42,14 @@ type Watermark struct {
 
 func ValidWatermarkScale(scale int) bool {
 	return scale >= 75 && scale <= 150
+}
+
+func ValidOpacity(percent int) bool {
+	return percent >= 0 && percent <= 100
+}
+
+func OpacityAlpha(percent int) byte {
+	return byte((max(0, min(percent, 100))*255 + 50) / 100)
 }
 
 func DefaultBlocks() []string { return []string{"image", "text"} }

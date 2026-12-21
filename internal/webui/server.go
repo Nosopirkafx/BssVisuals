@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"strings"
@@ -17,7 +18,7 @@ import (
 	"bssvisuals/internal/appearance"
 )
 
-//go:embed index.html settings.css settings.js crafting.css crafting.js
+//go:embed index.html settings.css settings.js crafting.css crafting.js buff_icons/*.png
 var assets embed.FS
 
 type Session struct {
@@ -47,6 +48,7 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		configDir: configDir,
 		watermark: appearance.Watermark{
 			Visible: true, Text: appearance.WatermarkText, Top: top, Scale: 100,
+			Opacity: 100, BuffScale: 100, BuffOpacity: 100,
 			Font: appearance.FontInter, Accent: appearance.AccentHoney,
 			Blocks: appearance.DefaultBlocks(), Sticker: sticker, Started: time.Now().UnixMilli(),
 		},
@@ -98,6 +100,19 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		w.Header().Set("Content-Type", "image/webp")
 		w.Write(logo)
 	})
+	mux.HandleFunc("GET /buff-icons/{name}", func(w http.ResponseWriter, r *http.Request) {
+		name := r.PathValue("name")
+		if !strings.HasSuffix(name, ".png") || strings.ContainsAny(name, "/\\") {
+			http.NotFound(w, r)
+			return
+		}
+		path := "buff_icons/" + name
+		if info, err := fs.Stat(assets, path); err != nil || info.IsDir() {
+			http.NotFound(w, r)
+			return
+		}
+		http.ServeFileFS(w, r, assets, path)
+	})
 	mux.HandleFunc("GET /api/hud-layout", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
@@ -120,6 +135,9 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 			Top               *int32                        `json:"top"`
 			Bottom            *bool                         `json:"bottom"`
 			Scale             *int                          `json:"scale"`
+			Opacity           *int                          `json:"opacity"`
+			BuffScale         *int                          `json:"buffScale"`
+			BuffOpacity       *int                          `json:"buffOpacity"`
 			Font              *string                       `json:"font"`
 			BSSStyle          *bool                         `json:"bssStyle"`
 			Accent            *string                       `json:"accent"`
@@ -131,7 +149,7 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 		decoder.DisallowUnknownFields()
 		if decoder.Decode(&change) != nil || decoder.Decode(new(any)) != io.EOF ||
-			(change.BuffPanel == nil && change.WatermarkPosition == nil && change.BuffPosition == nil && change.Visible == nil && change.Text == nil && change.Top == nil && change.Bottom == nil && change.Scale == nil && change.Font == nil && change.BSSStyle == nil && change.Accent == nil && change.Glow == nil && change.Blocks == nil && change.Precision == nil && change.BoostMode == nil) {
+			(change.BuffPanel == nil && change.WatermarkPosition == nil && change.BuffPosition == nil && change.Visible == nil && change.Text == nil && change.Top == nil && change.Bottom == nil && change.Scale == nil && change.Opacity == nil && change.BuffScale == nil && change.BuffOpacity == nil && change.Font == nil && change.BSSStyle == nil && change.Accent == nil && change.Glow == nil && change.Blocks == nil && change.Precision == nil && change.BoostMode == nil) {
 			http.Error(w, "Invalid watermark setting", http.StatusBadRequest)
 			return
 		}
@@ -153,6 +171,14 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		}
 		if change.Scale != nil && !appearance.ValidWatermarkScale(*change.Scale) {
 			http.Error(w, "Unknown watermark scale", http.StatusBadRequest)
+			return
+		}
+		if change.BuffScale != nil && !appearance.ValidWatermarkScale(*change.BuffScale) {
+			http.Error(w, "Unknown buff panel scale", http.StatusBadRequest)
+			return
+		}
+		if (change.Opacity != nil && !appearance.ValidOpacity(*change.Opacity)) || (change.BuffOpacity != nil && !appearance.ValidOpacity(*change.BuffOpacity)) {
+			http.Error(w, "Use opacity between 0 and 100 percent", http.StatusBadRequest)
 			return
 		}
 		if change.Font != nil {
@@ -201,6 +227,15 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		if change.Scale != nil {
 			s.watermark.Scale = *change.Scale
 		}
+		if change.Opacity != nil {
+			s.watermark.Opacity = *change.Opacity
+		}
+		if change.BuffScale != nil {
+			s.watermark.BuffScale = *change.BuffScale
+		}
+		if change.BuffOpacity != nil {
+			s.watermark.BuffOpacity = *change.BuffOpacity
+		}
 		if change.Font != nil {
 			s.watermark.Font = *change.Font
 		}
@@ -222,7 +257,7 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		if change.Blocks != nil {
 			s.watermark.Blocks = *change.Blocks
 		}
-		if change.BuffPanel != nil || change.WatermarkPosition != nil || change.BuffPosition != nil || change.Text != nil || change.Top != nil || change.Bottom != nil || change.Scale != nil || change.Font != nil || change.BSSStyle != nil || change.Accent != nil || change.Glow != nil || change.Blocks != nil || change.Precision != nil || change.BoostMode != nil {
+		if change.BuffPanel != nil || change.WatermarkPosition != nil || change.BuffPosition != nil || change.Text != nil || change.Top != nil || change.Bottom != nil || change.Scale != nil || change.Opacity != nil || change.BuffScale != nil || change.BuffOpacity != nil || change.Font != nil || change.BSSStyle != nil || change.Accent != nil || change.Glow != nil || change.Blocks != nil || change.Precision != nil || change.BoostMode != nil {
 			if err := s.saveConfig(); err != nil {
 				s.watermark = previous
 				s.mu.Unlock()

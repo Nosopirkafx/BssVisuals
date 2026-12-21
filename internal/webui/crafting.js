@@ -30,6 +30,10 @@ let craftingBusy = false;
 let craftingCalculation = null;
 
 function craftingUpdateScanControls() {
+  const quantityDisabled = craftingBusy || !craftingCatalog.length || !craftingRecipe.value;
+  craftingQuantity.disabled = quantityDisabled;
+  document.getElementById("crafting-quantity-minus").disabled = quantityDisabled;
+  document.getElementById("crafting-quantity-plus").disabled = quantityDisabled;
   craftingScan.disabled = craftingBusy || !craftingCatalog.length;
   craftingOpenLogs.disabled = craftingBusy;
   craftingEditInventory.disabled = craftingBusy || !craftingCatalog.length || !craftingScanReview.hidden;
@@ -54,9 +58,6 @@ function craftingSetStatus(message, error = false) {
 function craftingSetBusy(value) {
   craftingBusy = value;
   craftingRecipe.disabled = value || !craftingCatalog.length;
-  craftingQuantity.disabled = value || !craftingCatalog.length;
-  document.getElementById("crafting-quantity-minus").disabled = value || !craftingCatalog.length;
-  document.getElementById("crafting-quantity-plus").disabled = value || !craftingCatalog.length;
   craftingExample.disabled = value || !craftingCatalog.length;
   craftingUpdateScanControls();
 }
@@ -74,6 +75,10 @@ function craftingPopulateCatalog() {
     if (craftingMaterials.has(recipe.id)) craftingMaterials.set(recipe.id, recipe.name);
   }
   craftingRecipe.replaceChildren();
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "Select a recipe";
+  craftingRecipe.append(placeholder);
   for (const category of craftingCategoryOrder) {
     const recipes = grouped.get(category);
     if (!recipes?.length) continue;
@@ -88,9 +93,7 @@ function craftingPopulateCatalog() {
     }
     craftingRecipe.append(group);
   }
-  craftingRecipe.value = craftingCatalog.some(recipe => recipe.id === "coconut_canister")
-    ? "coconut_canister"
-    : craftingCatalog[0]?.id || "";
+  craftingRecipe.value = "";
 }
 
 function craftingIcon(item, alt = "") {
@@ -262,8 +265,9 @@ function craftingOpenEditor(counts, message) {
 async function craftingCalculate() {
   if (craftingBusy) return;
   craftingCalculation?.abort();
+  const recipeId = craftingRecipe.value;
   const inventory = craftingInventory;
-  if (!inventory) {
+  if (!recipeId || !inventory) {
     craftingResults.hidden = true;
     craftingSetStatus("");
     return;
@@ -282,7 +286,7 @@ async function craftingCalculate() {
       method: "POST",
       signal: calculation.signal,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ recipeId: craftingRecipe.value, quantity, inventory }),
+      body: JSON.stringify({ recipeId, quantity, inventory }),
     });
     if (!response.ok) throw new Error((await response.text()).trim());
     const result = await response.json();
@@ -357,7 +361,7 @@ async function craftingLoadCatalog() {
     craftingSavedInventory = await saved.json();
     craftingInventory = craftingSavedInventory;
     craftingSetBusy(false);
-    craftingRenderInventory(Boolean(craftingSavedInventory));
+    craftingRenderInventory(true);
     await craftingCalculate();
   } catch (error) {
     craftingSetBusy(false);

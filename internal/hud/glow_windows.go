@@ -19,8 +19,9 @@ type glowWindow struct {
 	rect  roblox.Rect
 	color uint32
 
-	shown bool
-	level uint32
+	shown   bool
+	level   uint32
+	opacity byte
 }
 
 func newLayerWindow(name string) uintptr {
@@ -32,7 +33,7 @@ func newLayerWindow(name string) uintptr {
 	return hwnd
 }
 
-func (g *glowWindow) update(hud uintptr, rect roblox.Rect, visible bool, color uint32) {
+func (g *glowWindow) update(hud uintptr, rect roblox.Rect, visible bool, color uint32, opacity byte) {
 	if g.hwnd == 0 {
 		return
 	}
@@ -48,8 +49,8 @@ func (g *glowWindow) update(hud uintptr, rect roblox.Rect, visible bool, color u
 	const period = 4 * time.Second
 	phase := float64(time.Now().UnixNano()%int64(period)) / float64(period)
 	level := 112 + 4*uint32(math.Round(1+math.Cos(2*math.Pi*phase)))
-	if g.rect.W != rect.W || g.rect.H != rect.H || g.color != color || g.level != level {
-		if !paintGlow(g.hwnd, rect.W, rect.H, color, level) {
+	if g.rect.W != rect.W || g.rect.H != rect.H || g.color != color || g.level != level || g.opacity != opacity {
+		if !paintGlow(g.hwnd, rect.W, rect.H, color, level, opacity) {
 			return
 		}
 	}
@@ -58,10 +59,10 @@ func (g *glowWindow) update(hud uintptr, rect roblox.Rect, visible bool, color u
 		winapi.SetWindowPos.Call(g.hwnd, hud, uintptr(rect.X-glowSpread), uintptr(rect.Y-glowSpread),
 			0, 0, winapi.SWP_NOSIZE|winapi.SWP_NOACTIVATE|winapi.SWP_SHOWWINDOW)
 	}
-	g.rect, g.color, g.level, g.shown = rect, color, level, true
+	g.rect, g.color, g.level, g.opacity, g.shown = rect, color, level, opacity, true
 }
 
-func paintGlow(hwnd uintptr, width, height int32, color, level uint32) bool {
+func paintGlow(hwnd uintptr, width, height int32, color, level uint32, opacity byte) bool {
 	dc, _, _ := winapi.CreateCompatibleDC.Call(0)
 	if dc == 0 {
 		return false
@@ -105,7 +106,7 @@ func paintGlow(hwnd uintptr, width, height int32, color, level uint32) bool {
 
 	size := winapi.SIZE{CX: w, CY: h}
 	src := winapi.POINT{}
-	blend := winapi.BLENDFUNCTION{SourceConstantAlpha: 255, AlphaFormat: winapi.AC_SRC_ALPHA}
+	blend := winapi.BLENDFUNCTION{SourceConstantAlpha: opacity, AlphaFormat: winapi.AC_SRC_ALPHA}
 	ok, _, _ := winapi.UpdateLayeredWindow.Call(hwnd, 0, 0, uintptr(unsafe.Pointer(&size)),
 		dc, uintptr(unsafe.Pointer(&src)), 0, uintptr(unsafe.Pointer(&blend)), winapi.ULW_ALPHA)
 	return ok != 0

@@ -247,12 +247,13 @@ func track(opts Options, hwnd uintptr, st *frameState, ready, stop, frameUpdates
 	defer ticker.Stop()
 	var last roblox.Rect
 	var lastFrame image.Image
+	var lastOpacity byte
 	shown := false
 	var lastAppearance appearance.Watermark
 	var lastReminder bool
 
 	for {
-		settings := appearance.Watermark{Visible: true, Text: appearance.WatermarkText, Top: opts.Top, Scale: 100, Font: appearance.FontInter,
+		settings := appearance.Watermark{Visible: true, Text: appearance.WatermarkText, Top: opts.Top, Scale: 100, Opacity: 100, BuffScale: 100, BuffOpacity: 100, Font: appearance.FontInter,
 			Blocks: appearance.DefaultBlocks(), Sticker: opts.Sticker}
 		if opts.Watermark != nil {
 			settings = opts.Watermark()
@@ -297,9 +298,11 @@ func track(opts Options, hwnd uintptr, st *frameState, ready, stop, frameUpdates
 			next.X = (int32(sw) - w) / 2
 		}
 
-		if visible && frame != lastFrame {
-			if paintFrame(hwnd, frame) {
+		opacity := appearance.OpacityAlpha(settings.Opacity)
+		if visible && (frame != lastFrame || opacity != lastOpacity) {
+			if paintFrame(hwnd, frame, opacity) {
 				lastFrame = frame
+				lastOpacity = opacity
 			} else {
 				visible = false
 			}
@@ -321,7 +324,7 @@ func track(opts Options, hwnd uintptr, st *frameState, ready, stop, frameUpdates
 			shown = false
 		}
 
-		glow.update(hwnd, next, shown && settings.Glow && !settings.BSSStyle, appearance.AccentRGB(settings.Accent))
+		glow.update(hwnd, next, shown && settings.Glow && !settings.BSSStyle, appearance.AccentRGB(settings.Accent), opacity)
 
 		select {
 		case <-stop:

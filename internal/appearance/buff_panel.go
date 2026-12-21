@@ -3,7 +3,7 @@ package appearance
 const (
 	BuffDynamic   = "dynamic"
 	BuffChecklist = "checklist"
-	BuffCount     = 4
+	BuffCount     = 5
 )
 
 type BuffPanelSettings struct {
@@ -15,6 +15,7 @@ type BuffPanelSettings struct {
 	Focus         bool   `json:"focus"`
 	Precision     bool   `json:"precision"`
 	Stinger       bool   `json:"stinger"`
+	BearMorph     bool   `json:"bearMorph"`
 }
 
 func (p BuffPanelSettings) Valid() bool {
@@ -22,7 +23,7 @@ func (p BuffPanelSettings) Valid() bool {
 }
 
 func (p BuffPanelSettings) Selection() [BuffCount]bool {
-	return [BuffCount]bool{p.RedBoost, p.Focus, p.Precision, p.Stinger}
+	return [BuffCount]bool{p.RedBoost, p.Focus, p.Precision, p.Stinger, p.BearMorph}
 }
 
 func (p BuffPanelSettings) DisplayStack(count int) int {

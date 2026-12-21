@@ -75,6 +75,7 @@ function buffSettings() {
     focus: Boolean(state?.boostMode),
     precision: true,
     stinger: false,
+    bearMorph: false,
   };
 }
 
@@ -89,6 +90,12 @@ const accent = document.getElementById("visual-accent");
 const text = document.getElementById("watermark-text");
 const scale = document.getElementById("watermark-scale");
 const scaleValue = document.getElementById("watermark-scale-value");
+const watermarkOpacity = document.getElementById("watermark-opacity");
+const watermarkOpacityValue = document.getElementById("watermark-opacity-value");
+const buffScale = document.getElementById("buff-scale");
+const buffScaleValue = document.getElementById("buff-scale-value");
+const buffOpacity = document.getElementById("buff-opacity");
+const buffOpacityValue = document.getElementById("buff-opacity-value");
 const hudScene = document.getElementById("hud-scene");
 const hudWatermark = document.getElementById("hud-watermark");
 const hudAnchor = hudWatermark.parentElement;
@@ -269,7 +276,8 @@ async function loadLibrary(change, remove) {
 function overlaySize(key) {
   const anchor = hudAnchors[key];
   if (key === "buffPosition") {
-    return { w: hudReference.buffWidth, h: hudReference.buffRowHeight * Math.max(1, [...hudBuffs.children].filter(row => !row.hidden).length) };
+    const scaleFactor = buffScale.valueAsNumber / 100;
+    return { w: Math.round(hudReference.buffWidth * scaleFactor), h: Math.round(hudReference.buffRowHeight * Math.max(1, [...hudBuffs.children].filter(row => !row.hidden).length) * scaleFactor) };
   }
   return { w: anchor.offsetWidth || 172, h: anchor.offsetHeight || 38 };
 }
@@ -344,6 +352,15 @@ function updateHudPreviewGeometry() {
   scaleValue.value = (size / 100).toFixed(2) + "×";
   scale.setAttribute("aria-valuetext", size + "%");
   watermark.style.zoom = hudWatermark.style.zoom = size / 100;
+  watermarkOpacityValue.value = watermarkOpacity.value + "%";
+  watermarkOpacity.setAttribute("aria-valuetext", watermarkOpacity.value + "%");
+  watermark.style.opacity = hudWatermark.style.opacity = watermarkOpacity.valueAsNumber / 100;
+  buffScaleValue.value = (buffScale.valueAsNumber / 100).toFixed(2) + "×";
+  buffScale.setAttribute("aria-valuetext", buffScale.value + "%");
+  hudBuffs.style.zoom = buffScale.valueAsNumber / 100;
+  buffOpacityValue.value = buffOpacity.value + "%";
+  buffOpacity.setAttribute("aria-valuetext", buffOpacity.value + "%");
+  hudBuffs.style.opacity = buffOpacity.valueAsNumber / 100;
   hudBuffs.classList.toggle("bss-style", Boolean(state?.bssStyle));
   const buffs = buffSettings();
   const configured = buffChoices.some(choice => buffs[choice.dataset.buffChoice]);
@@ -503,10 +520,13 @@ function preview() {
   for (const mode of buffModes) mode.checked = mode.value === buffs.mode;
   for (const choice of buffChoices) choice.checked = buffs[choice.dataset.buffChoice];
   for (const preset of buffPresets) {
-    preset.setAttribute("aria-pressed", String(buffs.focus && buffs.precision &&
+    preset.setAttribute("aria-pressed", String(buffs.focus && buffs.precision && buffs.stinger && buffs.bearMorph &&
       buffs.redBoost === (preset.dataset.buffPreset === "red")));
   }
   scale.value = state?.scale ?? 100;
+  watermarkOpacity.value = state?.opacity ?? 100;
+  buffScale.value = state?.buffScale ?? 100;
+  buffOpacity.value = state?.buffOpacity ?? 100;
   for (const surface of [watermark, hudWatermark]) {
     surface.classList.toggle("bss-style", Boolean(state?.bssStyle));
     surface.dataset.glow = String(state?.glow || false);
@@ -527,7 +547,7 @@ function setFields() {
 function setBusy(value) {
   busy = value;
   setHudEditorDisabled(value);
-  for (const control of [toggle, glow, buffEnabled, buffStacks, ...buffModes, ...buffChoices, ...buffPresets, font, accent, hudStyle, exit, blockKind, scale]) {
+  for (const control of [toggle, glow, buffEnabled, buffStacks, ...buffModes, ...buffChoices, ...buffPresets, font, accent, hudStyle, exit, blockKind, scale, watermarkOpacity, buffScale, buffOpacity]) {
     control.disabled = value || exited;
   }
   accent.disabled = value || exited || !state || state.bssStyle;
@@ -662,7 +682,7 @@ for (const choice of buffChoices) {
 }
 for (const preset of buffPresets) {
   preset.addEventListener("click", () => changeBuffSettings({
-    redBoost: preset.dataset.buffPreset === "red", focus: true, precision: true,
+    redBoost: preset.dataset.buffPreset === "red", focus: true, precision: true, stinger: true, bearMorph: true,
   }));
 }
 generalForm.addEventListener("submit", (event) => event.preventDefault());
@@ -676,6 +696,10 @@ text.addEventListener("input", () => {
 });
 scale.addEventListener("input", updateHudPreviewGeometry);
 scale.addEventListener("change", () => update({ scale: Number(scale.value) }));
+for (const [control, field] of [[watermarkOpacity, "opacity"], [buffScale, "buffScale"], [buffOpacity, "buffOpacity"]]) {
+  control.addEventListener("input", updateHudPreviewGeometry);
+  control.addEventListener("change", () => update({ [field]: control.valueAsNumber }));
+}
 form.addEventListener("submit", (event) => event.preventDefault());
 
 exit.addEventListener("click", async () => {
