@@ -51,15 +51,31 @@ func precisionShape(pixels []uint32, stride, x, y, size int) bool {
 		p := pixels[(y+size*dy/100)*stride+x+size*dx/100]
 		return (int(p>>16&255)*3 + int(p>>8&255)*6 + int(p&255)) / 10
 	}
+	// На чёрном фоне незаполненная часть плитки тоже тёмная. Порог
+	// контраста уменьшается вместе с яркостью, сохраняя проверку формы.
+	contrast := func(dark, light, normal int) bool {
+		threshold := normal
+		if light < 60 {
+			threshold = min(normal, max(3, light/6))
+		}
+		return dark+threshold < light
+	}
 	// Счётчик стаков перекрывает нижнюю часть черенка.
 	for _, row := range [...]int{47, 57} {
-		if luma(50, row)+20 >= min(luma(23, row), luma(76, row)) {
+		if !contrast(luma(50, row), min(luma(23, row), luma(76, row)), 20) {
+			return false
+		}
+		// Черенок почти нейтрален по цвету, в отличие от красного пламени
+		// на других плитках с такой же фиолетовой заливкой.
+		p := pixels[(y+size*row/100)*stride+x+size/2]
+		r, g, b := int(p>>16&255), int(p>>8&255), int(p&255)
+		if max(r, g, b)-min(r, g, b) > 30 {
 			return false
 		}
 	}
-	return luma(50, 12)+16 < min(luma(10, 12), luma(88, 12)) &&
-		luma(12, 26)+12 < luma(24, 38) &&
-		luma(87, 26)+12 < luma(76, 38)
+	return contrast(luma(50, 12), min(luma(10, 12), luma(88, 12)), 16) &&
+		contrast(luma(12, 26), luma(24, 38), 12) &&
+		contrast(luma(87, 26), luma(76, 38), 12)
 }
 
 func abs(n int) int { return max(n, -n) }

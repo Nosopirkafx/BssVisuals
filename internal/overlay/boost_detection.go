@@ -6,8 +6,9 @@ import (
 )
 
 const (
-	redBoostDuration = 15
-	focusDuration    = 20
+	redBoostDuration   = 15
+	focusDuration      = 20
+	buffDetectionGrace = 2 * time.Second
 )
 
 type boostIcon struct {
@@ -30,6 +31,9 @@ func boostSeconds(pixels []uint32, width, height int, icon boostIcon) int {
 			abs(int(p>>8&255)-int(icon.fill>>8&255))+
 			abs(int(p&255)-int(icon.fill&255)) <= 21
 	}
+	if !icon.focus {
+		return redBoostSeconds(pixels, width, height, fill)
+	}
 	bestScore, bestSize, bestSeconds := 0, 0, 0
 	for bottom := 19; bottom < height-1; bottom++ {
 		for end := 0; end < width; {
@@ -47,18 +51,15 @@ func boostSeconds(pixels []uint32, width, height int, icon boostIcon) int {
 			for size := 20; size <= min(75, bottom+1, end); size++ {
 				x, top := end-size, bottom-size+1
 				score := boostShape(pixels, width, x, top, size, icon.focus)
-				if icon.focus {
-					if abs(end-start-size) > 3 || score < 6 {
-						continue
-					}
-					score += 4 - abs(end-start-size)
+				if abs(end-start-size) > 3 || score < 6 {
+					continue
 				}
+				score += 4 - abs(end-start-size)
 				if score < 6 || score < bestScore || (score == bestScore && size <= bestSize) {
 					continue
 				}
 				rows := 0
-				// Лопасти красного креста закрывают края в середине плитки.
-				// Ищем верхнюю границу по обеим сторонам, включая зоны над лопастями.
+				// Ищем верхнюю границу заливки по обеим сторонам значка.
 				for y := top; y <= bottom; y++ {
 					left := fill(x+1, y) && fill(x+3, y)
 					right := fill(end-2, y) && fill(end-4, y)
@@ -70,6 +71,61 @@ func boostSeconds(pixels []uint32, width, height int, icon boostIcon) int {
 				if rows > 0 {
 					bestScore, bestSize = score, size
 					bestSeconds = max(1, int(math.Round(float64(icon.duration*rows)/float64(size))))
+				}
+			}
+		}
+	}
+	return bestSeconds
+}
+
+// На нижней границе Red Boost лепесток разделяет заливку на две полосы.
+// Их внешние края задают размер плитки; подбирать его по одной полосе нельзя.
+func redBoostSeconds(pixels []uint32, width, height int, fill func(int, int) bool) int {
+	bestScore, bestSize, bestSeconds := 0, 0, 0
+	for bottom := 19; bottom < height-1; bottom++ {
+		lastStart, lastEnd := 0, 0
+		for end := 0; end < width; {
+			if !fill(end, bottom) {
+				end++
+				continue
+			}
+			start := end
+			for end < width && fill(end, bottom) {
+				end++
+			}
+			x, left, right, gap := lastStart, lastEnd-lastStart, end-start, start-lastEnd
+			lastStart, lastEnd = start, end
+			size := end - x
+			if size < 20 || size > 75 || size > bottom+1 || gap < 2 || gap > size/3 ||
+				left < size/4 || right < size/4 || abs(left-right) > size/5 ||
+				fill(x+size/5, bottom+1) || fill(end-1-size/5, bottom+1) {
+				continue
+			}
+			top := bottom - size + 1
+			score := boostShape(pixels, width, x, top, size, false)
+			if score < 6 || score < bestScore || (score == bestScore && size <= bestSize) {
+				continue
+			}
+			// Пиксели красного цветка тоже меняют цвет на постоянный при заливке.
+			// Так видна её граница даже под широкими лопастями цветка.
+			filledRow := func(y int) bool {
+				green, red := 0, 0
+				for col := x; col < end; col++ {
+					if fill(col, y) {
+						green++
+					}
+					p := pixels[y*width+col]
+					if abs(int(p>>16&255)-228)+abs(int(p>>8&255)-97)+abs(int(p&255)-86) <= 8 {
+						red++
+					}
+				}
+				return green >= max(2, size/8) || red >= max(3, size/6)
+			}
+			for y := top; y <= bottom; y++ {
+				if filledRow(y) && (y == bottom || filledRow(y+1)) {
+					bestScore, bestSize = score, size
+					bestSeconds = max(1, int(math.Round(float64(redBoostDuration*(bottom-y+1))/float64(size))))
+					break
 				}
 			}
 		}
@@ -125,7 +181,7 @@ func (s *boostSample) update(seconds int, now time.Time) int {
 		s.expiry = now.Add(time.Duration(seconds) * time.Second)
 		return seconds
 	}
-	if now.Sub(s.seen) > 600*time.Millisecond {
+	if now.Sub(s.seen) > buffDetectionGrace {
 		return 0
 	}
 	return max(0, int(math.Ceil(s.expiry.Sub(now).Seconds())))

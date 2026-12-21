@@ -101,7 +101,7 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 	var lastStyle bool
 	var lastRows [3]bool
 	var lastBoosts [2]int
-	var boostSamples [2]boostSample
+	var boostSamples [3]boostSample
 	var shown bool
 	var lastPosition winapi.POINT
 	for {
@@ -118,7 +118,7 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 		var boosts [2]int
 		if !panel.Enabled || selected == ([3]bool{}) {
 			reminder = precisionReminder{}
-			boostSamples = [2]boostSample{}
+			boostSamples = [3]boostSample{}
 			if shown {
 				winapi.ShowWindow.Call(window, winapi.SW_HIDE)
 				shown = false
@@ -157,19 +157,21 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 		}
 
 		now := time.Now()
-		for i := range boosts {
+		timers := [3]int{boosts[0], boosts[1], seconds}
+		for i := range timers {
 			if inGame && selected[i] {
-				boosts[i] = boostSamples[i].update(boosts[i], now)
+				timers[i] = boostSamples[i].update(timers[i], now)
 			} else {
 				boostSamples[i] = boostSample{}
 			}
 		}
+		boosts = [2]int{timers[0], timers[1]}
+		seconds = timers[2]
 		if !panel.Precision {
 			reminder = precisionReminder{}
 		} else if reminder.update(seconds, observed, now) && warn != nil {
 			warn()
 		}
-		timers := [3]int{boosts[0], boosts[1], seconds}
 		included := visibleBuffRows(panel, timers)
 		rows := 0
 		for _, visible := range included {
