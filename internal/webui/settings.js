@@ -7,7 +7,7 @@ const pages = {
   "visuals/watermark": ["Watermark", ""],
   "visuals/buffs": ["Buff Panel", ""],
   "tools/pre-farm": ["Pre-farm Check", "Get ready for a red or white pollen run."],
-  "tools/crafting": ["Crafting Calculator", "See what materials you still need for your next item."],
+  "tools/crafting": ["Crafting Calculator", ""],
   config: ["Config", ""],
 };
 const homePage = document.getElementById("home-page");
@@ -31,6 +31,7 @@ function navigate() {
   document.getElementById("general-page").hidden = route !== "visuals/general";
   document.getElementById("hud-page").hidden = route !== "visuals/hud";
   document.getElementById("buffs-page").hidden = route !== "visuals/buffs";
+  document.getElementById("crafting-page").hidden = route !== "tools/crafting";
   document.getElementById("config-page").hidden = route !== "config";
   if (route === "config") refreshProfiles();
   placeholder.hidden = !description;

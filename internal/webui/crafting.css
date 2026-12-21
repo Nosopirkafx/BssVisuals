@@ -1,0 +1,188 @@
+.subnav a { gap: 7px; }
+.nav-beta {
+  flex: none;
+  padding: 2px 5px;
+  border: 1px solid rgb(243 203 104 / 38%);
+  border-radius: 4px;
+  color: #f3cb68;
+  background: rgb(243 203 104 / 9%);
+  font-size: .56rem;
+  font-weight: 750;
+  letter-spacing: .08em;
+  line-height: 1.25;
+}
+
+.crafting-toolbar {
+  display: grid;
+  gap: 11px;
+  max-width: 760px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #090a0c;
+  box-shadow: inset 0 1px rgb(255 255 255 / 6%), inset 0 -2px rgb(0 0 0 / 24%);
+}
+.crafting-select-label, .crafting-amount label { color: var(--muted); font-size: .8rem; }
+#crafting-recipe {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 11px;
+  border: 1px solid #363739;
+  border-radius: 7px;
+  color: inherit;
+  background: var(--panel);
+  font: inherit;
+}
+.crafting-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+.crafting-actions > .primary-action, .crafting-actions > .profile-action { min-height: 38px; }
+.crafting-amount {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  margin-right: auto;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+}
+.crafting-amount label { padding: 0 10px; }
+.crafting-amount button {
+  width: 34px;
+  height: 36px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: transparent;
+  cursor: pointer;
+}
+.crafting-amount button:hover:not(:disabled) { color: var(--accent); background: rgb(255 255 255 / 5%); }
+.crafting-amount input {
+  flex: none;
+  inline-size: max(80px, 6ch);
+  height: 36px;
+  padding: 0 4px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  outline: 0;
+  color: inherit;
+  background: transparent;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+.crafting-amount input::-webkit-inner-spin-button, .crafting-amount input::-webkit-outer-spin-button { margin: 0; appearance: none; }
+.crafting-stage-note { margin: 0; }
+.crafting-status { min-height: 1.4em; color: var(--muted); font-size: .84rem; }
+.crafting-status:empty { display: none; }
+.crafting-status[data-error] { color: #ffaaa5; }
+#crafting-scan-review { margin-top: 16px; }
+.crafting-review-items { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 8px; max-height: min(45vh, 360px); overflow: auto; padding: 2px; }
+.crafting-inventory-actions { padding: 0 13px 10px; }
+.crafting-review-items label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: .85rem; }
+.crafting-review-items input { width: 7em; max-width: 46%; padding: 5px; background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 4px; }
+
+.crafting-results { margin-top: 24px; }
+.crafting-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px 12px 0 0;
+  background: #111214;
+}
+.crafting-summary h2 { font-size: 1.2rem; }
+.crafting-summary .help { margin-top: 4px; }
+.crafting-honey-cost { display: flex; align-items: center; gap: 9px; flex: none; }
+.crafting-honey-cost img { width: 32px; height: 32px; object-fit: contain; }
+.crafting-honey-cost span { display: grid; gap: 2px; text-align: right; }
+.crafting-honey-cost small { color: var(--muted); font-size: .72rem; }
+.crafting-honey-cost strong { font-size: .85rem; font-variant-numeric: tabular-nums; }
+.crafting-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(250px, .8fr); gap: 14px; }
+.crafting-panel { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: #0a0b0d; }
+.crafting-panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+.crafting-panel-heading h2 { font-size: .95rem; }
+.crafting-panel-heading span { color: var(--muted); font-size: .78rem; }
+.crafting-tree { display: grid; gap: 6px; }
+.crafting-row { min-width: 0; }
+.crafting-row-head {
+  display: grid;
+  grid-template-columns: 19px 29px minmax(90px, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 43px;
+  padding: 5px 8px;
+  border: 1px solid rgb(255 255 255 / 4%);
+  border-radius: 7px;
+  background: #111214;
+}
+.crafting-row-toggle {
+  width: 19px;
+  height: 25px;
+  padding: 0;
+  border: 0;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+.crafting-row-toggle:disabled { visibility: hidden; }
+.crafting-row-toggle[aria-expanded="true"] { transform: rotate(90deg); }
+.crafting-item-icon { width: 28px; height: 28px; object-fit: contain; }
+.crafting-item-name { min-width: 0; font-size: .87rem; }
+.crafting-item-count { color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.crafting-missing { margin-left: 6px; color: #ff6868; font-size: .74rem; white-space: nowrap; }
+.crafting-row-children { display: grid; gap: 6px; margin: 5px 0 0 27px; padding-left: 10px; border-left: 1px solid #313236; }
+.crafting-row-children[hidden] { display: none; }
+.crafting-material-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 9px; }
+.crafting-material-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 57px;
+  padding: 9px 10px;
+  border: 1px solid rgb(255 255 255 / 5%);
+  border-radius: 8px;
+  background: #111214;
+}
+.crafting-material-card img { width: 30px; height: 30px; flex: none; object-fit: contain; }
+.crafting-material-name { min-width: 0; font-size: .83rem; }
+.crafting-material-count { margin-left: auto; text-align: right; font-size: .77rem; font-variant-numeric: tabular-nums; }
+.crafting-material-count strong { display: block; font-weight: 600; }
+.crafting-material-count span { display: block; margin-top: 3px; color: #ff6868; font-size: .7rem; }
+.crafting-scanned { margin-top: 14px; border: 1px solid var(--line); border-radius: 10px; background: #0a0b0d; }
+.crafting-scanned > button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 15px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.crafting-scanned > button:hover { color: var(--accent); }
+.crafting-scanned > button span:last-child { color: var(--muted); font-size: .78rem; }
+#crafting-scanned-list { padding: 0 13px 13px; }
+.crafting-empty { padding: 12px; color: var(--muted); font-size: .86rem; }
+
+@media (max-width: 760px) {
+  .crafting-layout { grid-template-columns: 1fr; }
+  .crafting-amount { margin-right: 0; }
+}
+@media (max-width: 470px) {
+  .crafting-toolbar { padding: 14px; }
+  .crafting-actions { align-items: stretch; }
+  .crafting-actions > button { flex: 1 1 100%; }
+  .crafting-summary { align-items: flex-start; }
+  .crafting-honey-cost { padding-top: 3px; }
+  .crafting-row-head { grid-template-columns: 15px 25px minmax(70px, 1fr) auto; gap: 6px; padding-inline: 5px; }
+  .crafting-item-icon { width: 24px; height: 24px; }
+  .crafting-item-name { font-size: .8rem; }
+  .crafting-item-count { font-size: .73rem; }
+  .crafting-missing { display: block; margin: 3px 0 0; text-align: right; }
+}

@@ -17,20 +17,22 @@ import (
 	"bssvisuals/internal/appearance"
 )
 
-//go:embed index.html settings.css settings.js
+//go:embed index.html settings.css settings.js crafting.css crafting.js
 var assets embed.FS
 
 type Session struct {
-	url         string
-	server      *http.Server
-	mu          sync.Mutex
-	watermark   appearance.Watermark
-	exit        chan struct{}
-	once        sync.Once
-	images      []libraryImage
-	pinnedImage string
-	nextImageID int
-	configDir   string
+	url              string
+	server           *http.Server
+	mu               sync.Mutex
+	watermark        appearance.Watermark
+	exit             chan struct{}
+	once             sync.Once
+	images           []libraryImage
+	pinnedImage      string
+	nextImageID      int
+	configDir        string
+	inventoryScanner InventoryScanner
+	inventoryScanMu  sync.Mutex
 }
 
 // Start открывает настройки на локальном порту до завершения приложения.
@@ -53,6 +55,7 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 	mux := http.NewServeMux()
 	s.registerLibrary(mux, builtins, updates)
 	s.registerProfiles(mux, updates, openFolder)
+	s.registerCrafting(mux, openFolder)
 	mux.HandleFunc("GET /blocks.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		io.WriteString(w, appearance.BlockRenderer)
@@ -63,6 +66,7 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 	})
 	for path, name := range map[string]string{
 		"/{$}": "index.html", "/settings.css": "settings.css", "/settings.js": "settings.js",
+		"/crafting.css": "crafting.css", "/crafting.js": "crafting.js",
 	} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			http.ServeFileFS(w, r, assets, name)

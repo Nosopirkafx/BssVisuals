@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"bssvisuals/internal/console"
 	"bssvisuals/internal/hud"
 	"bssvisuals/internal/indicator"
+	"bssvisuals/internal/inventoryscan"
 	"bssvisuals/internal/overlay"
 	"bssvisuals/internal/roblox"
 	"bssvisuals/internal/splash"
@@ -107,6 +109,9 @@ func main() {
 	}
 	if settings != nil {
 		defer settings.Close()
+		settings.SetInventoryScanner(func(ctx context.Context) (map[string]int64, error) {
+			return inventoryscan.Scan(ctx, hwnd, configDir)
+		})
 		hudOptions.Watermark = settings.Watermark
 		stopPrecision := make(chan struct{})
 		defer close(stopPrecision)

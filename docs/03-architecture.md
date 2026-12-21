@@ -18,6 +18,7 @@ cmd/bssvisuals/main.go
   └─ watchRoblox + exit channels        (закрытие игры/WebUI/трей → выход)
 
 WebUI API → appearance.Watermark        (настройки для обоих оверлеев)
+WebUI API → crafting.Calculate          (BETA-предпросмотр по примеру инвентаря)
 ```
 
 Точка, WebView2 HUD и панель баффов работают независимо от главного потока.
@@ -34,6 +35,8 @@ WebUI хранит текущее состояние и сообщает об и
 | `internal/console` | UTF-8 (CP 65001), ANSI VT, заголовок консоли, IsTTY |
 | `internal/roblox` | Поиск окна Roblox, фокус/restore, клиентский прямоугольник, PID |
 | `internal/webui` | Локальный HTTP UI/API, состояние, конфиги, профили и библиотека изображений |
+| `internal/crafting` | Встроенные рецепты, иконки и рекурсивный расчёт материалов |
+| `internal/inventoryscan` | Захват видимого окна Roblox и распознавание материалов каталога |
 | `internal/appearance` | Настройки ватермарки/Buff Panel, размеры, темы, шрифты, координаты и защищённые зоны |
 | `internal/hud` | WebView2 ватермарка: ассеты, HTML, снимок кадра, позиция, фокус, click-through |
 | `internal/indicator` | Нативная жёлтая точка: layered-окно, DIB, позиция, фокус |
@@ -296,8 +299,14 @@ internal/splash/splash.go              баннер/шаги/Ready
 internal/splash/banner.txt             ASCII BSS
 internal/roblox/roblox.go              Find/Focus/ClientRect/PID
 internal/webui/server.go               локальная страница, API и состояние
+internal/webui/crafting.go             каталог, иконки и API расчёта крафта
 internal/webui/config.go               Current.json, профили и каталог изображений
 internal/webui/settings.js             WebUI-настройки и HUD editor
+internal/webui/crafting.js             интерфейс калькулятора и пример инвентаря
+internal/webui/crafting.css             оформление вкладки Crafting Calculator
+internal/crafting/catalog.go            каталог, пример инвентаря и расчёт
+internal/crafting/recipes.json          встроенные рецепты
+internal/crafting/icons/*.webp          встроенные иконки ингредиентов
 internal/appearance/*.go               модель HUD, размеры, темы и защищённые зоны
 internal/hud/hud.go                    WebView2 lifecycle, Watermark renderer, track
 internal/hud/hud.html                  разметка HUD и передача кадров

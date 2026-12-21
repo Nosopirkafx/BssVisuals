@@ -6,10 +6,12 @@
   <title>Home · BSS Visuals</title>
   <link rel="icon" type="image/webp" href="/logo.webp">
   <link rel="stylesheet" href="/settings.css">
+  <link rel="stylesheet" href="/crafting.css">
   <link rel="stylesheet" href="/watermark.css">
   <link rel="stylesheet" href="/fonts.css">
   <script src="/blocks.js" defer></script>
   <script src="/settings.js" defer></script>
+  <script src="/crafting.js" defer></script>
 </head>
 <body>
   <aside class="sidebar">
@@ -30,7 +32,7 @@
       <a data-category="tools" href="#tools/pre-farm" aria-controls="tools-nav" aria-expanded="false">Tools <span class="nav-chevron" aria-hidden="true"></span></a>
     <div class="subnav" data-subnav="tools" id="tools-nav" hidden>
       <a href="#tools/pre-farm">Pre-farm Check</a>
-      <a href="#tools/crafting">Crafting Calculator</a>
+      <a href="#tools/crafting"><span>Crafting Calculator</span><span class="nav-beta">BETA</span></a>
     </div>
       <a data-category="config" href="#config">Config</a>
     </nav>
@@ -278,6 +280,78 @@
           <label class="buff-choice"><input type="checkbox" data-buff-choice="precision" disabled> Precision</label>
         </fieldset>
       </div>
+    </section>
+    <section id="crafting-page" hidden>
+      <div class="intro">
+        <h1>Crafting Calculator</h1>
+        <p>Choose an item to see its recipe, the materials you already have, and what is still missing.</p>
+      </div>
+      <div class="crafting-toolbar">
+        <label class="crafting-select-label" for="crafting-recipe">Select item</label>
+        <select id="crafting-recipe" disabled aria-describedby="crafting-stage-note">
+          <option value="">Loading recipes…</option>
+        </select>
+        <div class="crafting-actions">
+          <div class="crafting-amount">
+            <label for="crafting-quantity">Amount</label>
+            <button id="crafting-quantity-minus" type="button" aria-label="Decrease amount" disabled>−</button>
+            <input id="crafting-quantity" type="number" min="1" max="9999" step="1" inputmode="numeric" value="1" disabled>
+            <button id="crafting-quantity-plus" type="button" aria-label="Increase amount" disabled>+</button>
+          </div>
+          <button id="crafting-example" class="primary-action" type="button" disabled>Load example inventory</button>
+          <button id="crafting-scan" class="profile-action" type="button" disabled>Scan in Roblox</button>
+          <button id="crafting-open-logs" class="profile-action" type="button">Open scan logs</button>
+        </div>
+        <p id="crafting-stage-note" class="help">Scan or edit your inventory once, then use it with any recipe.</p>
+        <p id="crafting-status" class="crafting-status" role="status"></p>
+      </div>
+      <form id="crafting-scan-review" class="crafting-toolbar" hidden>
+        <h2>Inventory counts</h2>
+        <p id="crafting-scan-review-note" class="help"></p>
+        <div id="crafting-scan-review-items" class="crafting-review-items"></div>
+        <div class="crafting-actions">
+          <button class="primary-action" type="submit">Apply counts</button>
+          <button id="crafting-cancel-edit" class="profile-action" type="button">Cancel</button>
+        </div>
+      </form>
+      <section id="crafting-results" class="crafting-results" aria-live="polite" hidden>
+        <header class="crafting-summary">
+          <div>
+            <h2 id="crafting-result-name"></h2>
+            <p id="crafting-result-meta" class="help"></p>
+          </div>
+          <div id="crafting-honey-cost" class="crafting-honey-cost" hidden>
+            <img src="/api/crafting/icons/honey" alt="">
+            <span><small>Honey</small><strong></strong></span>
+          </div>
+        </header>
+        <div class="crafting-layout">
+          <section class="crafting-panel" aria-labelledby="crafting-tree-title">
+            <div class="crafting-panel-heading">
+              <h2 id="crafting-tree-title">Recipe breakdown</h2>
+              <span id="crafting-quantity-label"></span>
+            </div>
+            <div id="crafting-tree" class="crafting-tree"></div>
+          </section>
+          <section class="crafting-panel crafting-base-panel" aria-labelledby="crafting-base-title">
+            <div class="crafting-panel-heading">
+              <h2 id="crafting-base-title">Base Materials Required</h2>
+            </div>
+            <div id="crafting-base-materials" class="crafting-material-grid"></div>
+          </section>
+        </div>
+      </section>
+      <section id="crafting-inventory-section" class="crafting-scanned" aria-labelledby="crafting-scanned-title" hidden>
+          <button id="crafting-scanned-toggle" type="button" aria-expanded="false" aria-controls="crafting-scanned-list">
+            <span id="crafting-scanned-title">Saved inventory</span>
+            <span id="crafting-scanned-count"></span>
+          </button>
+          <div class="crafting-inventory-actions crafting-actions">
+            <button id="crafting-edit-inventory" class="profile-action" type="button">Edit inventory</button>
+            <button id="crafting-use-saved" class="profile-action" type="button" hidden>Use saved inventory</button>
+          </div>
+          <div id="crafting-scanned-list" class="crafting-material-grid" hidden></div>
+      </section>
     </section>
     <section id="placeholder-page" hidden>
       <div class="intro">
