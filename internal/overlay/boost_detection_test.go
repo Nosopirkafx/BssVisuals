@@ -5,16 +5,21 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"bssvisuals/internal/inventoryscan"
 )
 
 func TestBuffDetectionScreenshots(t *testing.T) {
 	for _, c := range []struct {
-		name           string
-		red, precision int
+		name                  string
+		red, focus, precision int
+		stacks                [3]int
 	}{
-		{"red-boost-partial.png", 9, 0},
-		{"precision-dark.png", 0, 47},
-		{"purple-flame.png", 0, 0},
+		{"red-boost-partial.png", 9, 0, 0, [3]int{10, 0, 0}},
+		{"red-boost-five.png", 6, 0, 0, [3]int{5, 0, 0}},
+		{"focus-ten.png", 0, 8, 0, [3]int{0, 10, 0}},
+		{"precision-dark.png", 0, 0, 47, [3]int{0, 0, 7}},
+		{"purple-flame.png", 0, 0, 0, [3]int{}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			file, err := os.Open("testdata/" + c.name)
@@ -34,11 +39,15 @@ func TestBuffDetectionScreenshots(t *testing.T) {
 					pixels[y*width+x] = r>>8<<16 | g>>8<<8 | b>>8
 				}
 			}
-			if got := boostSeconds(pixels, width, height, redBoost); got != c.red {
-				t.Errorf("Red Boost: got %d, want %d", got, c.red)
-			}
-			if got := precisionSeconds(pixels, width, height); got != c.precision {
-				t.Errorf("Precision: got %d, want %d", got, c.precision)
+			readings := [...]buffReading{detectBoost(pixels, width, height, redBoost), detectBoost(pixels, width, height, focusBoost), detectPrecision(pixels, width, height)}
+			wants := [...]int{c.red, c.focus, c.precision}
+			for i, reading := range readings {
+				if reading.seconds != wants[i] {
+					t.Errorf("buff %d seconds: got %d, want %d", i, reading.seconds, wants[i])
+				}
+				if got := inventoryscan.ReadBuffStack(pixels, width, reading.tile); got != c.stacks[i] {
+					t.Errorf("buff %d stacks: got %d, want %d", i, got, c.stacks[i])
+				}
 			}
 			if c.name == "precision-dark.png" {
 				// Моделируем более низкую заливку на том же чёрном фоне.
@@ -51,7 +60,7 @@ func TestBuffDetectionScreenshots(t *testing.T) {
 						pixels[y*width+x] = uint32(r)<<16 | 20<<8 | uint32(b)
 					}
 				}
-				if got := precisionSeconds(pixels, width, height); got != 25 {
+				if got := detectPrecision(pixels, width, height).seconds; got != 25 {
 					t.Errorf("low fill Precision: got %d, want 25", got)
 				}
 			}
@@ -85,5 +94,26 @@ func TestBoostSampleExpiresDuringMiss(t *testing.T) {
 	sample.update(1, now)
 	if got := sample.update(0, now.Add(1100*time.Millisecond)); got != 0 {
 		t.Fatalf("expired timer: %d", got)
+	}
+}
+
+func TestBuffStackDuringMissAndDisable(t *testing.T) {
+	now := time.Unix(100, 0)
+	var sample boostSample
+	if got := sample.updateStack(5, true, now); got != 5 {
+		t.Fatalf("initial: %d", got)
+	}
+	if got := sample.updateStack(0, true, now.Add(time.Second)); got != 5 {
+		t.Fatalf("brief miss: %d", got)
+	}
+	if got := sample.updateStack(0, true, now.Add(2100*time.Millisecond)); got != 0 {
+		t.Fatalf("stale count: %d", got)
+	}
+	sample.updateStack(10, true, now.Add(3*time.Second))
+	if got := sample.updateStack(0, false, now.Add(3100*time.Millisecond)); got != 0 {
+		t.Fatalf("disabled count: %d", got)
+	}
+	if got := sample.updateStack(0, true, now.Add(3200*time.Millisecond)); got != 0 {
+		t.Fatalf("old count after enabling: %d", got)
 	}
 }

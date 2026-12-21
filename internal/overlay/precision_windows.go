@@ -14,6 +14,7 @@ import (
 	"unsafe"
 
 	"bssvisuals/internal/appearance"
+	"bssvisuals/internal/inventoryscan"
 	"bssvisuals/internal/roblox"
 	"bssvisuals/internal/winapi"
 )
@@ -97,10 +98,9 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
 	var reminder precisionReminder
-	var lastSeconds int
 	var lastStyle bool
 	var lastRows [3]bool
-	var lastBoosts [2]int
+	var lastTimers, lastStacks [3]int
 	var boostSamples [3]boostSample
 	var shown bool
 	var lastPosition winapi.POINT
@@ -111,11 +111,12 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 		case <-ticker.C:
 		}
 		pump()
-		seconds, observed := 0, false
+		observed := false
 		state := settings()
 		panel := state.EffectiveBuffPanel()
 		selected := panel.Selection()
-		var boosts [2]int
+		var readings [3]buffReading
+		var stacks [3]int
 		if !panel.Enabled || selected == ([3]bool{}) {
 			reminder = precisionReminder{}
 			boostSamples = [3]boostSample{}
@@ -144,32 +145,38 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 					winapi.GdiFlush.Call()
 					pixels := unsafe.Slice((*uint32)(captureBits), int(captureW*captureH))
 					if panel.Precision {
-						seconds = precisionSeconds(pixels, int(captureW), int(captureH))
+						readings[2] = detectPrecision(pixels, int(captureW), int(captureH))
 					}
 					if panel.RedBoost {
-						boosts[0] = boostSeconds(pixels, int(captureW), int(captureH), redBoost)
+						readings[0] = detectBoost(pixels, int(captureW), int(captureH), redBoost)
 					}
 					if panel.Focus {
-						boosts[1] = boostSeconds(pixels, int(captureW), int(captureH), focusBoost)
+						readings[1] = detectBoost(pixels, int(captureW), int(captureH), focusBoost)
+					}
+					if panel.ShowStacks {
+						for i, reading := range readings {
+							if reading.seconds > 0 {
+								stacks[i] = inventoryscan.ReadBuffStack(pixels, int(captureW), reading.tile)
+							}
+						}
 					}
 				}
 			}
 		}
 
 		now := time.Now()
-		timers := [3]int{boosts[0], boosts[1], seconds}
+		var timers [3]int
 		for i := range timers {
 			if inGame && selected[i] {
-				timers[i] = boostSamples[i].update(timers[i], now)
+				timers[i] = boostSamples[i].update(readings[i].seconds, now)
+				stacks[i] = boostSamples[i].updateStack(stacks[i], panel.ShowStacks && timers[i] > 0, now)
 			} else {
 				boostSamples[i] = boostSample{}
 			}
 		}
-		boosts = [2]int{timers[0], timers[1]}
-		seconds = timers[2]
 		if !panel.Precision {
 			reminder = precisionReminder{}
-		} else if reminder.update(seconds, observed, now) && warn != nil {
+		} else if reminder.update(timers[2], observed, now) && warn != nil {
 			warn()
 		}
 		included := visibleBuffRows(panel, timers)
@@ -188,7 +195,7 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 		}
 
 		style := state.BSSStyle
-		changed := seconds != lastSeconds || style != lastStyle || included != lastRows || boosts != lastBoosts
+		changed := timers != lastTimers || stacks != lastStacks || style != lastStyle || included != lastRows
 		x, y, fits := appearance.HUDPlacement(state.BuffPosition, rect.W, rect.H, boxW, int32(boxH*rows), rect.W/2, rect.H/2)
 		if !fits {
 			if shown {
@@ -203,7 +210,7 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 			names := [...]string{"Red Boost", "Focus", "Precision"}
 			durations := [...]int{redBoostDuration, focusDuration, 60}
 			var rowIcons [3]image.Image
-			var rowTimers, rowDurations [3]int
+			var rowTimers, rowDurations, rowStacks [3]int
 			row := 0
 			for i, visible := range included {
 				if !visible {
@@ -214,13 +221,20 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 				if timers[i] > 0 {
 					value = fmt.Sprintf("%ds", timers[i])
 				}
-				drawPrecisionText(mask, names[i], 29, y, false)
-				drawPrecisionText(mask, value, boxW-10, y, true)
+				label := names[i]
+				labelX, valueX := int32(29), int32(boxW-10)
+				if stacks[i] > 0 {
+					label = fmt.Sprintf("%s / x%d", label, stacks[i])
+					labelX, valueX = 26, boxW-8
+				}
+				drawPrecisionText(mask, label, labelX, y, false)
+				drawPrecisionText(mask, value, valueX, y, true)
 				rowIcons[row], rowTimers[row], rowDurations[row] = icons[i], timers[i], durations[i]
+				rowStacks[row] = stacks[i]
 				row++
 			}
 			winapi.GdiFlush.Call()
-			drawBoostPanel(maskBits, layerBits, boxW, boxH, rowIcons[:rows], rowTimers[:rows], rowDurations[:rows], style)
+			drawBoostPanel(maskBits, layerBits, boxW, boxH, rowIcons[:rows], rowTimers[:rows], rowDurations[:rows], rowStacks[:rows], style)
 		}
 		if !shown || changed || position != lastPosition {
 			size := winapi.SIZE{CX: boxW, CY: int32(boxH * rows)}
@@ -229,8 +243,8 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 			winapi.UpdateLayeredWindow.Call(window, screen, uintptr(unsafe.Pointer(&position)),
 				uintptr(unsafe.Pointer(&size)), layer, uintptr(unsafe.Pointer(&source)), 0,
 				uintptr(unsafe.Pointer(&blend)), winapi.ULW_ALPHA)
-			lastSeconds, lastStyle, lastPosition = seconds, style, position
-			lastRows, lastBoosts = included, boosts
+			lastStyle, lastPosition = style, position
+			lastRows, lastTimers, lastStacks = included, timers, stacks
 		}
 		if !shown {
 			winapi.ShowWindow.Call(window, winapi.SW_SHOWNOACTIVATE)
@@ -258,7 +272,7 @@ func drawPrecisionText(dc uintptr, text string, x, y int32, alignRight bool) {
 	winapi.TextOutW.Call(dc, uintptr(x), uintptr(y), uintptr(unsafe.Pointer(&label[0])), length)
 }
 
-func drawBoostPanel(maskBits, layerBits unsafe.Pointer, w, rowH int32, icons []image.Image, timers, durations []int, bssStyle bool) {
+func drawBoostPanel(maskBits, layerBits unsafe.Pointer, w, rowH int32, icons []image.Image, timers, durations, stacks []int, bssStyle bool) {
 	h := rowH * int32(len(timers))
 	mask := unsafe.Slice((*uint32)(maskBits), int(w*h))
 	layer := unsafe.Slice((*uint32)(layerBits), int(w*h))
@@ -296,6 +310,10 @@ func drawBoostPanel(maskBits, layerBits unsafe.Pointer, w, rowH int32, icons []i
 		}
 		icon := icons[row]
 		bounds := icon.Bounds()
+		timerLeft := w - 66
+		if stacks[row] > 0 {
+			timerLeft = w - 38
+		}
 		for y := int32(0); y < rowH; y++ {
 			py := int32(row)*rowH + y
 			for x := int32(0); x < w; x++ {
@@ -314,7 +332,7 @@ func drawBoostPanel(maskBits, layerBits unsafe.Pointer, w, rowH int32, icons []i
 					if x-10 < fillWidth {
 						background = progressColor
 					}
-				case x >= w-66 && x < w-6 && y >= 4 && y < 22:
+				case x >= timerLeft && x < w-6 && y >= 4 && y < 22:
 					color = valueColor
 					if bssStyle {
 						background = 0x526266

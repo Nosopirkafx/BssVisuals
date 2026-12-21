@@ -1,6 +1,7 @@
 package overlay
 
 import (
+	"image"
 	"math"
 	"time"
 )
@@ -17,14 +18,19 @@ type boostIcon struct {
 	focus    bool
 }
 
+type buffReading struct {
+	seconds int
+	tile    image.Rectangle
+}
+
 var (
 	redBoost   = boostIcon{fill: 0x90ff8e, duration: redBoostDuration}
 	focusBoost = boostIcon{fill: 0x22ff06, duration: focusDuration, focus: true}
 )
 
-// boostSeconds привязывается к нижней границе заливки. Верх значка
+// detectBoost привязывается к нижней границе заливки. Верх значка
 // проверяется по форме, так как его цвет меняется вместе с игровым фоном.
-func boostSeconds(pixels []uint32, width, height int, icon boostIcon) int {
+func detectBoost(pixels []uint32, width, height int, icon boostIcon) buffReading {
 	fill := func(x, y int) bool {
 		p := pixels[y*width+x]
 		return abs(int(p>>16&255)-int(icon.fill>>16&255))+
@@ -32,9 +38,10 @@ func boostSeconds(pixels []uint32, width, height int, icon boostIcon) int {
 			abs(int(p&255)-int(icon.fill&255)) <= 21
 	}
 	if !icon.focus {
-		return redBoostSeconds(pixels, width, height, fill)
+		return detectRedBoost(pixels, width, height, fill)
 	}
-	bestScore, bestSize, bestSeconds := 0, 0, 0
+	bestScore, bestSize := 0, 0
+	var best buffReading
 	for bottom := 19; bottom < height-1; bottom++ {
 		for end := 0; end < width; {
 			if !fill(end, bottom) {
@@ -70,18 +77,19 @@ func boostSeconds(pixels []uint32, width, height int, icon boostIcon) int {
 				}
 				if rows > 0 {
 					bestScore, bestSize = score, size
-					bestSeconds = max(1, int(math.Round(float64(icon.duration*rows)/float64(size))))
+					best = buffReading{max(1, int(math.Round(float64(icon.duration*rows)/float64(size)))), image.Rect(x, top, end, bottom+1)}
 				}
 			}
 		}
 	}
-	return bestSeconds
+	return best
 }
 
 // На нижней границе Red Boost лепесток разделяет заливку на две полосы.
 // Их внешние края задают размер плитки; подбирать его по одной полосе нельзя.
-func redBoostSeconds(pixels []uint32, width, height int, fill func(int, int) bool) int {
-	bestScore, bestSize, bestSeconds := 0, 0, 0
+func detectRedBoost(pixels []uint32, width, height int, fill func(int, int) bool) buffReading {
+	bestScore, bestSize := 0, 0
+	var best buffReading
 	for bottom := 19; bottom < height-1; bottom++ {
 		lastStart, lastEnd := 0, 0
 		for end := 0; end < width; {
@@ -124,13 +132,13 @@ func redBoostSeconds(pixels []uint32, width, height int, fill func(int, int) boo
 			for y := top; y <= bottom; y++ {
 				if filledRow(y) && (y == bottom || filledRow(y+1)) {
 					bestScore, bestSize = score, size
-					bestSeconds = max(1, int(math.Round(float64(redBoostDuration*(bottom-y+1))/float64(size))))
+					best = buffReading{max(1, int(math.Round(float64(redBoostDuration*(bottom-y+1))/float64(size)))), image.Rect(x, top, end, bottom+1)}
 					break
 				}
 			}
 		}
 	}
-	return bestSeconds
+	return best
 }
 
 func boostShape(pixels []uint32, stride, x, y, size int, focus bool) int {
@@ -171,8 +179,23 @@ func boostShape(pixels []uint32, stride, x, y, size int, focus bool) int {
 
 // boostSample сглаживает короткие пропуски при перекрытии значка.
 type boostSample struct {
-	seen   time.Time
-	expiry time.Time
+	seen      time.Time
+	expiry    time.Time
+	stackSeen time.Time
+	stack     int
+}
+
+func (s *boostSample) updateStack(stacks int, enabled bool, now time.Time) int {
+	if !enabled {
+		s.stack, s.stackSeen = 0, time.Time{}
+		return 0
+	}
+	if stacks > 0 {
+		s.stack, s.stackSeen = stacks, now
+	} else if now.Sub(s.stackSeen) > buffDetectionGrace {
+		s.stack = 0
+	}
+	return s.stack
 }
 
 func (s *boostSample) update(seconds int, now time.Time) int {

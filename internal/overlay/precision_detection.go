@@ -1,10 +1,13 @@
 package overlay
 
-import "math"
+import (
+	"image"
+	"math"
+)
 
-// precisionSeconds ищет пару фиолетовых полос по бокам черенка.
+// detectPrecision ищет пару фиолетовых полос по бокам черенка.
 // Цвет оставшейся заливки постоянен, а над границей виден игровой фон.
-func precisionSeconds(pixels []uint32, width, height int) int {
+func detectPrecision(pixels []uint32, width, height int) buffReading {
 	purple := func(x, y int) bool {
 		return pixels[y*width+x]&0xffffff == 0x8f4eb4
 	}
@@ -37,13 +40,13 @@ func precisionSeconds(pixels []uint32, width, height int) int {
 						}
 						rows++
 					}
-					return max(1, int(math.Round(60*float64(rows)/float64(size))))
+					return buffReading{max(1, int(math.Round(60*float64(rows)/float64(size)))), image.Rect(lastStart, top, x, bottom+1)}
 				}
 			}
 			lastStart, lastEnd = start, x
 		}
 	}
-	return 0
+	return buffReading{}
 }
 
 func precisionShape(pixels []uint32, stride, x, y, size int) bool {

@@ -58,6 +58,7 @@ function navigate() {
 const toggle = document.getElementById("visible");
 const glow = document.getElementById("watermark-glow");
 const buffEnabled = document.getElementById("buff-panel-enabled");
+const buffStacks = document.getElementById("buff-panel-stacks");
 const buffModes = [...document.querySelectorAll('[name="buff-mode"]')];
 const buffChoices = [...document.querySelectorAll("[data-buff-choice]")];
 const buffPresets = [...document.querySelectorAll("[data-buff-preset]")];
@@ -66,6 +67,7 @@ function buffSettings() {
   if (state?.buffPanel?.mode) return state.buffPanel;
   return {
     enabled: Boolean(state?.boostMode || state?.precision),
+    showStacks: false,
     mode: state?.boostMode ? "checklist" : "dynamic",
     redBoost: Boolean(state?.boostMode),
     focus: Boolean(state?.boostMode),
@@ -342,8 +344,11 @@ function updateHudPreviewGeometry() {
   hudBuffs.classList.toggle("bss-style", Boolean(state?.bssStyle));
   const buffs = buffSettings();
   const configured = buffChoices.some(choice => buffs[choice.dataset.buffChoice]);
+  const labels = { redBoost: ["Red Boost", 5], focus: ["Focus", 10], precision: ["Precision", 7] };
   for (const row of hudBuffs.children) {
     row.hidden = configured ? !buffs[row.dataset.buff] : row.dataset.buff !== "precision";
+    const [label, stacks] = labels[row.dataset.buff];
+    row.firstChild.textContent = label + (buffs.showStacks ? " / x" + stacks : "") + " ";
   }
   refreshHudEditor();
 }
@@ -488,6 +493,7 @@ function preview() {
   glow.checked = state?.glow || false;
   const buffs = buffSettings();
   buffEnabled.checked = buffs.enabled;
+  buffStacks.checked = Boolean(buffs.showStacks);
   for (const mode of buffModes) mode.checked = mode.value === buffs.mode;
   for (const choice of buffChoices) choice.checked = buffs[choice.dataset.buffChoice];
   for (const preset of buffPresets) {
@@ -515,7 +521,7 @@ function setFields() {
 function setBusy(value) {
   busy = value;
   setHudEditorDisabled(value);
-  for (const control of [toggle, glow, buffEnabled, ...buffModes, ...buffChoices, ...buffPresets, font, accent, hudStyle, exit, blockKind, scale]) {
+  for (const control of [toggle, glow, buffEnabled, buffStacks, ...buffModes, ...buffChoices, ...buffPresets, font, accent, hudStyle, exit, blockKind, scale]) {
     control.disabled = value || exited;
   }
   accent.disabled = value || exited || !state || state.bssStyle;
@@ -639,6 +645,7 @@ uploadImage.addEventListener("change", () => {
 });
 glow.addEventListener("change", () => update({ glow: glow.checked }));
 buffEnabled.addEventListener("change", () => changeBuffSettings({ enabled: buffEnabled.checked }));
+buffStacks.addEventListener("change", () => changeBuffSettings({ showStacks: buffStacks.checked }));
 for (const mode of buffModes) {
   mode.addEventListener("change", () => changeBuffSettings({ mode: mode.value }));
 }

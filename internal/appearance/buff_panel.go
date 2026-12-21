@@ -6,11 +6,12 @@ const (
 )
 
 type BuffPanelSettings struct {
-	Mode      string `json:"mode"`
-	Enabled   bool   `json:"enabled"`
-	RedBoost  bool   `json:"redBoost"`
-	Focus     bool   `json:"focus"`
-	Precision bool   `json:"precision"`
+	Mode       string `json:"mode"`
+	Enabled    bool   `json:"enabled"`
+	ShowStacks bool   `json:"showStacks"`
+	RedBoost   bool   `json:"redBoost"`
+	Focus      bool   `json:"focus"`
+	Precision  bool   `json:"precision"`
 }
 
 func (p BuffPanelSettings) Valid() bool {
