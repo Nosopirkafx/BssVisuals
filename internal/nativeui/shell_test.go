@@ -91,7 +91,7 @@ func TestNavigationFitsMinWidth(t *testing.T) {
 			for i := range s.tabs {
 				dims := s.navItem(gtx, i)
 				width += dims.Size.X + 3
-				if dims.Size.Y < 41 || dims.Size.Y > int(headerHeight)-14 {
+				if dims.Size.Y < int(navIconSize+2*navPaddingY) || dims.Size.Y > int(headerHeight)-14 {
 					t.Fatalf("%s %s tab height = %d", family.name, weight.name, dims.Size.Y)
 				}
 			}

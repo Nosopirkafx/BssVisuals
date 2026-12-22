@@ -31,9 +31,10 @@ var black = struct {
 }
 
 const (
-	navTextSize    = unit.Sp(15)
-	navIconSize    = unit.Dp(19)
-	headerHeight   = unit.Dp(68)
+	navTextSize    = unit.Sp(14)
+	navIconSize    = unit.Dp(18)
+	navPaddingY    = unit.Dp(10)
+	headerHeight   = unit.Dp(66)
 	nativeMinWidth = unit.Dp(900)
 )
 
@@ -247,7 +248,7 @@ func (s *shell) navItem(gtx layout.Context, index int) layout.Dimensions {
 			}
 			return layout.Dimensions{Size: gtx.Constraints.Min}
 		}, func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: 11, Bottom: 11, Left: 12, Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: navPaddingY, Bottom: navPaddingY, Left: 11, Right: 11}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						return fixedIcon(gtx, tab.icon, navIconSize, fg)
