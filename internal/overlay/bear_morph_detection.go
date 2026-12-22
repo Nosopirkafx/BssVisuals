@@ -11,34 +11,54 @@ import (
 const (
 	bearMorphDuration = 30
 	bearMorphCount    = 6
-	bearTemplateSize  = 32
 )
 
 //go:embed bear_morph_templates.png
 var bearMorphTemplateData []byte
 
+//go:embed bear_morph_game_templates.png
+var bearMorphGameTemplateData []byte
+
 // Порядок: Black, Brown, Panda, Polar, Mother, Science.
 var bearMorphTemplates = loadBearMorphTemplates()
 
 type bearMorphTemplate struct {
-	pixels [bearTemplateSize * bearTemplateSize]uint32
+	pixels []uint32
+	size   int
 	fill   uint32
 }
 
 func loadBearMorphTemplates() []bearMorphTemplate {
-	im, err := png.Decode(bytes.NewReader(bearMorphTemplateData))
-	if err != nil || im.Bounds().Dx() != bearMorphCount*bearTemplateSize || im.Bounds().Dy() != bearTemplateSize {
+	base := decodeBearMorphTemplates(bearMorphTemplateData, bearMorphCount)
+	game := decodeBearMorphTemplates(bearMorphGameTemplateData, 2)
+	if len(base) != bearMorphCount || len(game) != 2 {
 		return nil
 	}
-	out := make([]bearMorphTemplate, bearMorphCount)
+	// Mother и Science используют игровые образцы в исходном размере 38 px.
+	copy(base[4:], game)
+	return base
+}
+
+func decodeBearMorphTemplates(data []byte, count int) []bearMorphTemplate {
+	im, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil
+	}
+	size := im.Bounds().Dy()
+	if size < 4 || im.Bounds().Dx() != count*size {
+		return nil
+	}
+	out := make([]bearMorphTemplate, count)
 	for i := range out {
-		for y := 0; y < bearTemplateSize; y++ {
-			for x := 0; x < bearTemplateSize; x++ {
-				r, g, b, _ := im.At(i*bearTemplateSize+x, y).RGBA()
-				out[i].pixels[y*bearTemplateSize+x] = r>>8<<16 | g>>8<<8 | b>>8
+		out[i].size = size
+		out[i].pixels = make([]uint32, size*size)
+		for y := 0; y < size; y++ {
+			for x := 0; x < size; x++ {
+				r, g, b, _ := im.At(i*size+x, y).RGBA()
+				out[i].pixels[y*size+x] = r>>8<<16 | g>>8<<8 | b>>8
 			}
 		}
-		out[i].fill = out[i].pixels[(bearTemplateSize-4)*bearTemplateSize+3]
+		out[i].fill = out[i].pixels[(size-4)*size+3]
 	}
 	return out
 }
@@ -52,7 +72,7 @@ func bearLuma(p uint32) int {
 }
 
 func (t bearMorphTemplate) at(x, y, size int) uint32 {
-	return t.pixels[min(bearTemplateSize-1, y*bearTemplateSize/size)*bearTemplateSize+min(bearTemplateSize-1, x*bearTemplateSize/size)]
+	return t.pixels[min(t.size-1, y*t.size/size)*t.size+min(t.size-1, x*t.size/size)]
 }
 
 // detectBearMorphs независимо ищет каждый из шести морфов. В нижней части

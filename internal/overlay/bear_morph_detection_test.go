@@ -19,6 +19,10 @@ func TestBearMorphLiveScreenshots(t *testing.T) {
 		{"bear-black-partial.png", 0, image.Rect(19, 11, 57, 49), 24},
 		{"bear-polar-partial.png", 3, image.Rect(10, 5, 48, 43), 19},
 		{"bear-polar-expiring-simulated.png", 3, image.Rect(10, 5, 48, 43), 1},
+		{"bear-mother-short.png", 4, image.Rect(64, 41, 102, 79), 8},
+		{"bear-mother-partial.png", 4, image.Rect(27, 19, 65, 57), 15},
+		{"bear-science-short.png", 5, image.Rect(192, 36, 230, 74), 6},
+		{"bear-science-partial.png", 5, image.Rect(28, 15, 66, 53), 17},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, err := os.Open(filepath.Join("testdata", tc.name))
@@ -82,7 +86,7 @@ func makeBearMorphScreen(size int, counts [bearMorphCount]int, backdrop uint32) 
 func TestBearMorphs(t *testing.T) {
 	for _, size := range []int{24, 38, 53, 72} {
 		for _, background := range []uint32{0x101010, 0x679332, 0xadbacc} {
-			for _, counts := range [][bearMorphCount]int{{30, 30, 30, 30, 30, 30}, {14, 8, 3, 18, 24, 9}, {0, 12, 0, 0, 5, 20}} {
+			for _, counts := range [][bearMorphCount]int{{30, 30, 30, 30, 30, 30}, {14, 8, 3, 18, 24, 9}, {0, 12, 0, 0, 5, 20}, {0, 0, 0, 0, 1, 1}} {
 				pixels, width, height := makeBearMorphScreen(size, counts, background)
 				got := detectBearMorphs(pixels, width, height)
 				for i, v := range got {
