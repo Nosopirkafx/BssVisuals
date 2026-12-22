@@ -30,9 +30,8 @@ Go, один `.exe`, `CGO_ENABLED=0`. Без инъекций, чтения па
    координаты, фокус, демо-режимы.
 5. [05-development.md](05-development.md) — как менять HUD/точку/фокус, проверка,
    подводные камни.
-6. [06-roadmap-and-open-questions.md](06-roadmap-and-open-questions.md) — текущие
-   ограничения и возможные следующие функции.
-7. [07-feature-plan.md](07-feature-plan.md) — готовые части и оставшиеся игровые функции.
+6. [07-feature-plan.md](07-feature-plan.md) — готовые части, текущие ограничения,
+   приоритеты и следующие функции.
 
 Правила работы агента (git, уточнения, Definition of Done) — в
 [`../AGENTS.md`](../AGENTS.md). Они главнее этой документации.
@@ -46,8 +45,7 @@ Go, один `.exe`, `CGO_ENABLED=0`. Без инъекций, чтения па
 | [03-architecture.md](03-architecture.md) | Пакеты, потоки, WinAPI/WebView2, data flow | Меняются модули/потоки/окна |
 | [04-behavior-spec.md](04-behavior-spec.md) | Поведение, геометрия, фокус, демо | Меняется UX/координаты/фокус |
 | [05-development.md](05-development.md) | Рецепты изменений, проверка, pitfalls | Меняются правила разработки |
-| [06-roadmap-and-open-questions.md](06-roadmap-and-open-questions.md) | Текущие ограничения и возможные функции | Меняется состояние проекта |
-| [07-feature-plan.md](07-feature-plan.md) | Готовые продуктовые части и следующие игровые функции | Меняются цели/приоритеты |
+| [07-feature-plan.md](07-feature-plan.md) | Готовые функции, ограничения, приоритеты и план развития | Меняются состояние проекта, цели или приоритеты |
 | [crafting-inventory-scan.md](crafting-inventory-scan.md) | Общая библиотека, сканирование и проверка в игре | Меняется сканер инвентаря |
 
 ## Быстрые факты

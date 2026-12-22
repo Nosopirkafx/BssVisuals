@@ -223,18 +223,17 @@ $p = New-Object W+POINT; [W]::ClientToScreen($h, [ref]$p) | Out-Null
 
 ## Обновление документации
 
-Матрица «что изменилось → какой документ» — в
-[`../AGENTS.md`](../AGENTS.md), раздел 5. Кратко:
+Матрица «что изменилось → какой документ» — в [индексе](README.md). Кратко:
 
 - поведение/координаты/фокус → `04-behavior-spec.md`;
 - флаги/сборка/запуск → `02-build-and-run.md`;
 - пакеты/потоки/окна → `03-architecture.md`;
 - границы/статус → `01-overview.md`;
 - правила/рецепты/проверка → этот файл;
-- планы/вопросы → `06-roadmap-and-open-questions.md`;
+- планы/вопросы → `07-feature-plan.md`;
 - индекс/снимок → `README.md`.
 
 ## Definition of Done
 
-См. [`../AGENTS.md`](../AGENTS.md), раздел 10. Минимум: `gofmt`, `go vet`,
+См. [`../AGENTS.md`](../AGENTS.md). Минимум: `gofmt`, `go test`, `go vet`,
 сборка с `CGO_ENABLED=0`, ручная проверка, документация, коммит, без push.
