@@ -186,3 +186,57 @@
   .crafting-item-count { font-size: .73rem; }
   .crafting-missing { display: block; margin: 3px 0 0; text-align: right; }
 }
+#crafting-page { max-width: 960px; margin-inline: auto; }
+#crafting-page .intro { margin-bottom: 24px; }
+#crafting-page h1 { font-size: 2rem; letter-spacing: -.03em; }
+#crafting-page .intro p { margin-top: 8px; font-size: .875rem; }
+.crafting-toolbar { max-width: none; gap: 8px; padding: 12px 16px; border-radius: 8px; box-shadow: none; }
+#crafting-recipe { min-height: 36px; padding-block: 6px; font-size: .875rem; }
+.crafting-actions { gap: 8px; }
+.crafting-actions > .primary-action, .crafting-actions > .profile-action { min-height: 36px; font-size: .8125rem; }
+.crafting-amount { flex: none; min-height: 36px; }
+.crafting-amount button { flex: none; width: 32px; height: 34px; }
+.crafting-amount input { height: 34px; padding-inline: 8px; font-size: 1rem; }
+.crafting-amount input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.crafting-stage-note, .crafting-status { font-size: .75rem; line-height: 1.5; }
+.crafting-results { margin-top: 16px; }
+.crafting-summary { flex-wrap: wrap; gap: 8px 16px; margin-bottom: 0; padding: 12px 16px; border-radius: 8px 8px 0 0; }
+.crafting-summary > div:first-child { min-width: 0; }
+.crafting-summary h2 { font-size: 1rem; }
+.crafting-summary .help { font-size: .75rem; overflow-wrap: anywhere; }
+.crafting-honey-cost { margin-left: auto; gap: 6px; max-width: 100%; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.crafting-honey-cost img { width: 20px; height: 20px; }
+.crafting-honey-cost span { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; text-align: left; min-width: 0; }
+.crafting-honey-cost strong { font-size: .75rem; overflow-wrap: anywhere; }
+.crafting-layout { grid-template-columns: minmax(0, 1fr); gap: 0; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; background: #0a0b0d; }
+.crafting-panel { padding: 12px 16px; border: 0; border-radius: 0; background: transparent; }
+.crafting-panel + .crafting-panel { border-top: 1px solid var(--line); }
+.crafting-panel-heading { margin-bottom: 8px; }
+.crafting-panel-heading h2 { font-size: .8125rem; }
+.crafting-tree { gap: 0; }
+.crafting-tree > .crafting-row + .crafting-row { border-top: 1px solid var(--line); }
+.crafting-row-head { grid-template-columns: 24px 24px minmax(80px, 1fr) minmax(0, auto); gap: 8px; min-height: 36px; padding: 4px 0; border: 0; border-radius: 0; background: transparent; }
+.crafting-row-toggle { width: 24px; height: 28px; display: grid; place-items: center; }
+.crafting-row-toggle::before { content: ''; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+.crafting-item-icon { width: 24px; height: 24px; }
+.crafting-item-name { font-size: .8125rem; overflow-wrap: anywhere; }
+.crafting-item-count { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 8px; font-size: .75rem; white-space: normal; overflow-wrap: anywhere; text-align: right; }
+.crafting-missing { margin: 0; font-size: .75rem; white-space: normal; }
+.crafting-row-children { gap: 0; margin: 0 0 4px 12px; padding-left: 12px; }
+.crafting-material-grid { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 0 16px; }
+.crafting-material-card { min-height: 40px; padding: 6px 0; border: 0; border-radius: 0; background: transparent; }
+.crafting-material-card img { width: 24px; height: 24px; }
+.crafting-material-name { font-size: .75rem; overflow-wrap: anywhere; }
+.crafting-material-count { min-width: 0; font-size: .75rem; overflow-wrap: anywhere; }
+.crafting-material-count span { margin-top: 2px; }
+.crafting-scanned { margin-top: 12px; border-radius: 8px; }
+.crafting-scanned > button { min-height: 40px; padding-inline: 16px; gap: 8px; font-size: .8125rem; }
+@media (max-width: 600px) {
+  .crafting-row-head { grid-template-columns: 24px 24px minmax(0, 1fr); gap: 4px 8px; }
+  .crafting-item-count { grid-column: 3; justify-content: flex-start; text-align: left; }
+  .crafting-missing { display: inline; margin: 0; text-align: left; }
+  .crafting-row-children { margin-left: 4px; padding-left: 8px; }
+  .crafting-summary, .crafting-panel, .crafting-toolbar { padding-inline: 12px; }
+  .crafting-honey-cost { margin-left: 0; }
+  .crafting-amount { margin-right: 0; }
+}

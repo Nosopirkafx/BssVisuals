@@ -113,7 +113,7 @@ function craftingRenderNode(row) {
   const toggle = document.createElement("button");
   toggle.type = "button";
   toggle.className = "crafting-row-toggle";
-  toggle.textContent = "›";
+  toggle.setAttribute("aria-hidden", String(!row.children?.length));
   toggle.disabled = !row.children?.length;
   toggle.setAttribute("aria-label", "Expand " + row.name + " recipe");
   const icon = craftingIcon(row.item);
@@ -140,6 +140,7 @@ function craftingRenderNode(row) {
     const expanded = row.missing > 0;
     children.hidden = !expanded;
     toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.setAttribute("aria-label", (expanded ? "Collapse " : "Expand ") + row.name + " recipe");
     toggle.addEventListener("click", () => {
       children.hidden = !children.hidden;
       toggle.setAttribute("aria-expanded", String(!children.hidden));
