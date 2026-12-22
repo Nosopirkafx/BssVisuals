@@ -100,6 +100,7 @@ const hudScene = document.getElementById("hud-scene");
 const hudWatermark = document.getElementById("hud-watermark");
 const hudAnchor = hudWatermark.parentElement;
 const hudPlacementStatus = document.getElementById("hud-placement-status");
+const watermarkCenter = document.getElementById("watermark-center");
 const hudBuffs = document.getElementById("hud-buffs-preview");
 const hudAnchors = { watermarkPosition: hudAnchor, buffPosition: hudBuffs.parentElement };
 let hudReference;
@@ -277,7 +278,7 @@ function overlaySize(key) {
   const anchor = hudAnchors[key];
   if (key === "buffPosition") {
     const scaleFactor = buffScale.valueAsNumber / 100;
-    return { w: Math.round(hudReference.buffWidth * scaleFactor), h: Math.round(hudReference.buffRowHeight * Math.max(1, [...hudBuffs.children].filter(row => !row.hidden).length) * scaleFactor) };
+    return { w: Math.round(hudReference.buffWidth * scaleFactor), h: Math.round(hudReference.buffRowHeight * scaleFactor) * Math.max(1, [...hudBuffs.children].filter(row => !row.hidden).length) };
   }
   return { w: anchor.offsetWidth || 172, h: anchor.offsetHeight || 38 };
 }
@@ -295,8 +296,10 @@ function resolvedHudPosition(key) {
   const preset = key === "buffPosition" ? { x: Math.floor(width / 2), y: Math.floor(height / 2) } : {
     x: Math.floor((width - size.w) / 2),
     y: state?.bottom ? height - 150 - size.h : state?.top ?? 100,
+    centerX: true,
   };
-  const proposal = state?.[key]?.custom ? state[key] : preset;
+  const proposal = state?.[key]?.custom ? { ...state[key] } : preset;
+  if (proposal.centerX) proposal.x = Math.floor((width - size.w) / 2);
   const x = Math.max(0, Math.min(width - size.w, proposal.x));
   const y = Math.max(0, Math.min(height - size.h, proposal.y));
   const xs = [x], ys = [y];
@@ -306,12 +309,15 @@ function resolvedHudPosition(key) {
   }
   let best = { x, y };
   let bestDistance = Infinity;
+  let bestCentered = false;
   for (const py of ys) {
     for (const px of xs) {
       const distance = (px - x) ** 2 + (py - y) ** 2;
-      if (distance < bestDistance && allowedHudPosition(px, py, size)) {
+      const centered = Boolean(proposal.centerX && px === x);
+      if ((centered && !bestCentered || centered === bestCentered && distance < bestDistance) && allowedHudPosition(px, py, size)) {
         best = { x: px, y: py };
         bestDistance = distance;
+        bestCentered = centered;
       }
     }
   }
@@ -340,7 +346,7 @@ function refreshHudEditor() {
     if (key === hudDrag?.key) continue;
     const point = resolvedHudPosition(key);
     plotHudPosition(key, point);
-    if (!card.contains(document.activeElement)) {
+    if (document.activeElement !== card.elements.x && document.activeElement !== card.elements.y) {
       card.elements.x.value = point.x;
       card.elements.y.value = point.y;
     }
@@ -390,7 +396,8 @@ async function saveHudPosition(key, point) {
     return;
   }
   showHudPlacementStatus("Saving position…");
-  const saved = await update({ [key]: { custom: true, x: point.x, y: point.y } });
+  const centerX = point.x === Math.floor((hudReference.width - overlaySize(key).w) / 2);
+  const saved = await update({ [key]: { custom: true, x: point.x, y: point.y, centerX } });
   showHudPlacementStatus(saved ? "Position saved." : "Could not save this position.", !saved);
 }
 
@@ -421,7 +428,23 @@ function setHudEditorDisabled(value) {
   for (const control of Object.values(hudCards).flatMap(card => [card.elements.x, card.elements.y])) {
     control.disabled = value || exited || !state || !hudReference;
   }
+  watermarkCenter.disabled = value || exited || !state || !hudReference;
 }
+
+watermarkCenter.addEventListener("click", () => {
+  const key = "watermarkPosition";
+  const point = resolvedHudPosition(key);
+  const size = overlaySize(key);
+  const x = Math.floor((hudReference.width - size.w) / 2);
+  // При расширении до центра может понадобиться сдвиг ниже полосы баффов.
+  const ys = [point.y, ...hudReference.zones.flatMap(z => [z.top - size.h, z.bottom])];
+  const y = ys.filter(y => allowedHudPosition(x, y, size)).sort((a, b) => Math.abs(a - point.y) - Math.abs(b - point.y))[0];
+  if (y === undefined) {
+    showHudPlacementStatus("The centered overlay does not fit outside the red zones.", true);
+    return;
+  }
+  saveHudPosition(key, { x, y });
+});
 
 for (const [key, anchor] of Object.entries(hudAnchors)) {
   anchor.addEventListener("pointerdown", event => {

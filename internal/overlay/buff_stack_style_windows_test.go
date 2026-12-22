@@ -25,12 +25,36 @@ func TestBuffStackUsesTimerColor(t *testing.T) {
 		mask[namePixel], mask[stackPixel], mask[timerPixel] = 255, 255, 255
 		icons := []image.Image{image.NewRGBA(image.Rect(0, 0, 14, 14))}
 		drawBoostPanel(unsafe.Pointer(&mask[0]), unsafe.Pointer(&layer[0]), width, height, icons,
-			[]int{c.seconds}, []int{c.duration}, []image.Rectangle{image.Rect(95, 4, 120, 22)}, c.bssStyle, c.want)
+			[]int{c.seconds}, []int{c.duration}, []image.Rectangle{image.Rect(95, 4, 120, 22)}, c.bssStyle, c.want, 100)
 		if stack, timer := layer[stackPixel]&0xffffff, layer[timerPixel]&0xffffff; stack != c.want || timer != c.want {
 			t.Errorf("BSS Style=%t duration=%d: stack=%06x timer=%06x want=%06x", c.bssStyle, c.duration, stack, timer, c.want)
 		}
 		if layer[namePixel]&0xffffff == c.want {
 			t.Error("buff name unexpectedly uses timer color")
 		}
+	}
+}
+
+func TestBuffPanelSmoothCornersAtScale(t *testing.T) {
+	for _, scale := range []int{75, 100, 150} {
+		width, height := scaledBuffSize(172, scale), scaledBuffSize(30, scale)
+		mask, layer := make([]uint32, width*height), make([]uint32, width*height)
+		icon := resizeBuffIcon(image.NewRGBA(image.Rect(0, 0, 14, 14)), int(scaledBuffSize(14, scale)))
+		drawBoostPanel(unsafe.Pointer(&mask[0]), unsafe.Pointer(&layer[0]), width, height,
+			[]image.Image{icon}, []int{15}, []int{20}, []image.Rectangle{{}}, false, 0xffd23f, scale)
+		partial := 0
+		for i, p := range layer {
+			alpha := p >> 24
+			if alpha > 0 && alpha < 240 {
+				partial++
+			}
+			if p>>16&255 > alpha || p>>8&255 > alpha || p&255 > alpha {
+				t.Fatalf("scale %d: pixel %d is not premultiplied", scale, i)
+			}
+		}
+		if layer[0] != 0 || layer[width/2]>>24 != 240 || partial == 0 {
+			t.Fatalf("scale %d: missing transparent, solid, or antialiased edge pixels", scale)
+		}
+		t.Logf("scale=%d%% panel=%dx%d antialiased edge pixels=%d", scale, width, height, partial)
 	}
 }

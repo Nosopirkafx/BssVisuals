@@ -41,3 +41,15 @@ func TestHUDPositionScalesWithClient(t *testing.T) {
 		}
 	}
 }
+
+func TestHUDPositionRetainsHorizontalCenter(t *testing.T) {
+	p := HUDPosition{Custom: true, X: 834, Y: 100, CenterX: true}
+	for _, width := range []int32{1920, 1200} {
+		for _, panelWidth := range []int32{172, 251, 418, 650} {
+			x, _, ok := HUDPlacement(p, width, HUDHeight, panelWidth, 56, 0, 0)
+			if !ok || x != (width-panelWidth)/2 {
+				t.Errorf("client=%d panel=%d: x=%d fit=%t", width, panelWidth, x, ok)
+			}
+		}
+	}
+}

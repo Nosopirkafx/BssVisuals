@@ -42,7 +42,7 @@ func TestHUDScaleOpacity(t *testing.T) {
 			t.Fatalf("accepted invalid settings %s: %d", body, resp.StatusCode)
 		}
 	}
-	if resp := request(http.MethodPut, "/api/watermark", `{"opacity":0,"buffScale":137,"buffOpacity":45}`); resp.StatusCode != http.StatusOK {
+	if resp := request(http.MethodPut, "/api/watermark", `{"opacity":0,"buffScale":137,"buffOpacity":45,"watermarkPosition":{"custom":true,"x":834,"y":150,"centerX":true}}`); resp.StatusCode != http.StatusOK {
 		t.Fatalf("valid size and opacity rejected: %d", resp.StatusCode)
 	}
 	data, err := os.ReadFile(filepath.Join(configDir, "Current.json"))
@@ -62,7 +62,7 @@ func TestHUDScaleOpacity(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer session.Close()
-	if state := session.Watermark(); state.Opacity != 0 || state.BuffScale != 137 || state.BuffOpacity != 45 {
+	if state := session.Watermark(); state.Opacity != 0 || state.BuffScale != 137 || state.BuffOpacity != 45 || !state.WatermarkPosition.CenterX {
 		t.Fatalf("size and opacity not restored: %+v", state)
 	}
 

@@ -8,9 +8,10 @@ const (
 )
 
 type HUDPosition struct {
-	Custom bool  `json:"custom"`
-	X      int32 `json:"x"`
-	Y      int32 `json:"y"`
+	Custom  bool  `json:"custom"`
+	X       int32 `json:"x"`
+	Y       int32 `json:"y"`
+	CenterX bool  `json:"centerX,omitempty"`
 }
 
 type HUDZone struct {
@@ -53,6 +54,9 @@ func HUDPlacement(p HUDPosition, width, height, w, h, defaultX, defaultY int32) 
 	if p.Custom {
 		x, y = p.X*width/HUDWidth, p.Y*height/HUDHeight
 	}
+	if p.CenterX {
+		x = (width - w) / 2
+	}
 	x, y = max(0, min(width-w, x)), max(0, min(height-h, y))
 	var zones [len(HUDZones)]HUDZone
 	xs, ys := []int32{x}, []int32{y}
@@ -63,6 +67,7 @@ func HUDPlacement(p HUDPosition, width, height, w, h, defaultX, defaultY int32) 
 	}
 	bestX, bestY := x, y
 	bestDistance := int64(-1)
+	bestCentered := false
 	for _, py := range ys {
 		for _, px := range xs {
 			if px < 0 || py < 0 || px+w > width || py+h > height {
@@ -83,8 +88,10 @@ func HUDPlacement(p HUDPosition, width, height, w, h, defaultX, defaultY int32) 
 			if distance == 0 {
 				return px, py, true
 			}
-			if bestDistance < 0 || distance < bestDistance {
+			centered := p.CenterX && px == x
+			if bestDistance < 0 || centered && !bestCentered || centered == bestCentered && distance < bestDistance {
 				bestX, bestY, bestDistance = px, py, distance
+				bestCentered = centered
 			}
 		}
 	}
