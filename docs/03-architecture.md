@@ -36,7 +36,7 @@ WebUI хранит текущее состояние и сообщает об и
 | `internal/console` | UTF-8 (CP 65001), ANSI VT, заголовок консоли, IsTTY |
 | `internal/roblox` | Поиск окна Roblox, фокус/restore, клиентский прямоугольник, PID |
 | `internal/webui` | Локальный HTTP UI/API, состояние, конфиги, профили и библиотека изображений |
-| `internal/nativeui` | Окно Gio в том же процессе, отдельный цикл событий, верхняя навигация и предварительные экраны |
+| `internal/nativeui` | Основное окно Gio и временный Font Tester в том же процессе, отдельные циклы событий, верхняя навигация и предварительные экраны |
 | `internal/crafting` | Встроенные рецепты, иконки и рекурсивный расчёт материалов |
 | `internal/inventoryscan` | Захват видимого окна Roblox и распознавание материалов каталога |
 | `internal/appearance` | Настройки ватермарки/Buff Panel, размеры, темы, шрифты, координаты и защищённые зоны |
@@ -303,7 +303,8 @@ Buff:   x = client.X + buffPosition.X * client.W / 1919
 |---|---|
 | Main | `app.Main()`, платформенный цикл Gio |
 | `run` goroutine | splash, поиск/фокус Roblox, запуск горутин и ожидание выхода |
-| Native UI goroutine | цикл событий единственного окна Gio, запускается по `POST /api/native/open` |
+| Native UI goroutine | цикл событий основного окна Gio, запускается по `POST /api/native/open` |
+| Font Tester goroutine | выбор шрифта для основного окна Gio; передача состояния под mutex и запрос перерисовки через `Invalidate()` |
 | HUD goroutine | COM STA, WebView2, `w.Run()`, message loop |
 | HUD track goroutine | позиция, фокус, click-through, уведомления Windows |
 | Buff detection loop | снимок верхней части окна раз в 200 мс, анализ и таймеры |

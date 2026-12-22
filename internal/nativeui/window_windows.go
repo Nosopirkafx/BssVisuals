@@ -9,48 +9,65 @@ import (
 	"bssvisuals/internal/winapi"
 
 	"gioui.org/app"
+	"gioui.org/io/system"
 	"gioui.org/op"
 )
 
-// Window управляет единственным окном настроек Gio.
+// Window управляет окном настроек Gio и временным тестером шрифтов.
 type Window struct {
-	mu      sync.Mutex
-	opening bool
-	hwnd    uintptr
-	logo    []byte
+	mu         sync.Mutex
+	main       *app.Window
+	tester     *app.Window
+	hwnd       uintptr
+	testerHWND uintptr
+	paired     bool
+	logo       []byte
+	choice     fontChoice
 }
 
 func NewWindow(logo []byte) *Window {
-	return &Window{logo: logo}
+	return &Window{logo: logo, choice: defaultFontChoice()}
 }
 
 func (w *Window) Open() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.hwnd != 0 {
-		if minimized, _, _ := winapi.IsIconic.Call(w.hwnd); minimized != 0 {
-			winapi.ShowWindowAsync.Call(w.hwnd, winapi.SW_RESTORE)
-		}
-		if ok, _, _ := winapi.SetForegroundWindow.Call(w.hwnd); ok == 0 {
-			winapi.FlashTaskbar(w.hwnd, true)
-		}
-		return
+	if w.main == nil {
+		w.main = new(app.Window)
+		w.paired = false
+		go w.run(w.main)
+	} else if w.hwnd != 0 {
+		raiseWindow(w.hwnd)
 	}
-	if w.opening {
-		return
+	if w.tester == nil {
+		w.tester = new(app.Window)
+		w.paired = false
+		go w.runTester(w.tester)
+	} else if w.testerHWND != 0 {
+		raiseWindow(w.testerHWND)
 	}
-	w.opening = true
-	go w.run()
 }
 
-func (w *Window) run() {
+func raiseWindow(hwnd uintptr) {
+	if minimized, _, _ := winapi.IsIconic.Call(hwnd); minimized != 0 {
+		winapi.ShowWindowAsync.Call(hwnd, winapi.SW_RESTORE)
+	}
+	if ok, _, _ := winapi.SetForegroundWindow.Call(hwnd); ok == 0 {
+		winapi.FlashTaskbar(hwnd, true)
+	}
+}
+
+func (w *Window) run(window *app.Window) {
 	defer func() {
 		w.mu.Lock()
 		w.hwnd = 0
-		w.opening = false
+		w.main = nil
+		tester := w.tester
 		w.mu.Unlock()
+		if tester != nil {
+			tester.Invalidate()
+		}
 	}()
-	window := new(app.Window)
 	window.Option(app.Title("BSS Visuals · Native UI (Beta)"), app.Size(1040, 620),
 		app.MinSize(820, 480), app.Decorated(false))
 	ui := newShell(w.logo)
@@ -60,9 +77,14 @@ func (w *Window) run() {
 		case app.Win32ViewEvent:
 			w.mu.Lock()
 			w.hwnd = event.HWND
+			w.placePair()
 			w.mu.Unlock()
 		case app.FrameEvent:
 			gtx := app.NewContext(&ops, event)
+			w.mu.Lock()
+			choice := w.choice
+			w.mu.Unlock()
+			ui.setFont(choice)
 			action := ui.update(gtx)
 			ui.layout(gtx)
 			event.Frame(&ops)
@@ -74,6 +96,59 @@ func (w *Window) run() {
 				fmt.Printf("  [nativeui] %v\n", event.Err)
 			}
 			return
+		}
+	}
+}
+
+func (w *Window) placePair() {
+	if !w.paired && w.hwnd != 0 && w.testerHWND != 0 {
+		w.paired = true
+		winapi.PlaceWindowPair(w.hwnd, w.testerHWND)
+	}
+}
+
+func (w *Window) runTester(window *app.Window) {
+	defer func() {
+		w.mu.Lock()
+		w.testerHWND = 0
+		w.tester = nil
+		w.mu.Unlock()
+	}()
+	window.Option(app.Title("BSS Visuals · Font Tester"), app.Size(360, 430), app.MinSize(340, 400))
+	w.mu.Lock()
+	tester := newFontTester(w.choice)
+	w.mu.Unlock()
+	var ops op.Ops
+	for {
+		switch event := window.Event().(type) {
+		case app.Win32ViewEvent:
+			w.mu.Lock()
+			w.testerHWND = event.HWND
+			w.placePair()
+			w.mu.Unlock()
+		case app.FrameEvent:
+			gtx := app.NewContext(&ops, event)
+			choice := tester.layout(gtx)
+			event.Frame(&ops)
+			w.mu.Lock()
+			changed := choice != w.choice
+			w.choice = choice
+			main := w.main
+			w.mu.Unlock()
+			if changed && main != nil {
+				main.Invalidate()
+			}
+		case app.DestroyEvent:
+			if event.Err != nil {
+				fmt.Printf("  [nativeui tester] %v\n", event.Err)
+			}
+			return
+		}
+		w.mu.Lock()
+		mainClosed := w.main == nil
+		w.mu.Unlock()
+		if mainClosed {
+			window.Perform(system.ActionClose)
 		}
 	}
 }

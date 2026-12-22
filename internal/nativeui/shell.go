@@ -2,6 +2,7 @@ package nativeui
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 
@@ -11,6 +12,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+	"gioui.org/text"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -51,6 +53,7 @@ type shell struct {
 	cross     *widget.Icon
 	arrow     *widget.Icon
 	scroll    layout.List
+	navWeight font.Weight
 }
 
 func newIcon(data []byte) *widget.Icon {
@@ -60,7 +63,11 @@ func newIcon(data []byte) *widget.Icon {
 
 func newShell(logo []byte) *shell {
 	theme := material.NewTheme()
-	theme.Face = font.Typeface("Segoe UI")
+	if faces, err := loadFontFaces(); err == nil {
+		theme.Shaper = text.NewShaper(text.WithCollection(faces))
+	} else {
+		fmt.Printf("  [nativeui] font assets: %v\n", err)
+	}
 	theme.Palette = material.Palette{Bg: black.background, Fg: black.text, ContrastBg: black.accent, ContrastFg: black.onAccent}
 	s := &shell{
 		theme: theme,
@@ -75,10 +82,16 @@ func newShell(logo []byte) *shell {
 		cross: newIcon(icons.NavigationClose), arrow: newIcon(icons.NavigationChevronRight),
 		scroll: layout.List{Axis: layout.Vertical},
 	}
+	s.setFont(defaultFontChoice())
 	if img, err := webp.Decode(bytes.NewReader(logo)); err == nil {
 		s.logo = widget.Image{Src: paint.NewImageOp(img), Fit: widget.Contain, Position: layout.Center}
 	}
 	return s
+}
+
+func (s *shell) setFont(choice fontChoice) {
+	s.theme.Face = choice.family
+	s.navWeight = choice.navWeight
 }
 
 func (s *shell) selectTab(index int) {
@@ -233,7 +246,7 @@ func (s *shell) navItem(gtx layout.Context, index int) layout.Dimensions {
 						return fixedIcon(gtx, tab.icon, 16, fg)
 					}), gap(6),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return s.label(gtx, tab.name, 13, font.Medium, fg)
+						return s.label(gtx, tab.name, 13, s.navWeight, fg)
 					}),
 				)
 			})
