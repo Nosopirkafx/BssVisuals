@@ -37,6 +37,14 @@ func TestHUDScaleOpacity(t *testing.T) {
 	if state := session.Watermark(); state.Opacity != 100 || state.BuffScale != 100 || state.BuffOpacity != 100 {
 		t.Fatalf("default size and opacity: %+v", state)
 	}
+	response := request(http.MethodGet, "/api/hud-layout", "")
+	var layout struct {
+		BuffWidth, BuffRowHeight, BuffBaseScale int
+	}
+	if response.StatusCode != http.StatusOK || json.NewDecoder(response.Body).Decode(&layout) != nil ||
+		layout.BuffWidth != 172 || layout.BuffRowHeight != 30 || layout.BuffBaseScale != 110 {
+		t.Fatalf("unexpected buff panel preview geometry: %+v", layout)
+	}
 	for _, body := range []string{`{"opacity":101}`, `{"buffOpacity":-1}`, `{"buffScale":74}`, `{"buffScale":151}`} {
 		if resp := request(http.MethodPut, "/api/watermark", body); resp.StatusCode != http.StatusBadRequest {
 			t.Fatalf("accepted invalid settings %s: %d", body, resp.StatusCode)

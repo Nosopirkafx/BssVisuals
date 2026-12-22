@@ -99,7 +99,7 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 	window, _, _ := winapi.CreateWindowExW.Call(
 		winapi.WS_EX_LAYERED|winapi.WS_EX_TRANSPARENT|winapi.WS_EX_TOPMOST|winapi.WS_EX_TOOLWINDOW|winapi.WS_EX_NOACTIVATE,
 		uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(title)), winapi.WS_POPUP,
-		0, 0, boxW, boxH, 0, 0, instance, 0,
+		0, 0, uintptr(scaledBuffSize(boxW, 100)), uintptr(scaledBuffSize(boxH, 100)), 0, 0, instance, 0,
 	)
 	if window == 0 {
 		return

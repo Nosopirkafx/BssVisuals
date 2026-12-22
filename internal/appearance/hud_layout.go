@@ -1,10 +1,11 @@
 package appearance
 
 const (
-	HUDWidth       = 1919
-	HUDHeight      = 1079
-	BuffPanelWidth = 172
-	BuffRowHeight  = 30
+	HUDWidth           = 1919
+	HUDHeight          = 1079
+	BuffPanelWidth     = 172 // Исходная геометрия панели до применения базового масштаба.
+	BuffRowHeight      = 30
+	BuffPanelBaseScale = 110
 )
 
 type HUDPosition struct {

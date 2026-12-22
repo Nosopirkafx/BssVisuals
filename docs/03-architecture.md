@@ -120,6 +120,10 @@ Buff Panel создаёт DIB и шрифт GDI в размере, заданн�
 полосы и фон рисуются в целевом разрешении. Углы скругляются с расчётом
 покрытия пикселя по 16 выборкам; только растровые иконки интерполируются.
 `BuffOpacity` применяется к отдельному премультиплицированному BGRA-слою.
+Исходная геометрия `172×30 px` на строку умножается на базовый коэффициент
+`BuffPanelBaseScale = 110%` и пользовательский `BuffScale`. При `1.00×`
+получается `189×33 px` после округления. WebUI получает тот же коэффициент
+как `buffBaseScale` из `/api/hud-layout`.
 
 ## Распознавание баффов и Buff Panel
 
@@ -136,7 +140,7 @@ overlay.RunPrecision ← current settings callback
   → BitBlt верхней полосы клиентского окна Roblox
   → анализ цвета/формы значков и уровня заливки
   → таймеры Red Boost / Focus / Precision / Stinger / Bear Morph
-  → layered Buff Panel (172 px wide, 30 px per row)
+  → layered Buff Panel (189 px wide, 33 px per row at 1.00×)
 ```
 
 Захват делается через GDI (`BitBlt`) из клиентской области. Панель не читает

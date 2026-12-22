@@ -100,7 +100,6 @@ const hudScene = document.getElementById("hud-scene");
 const hudWatermark = document.getElementById("hud-watermark");
 const hudAnchor = hudWatermark.parentElement;
 const hudPlacementStatus = document.getElementById("hud-placement-status");
-const watermarkCenter = document.getElementById("watermark-center");
 const hudBuffs = document.getElementById("hud-buffs-preview");
 const hudAnchors = { watermarkPosition: hudAnchor, buffPosition: hudBuffs.parentElement };
 let hudReference;
@@ -274,10 +273,14 @@ async function loadLibrary(change, remove) {
   }
 }
 
+function buffPreviewScale() {
+  return buffScale.valueAsNumber * (hudReference?.buffBaseScale ?? 100) / 10000;
+}
+
 function overlaySize(key) {
   const anchor = hudAnchors[key];
   if (key === "buffPosition") {
-    const scaleFactor = buffScale.valueAsNumber / 100;
+    const scaleFactor = buffPreviewScale();
     return { w: Math.round(hudReference.buffWidth * scaleFactor), h: Math.round(hudReference.buffRowHeight * scaleFactor) * Math.max(1, [...hudBuffs.children].filter(row => !row.hidden).length) };
   }
   return { w: anchor.offsetWidth || 172, h: anchor.offsetHeight || 38 };
@@ -363,7 +366,7 @@ function updateHudPreviewGeometry() {
   watermark.style.opacity = hudWatermark.style.opacity = watermarkOpacity.valueAsNumber / 100;
   buffScaleValue.value = (buffScale.valueAsNumber / 100).toFixed(2) + "×";
   buffScale.setAttribute("aria-valuetext", buffScale.value + "%");
-  hudBuffs.style.zoom = buffScale.valueAsNumber / 100;
+  hudBuffs.style.zoom = buffPreviewScale();
   buffOpacityValue.value = buffOpacity.value + "%";
   buffOpacity.setAttribute("aria-valuetext", buffOpacity.value + "%");
   hudBuffs.style.opacity = buffOpacity.valueAsNumber / 100;
@@ -417,7 +420,7 @@ async function loadHudReference() {
       region.style.height = (z.bottom - z.top) / height * 100 + "%";
       return region;
     }));
-    refreshHudEditor();
+    updateHudPreviewGeometry();
     setHudEditorDisabled(busy);
   } catch {
     showHudPlacementStatus("Could not load the HUD reference layout.", true);
@@ -428,23 +431,7 @@ function setHudEditorDisabled(value) {
   for (const control of Object.values(hudCards).flatMap(card => [card.elements.x, card.elements.y])) {
     control.disabled = value || exited || !state || !hudReference;
   }
-  watermarkCenter.disabled = value || exited || !state || !hudReference;
 }
-
-watermarkCenter.addEventListener("click", () => {
-  const key = "watermarkPosition";
-  const point = resolvedHudPosition(key);
-  const size = overlaySize(key);
-  const x = Math.floor((hudReference.width - size.w) / 2);
-  // При расширении до центра может понадобиться сдвиг ниже полосы баффов.
-  const ys = [point.y, ...hudReference.zones.flatMap(z => [z.top - size.h, z.bottom])];
-  const y = ys.filter(y => allowedHudPosition(x, y, size)).sort((a, b) => Math.abs(a - point.y) - Math.abs(b - point.y))[0];
-  if (y === undefined) {
-    showHudPlacementStatus("The centered overlay does not fit outside the red zones.", true);
-    return;
-  }
-  saveHudPosition(key, { x, y });
-});
 
 for (const [key, anchor] of Object.entries(hudAnchors)) {
   anchor.addEventListener("pointerdown", event => {

@@ -9,7 +9,8 @@ import (
 )
 
 func TestBuffStackUsesTimerColor(t *testing.T) {
-	const width, height = 172, 30
+	s := func(n int32) int32 { return scaledBuffSize(n, 100) }
+	width, height := s(172), s(30)
 	for _, c := range []struct {
 		bssStyle          bool
 		duration, seconds int
@@ -21,11 +22,11 @@ func TestBuffStackUsesTimerColor(t *testing.T) {
 		{true, 60, 18, 0x86caff},
 	} {
 		mask, layer := make([]uint32, width*height), make([]uint32, width*height)
-		namePixel, stackPixel, timerPixel := 10*width+30, 10*width+100, 10*width+145
+		namePixel, stackPixel, timerPixel := s(10)*width+s(30), s(10)*width+s(100), s(10)*width+s(145)
 		mask[namePixel], mask[stackPixel], mask[timerPixel] = 255, 255, 255
-		icons := []image.Image{image.NewRGBA(image.Rect(0, 0, 14, 14))}
+		icons := []image.Image{image.NewRGBA(image.Rect(0, 0, int(s(14)), int(s(14))))}
 		drawBoostPanel(unsafe.Pointer(&mask[0]), unsafe.Pointer(&layer[0]), width, height, icons,
-			[]int{c.seconds}, []int{c.duration}, []image.Rectangle{image.Rect(95, 4, 120, 22)}, c.bssStyle, c.want, 100)
+			[]int{c.seconds}, []int{c.duration}, []image.Rectangle{image.Rect(int(s(95)), int(s(4)), int(s(120)), int(s(22)))}, c.bssStyle, c.want, 100)
 		if stack, timer := layer[stackPixel]&0xffffff, layer[timerPixel]&0xffffff; stack != c.want || timer != c.want {
 			t.Errorf("BSS Style=%t duration=%d: stack=%06x timer=%06x want=%06x", c.bssStyle, c.duration, stack, timer, c.want)
 		}

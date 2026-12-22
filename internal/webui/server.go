@@ -118,7 +118,8 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		json.NewEncoder(w).Encode(map[string]any{
 			"width": appearance.HUDWidth, "height": appearance.HUDHeight,
 			"buffWidth": appearance.BuffPanelWidth, "buffRowHeight": appearance.BuffRowHeight,
-			"zones": appearance.HUDZones,
+			"buffBaseScale": appearance.BuffPanelBaseScale,
+			"zones":         appearance.HUDZones,
 		})
 	})
 	mux.HandleFunc("GET /api/watermark", func(w http.ResponseWriter, r *http.Request) {

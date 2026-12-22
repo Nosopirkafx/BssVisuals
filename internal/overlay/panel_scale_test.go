@@ -14,7 +14,26 @@ func TestScalePanelPreservesPremultipliedAlpha(t *testing.T) {
 			t.Fatalf("pixel isn't premultiplied: %08x", p)
 		}
 	}
-	if got := scaledBuffSize(172, 91); got != 157 {
-		t.Fatalf("scaled width: %d", got)
+}
+
+func TestBuffPanelBaseScale(t *testing.T) {
+	for _, c := range []struct {
+		scale            int
+		width, rowHeight int32
+	}{
+		{75, 142, 25},
+		{91, 172, 30},
+		{100, 189, 33},
+		{150, 284, 50},
+	} {
+		if w, h := scaledBuffSize(172, c.scale), scaledBuffSize(30, c.scale); w != c.width || h != c.rowHeight {
+			t.Errorf("scale=%d%%: got %dx%d, want %dx%d", c.scale, w, h, c.width, c.rowHeight)
+		}
+	}
+	for size := int32(1); size <= 172; size++ {
+		old110 := (size*110 + 50) / 100
+		if got := scaledBuffSize(size, 100); got != old110 {
+			t.Errorf("size=%d: new 1.00×=%d, old 1.10×=%d", size, got, old110)
+		}
 	}
 }

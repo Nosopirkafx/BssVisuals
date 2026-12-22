@@ -1,9 +1,13 @@
 package overlay
 
-import "image"
+import (
+	"image"
+
+	"bssvisuals/internal/appearance"
+)
 
 func scaledBuffSize(size int32, percent int) int32 {
-	return (size*int32(percent) + 50) / 100
+	return (size*int32(percent)*appearance.BuffPanelBaseScale + 5000) / 10000
 }
 
 // scalePanelPixels интерполирует премультиплицированные BGRA-пиксели.
