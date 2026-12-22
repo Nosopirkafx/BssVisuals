@@ -8,7 +8,7 @@ cmd/bssvisuals/main.go
   ├─ splash.Printer                     (баннер, шаги, Ready)
   ├─ roblox.Find / Focus / ClientRect   (WinAPI)
   ├─ webui.Start                        (локальный WebUI + профили)
-  │     └─ nativeui.Window.Open         (пустое окно Gio по запросу)
+  │     └─ nativeui.Window.Open         (интерфейс Gio по запросу)
   ├─ winapi.StartTray                   (значок Photon Bee)
   ├─ go indicator.Run(...)              (нативное layered-окно: точка)
   ├─ go hud.Run(...)                    (WebView2: Watermark HUD)
@@ -36,7 +36,7 @@ WebUI хранит текущее состояние и сообщает об и
 | `internal/console` | UTF-8 (CP 65001), ANSI VT, заголовок консоли, IsTTY |
 | `internal/roblox` | Поиск окна Roblox, фокус/restore, клиентский прямоугольник, PID |
 | `internal/webui` | Локальный HTTP UI/API, состояние, конфиги, профили и библиотека изображений |
-| `internal/nativeui` | Экспериментальное окно Gio в том же процессе, отдельный цикл событий |
+| `internal/nativeui` | Окно Gio в том же процессе, отдельный цикл событий, верхняя навигация и предварительные экраны |
 | `internal/crafting` | Встроенные рецепты, иконки и рекурсивный расчёт материалов |
 | `internal/inventoryscan` | Захват видимого окна Roblox и распознавание материалов каталога |
 | `internal/appearance` | Настройки ватермарки/Buff Panel, размеры, темы, шрифты, координаты и защищённые зоны |

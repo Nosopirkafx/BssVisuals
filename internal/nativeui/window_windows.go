@@ -4,14 +4,12 @@ package nativeui
 
 import (
 	"fmt"
-	"image/color"
 	"sync"
 
 	"bssvisuals/internal/winapi"
 
 	"gioui.org/app"
 	"gioui.org/op"
-	"gioui.org/op/paint"
 )
 
 // Window управляет единственным окном настроек Gio.
@@ -19,6 +17,11 @@ type Window struct {
 	mu      sync.Mutex
 	opening bool
 	hwnd    uintptr
+	logo    []byte
+}
+
+func NewWindow(logo []byte) *Window {
+	return &Window{logo: logo}
 }
 
 func (w *Window) Open() {
@@ -48,7 +51,9 @@ func (w *Window) run() {
 		w.mu.Unlock()
 	}()
 	window := new(app.Window)
-	window.Option(app.Title("BSS Visuals · Native UI (Beta)"), app.Size(1000, 650))
+	window.Option(app.Title("BSS Visuals · Native UI (Beta)"), app.Size(1040, 620),
+		app.MinSize(820, 480), app.Decorated(false))
+	ui := newShell(w.logo)
 	var ops op.Ops
 	for {
 		switch event := window.Event().(type) {
@@ -57,9 +62,13 @@ func (w *Window) run() {
 			w.hwnd = event.HWND
 			w.mu.Unlock()
 		case app.FrameEvent:
-			ops.Reset()
-			paint.Fill(&ops, color.NRGBA{R: 18, G: 19, B: 21, A: 255})
+			gtx := app.NewContext(&ops, event)
+			action := ui.update(gtx)
+			ui.layout(gtx)
 			event.Frame(&ops)
+			if action != 0 {
+				window.Perform(action)
+			}
 		case app.DestroyEvent:
 			if event.Err != nil {
 				fmt.Printf("  [nativeui] %v\n", event.Err)

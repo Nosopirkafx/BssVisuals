@@ -11,6 +11,9 @@ internal/roblox/roblox.go              Find/Focus/ClientRect/PID
 internal/webui/server.go               локальная страница, API и состояние
 internal/webui/config.go               Current.json, профили и библиотека
 internal/webui/settings.js             WebUI и HUD editor
+internal/nativeui/window_windows.go    обнаружение окна Gio и цикл событий
+internal/nativeui/shell.go              тема Black, шапка и навигация Gio
+internal/nativeui/pages.go              Overview и предварительные экраны
 internal/appearance/*.go               модель оверлеев, темы и геометрия
 internal/hud/hud.go                    Watermark renderer, WebView2, track
 internal/hud/hud.html                  разметка/стили Watermark HUD

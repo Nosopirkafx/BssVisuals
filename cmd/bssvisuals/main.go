@@ -118,7 +118,7 @@ func run() {
 	}
 	if settings != nil {
 		defer settings.Close()
-		var nativeWindow nativeui.Window
+		nativeWindow := nativeui.NewWindow(hud.Logo())
 		settings.SetNativeOpener(nativeWindow.Open)
 		settings.SetInventoryScanner(func(ctx context.Context) (map[string]int64, error) {
 			return inventoryscan.Scan(ctx, hwnd, configDir)
