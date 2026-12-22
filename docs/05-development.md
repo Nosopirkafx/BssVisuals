@@ -230,7 +230,7 @@ $p = New-Object W+POINT; [W]::ClientToScreen($h, [ref]$p) | Out-Null
 - пакеты/потоки/окна → `03-architecture.md`;
 - границы/статус → `01-overview.md`;
 - правила/рецепты/проверка → этот файл;
-- планы/вопросы → `07-feature-plan.md`;
+- планы/вопросы → `06-feature-plan.md`;
 - индекс/снимок → `README.md`.
 
 ## Definition of Done
