@@ -259,7 +259,7 @@
     <section id="buffs-page" hidden>
       <div class="intro">
         <h1>Buff Panel</h1>
-        <p>Choose which buffs to track in Roblox.</p>
+        <p>Choose which buffs to track in Roblox. Only active buffs appear in the panel.</p>
       </div>
       <div class="buff-settings">
         <label class="setting">
@@ -274,17 +274,6 @@
           <strong>Hide stacks at x10</strong>
           <input id="buff-panel-hide-max-stacks" type="checkbox" role="switch" disabled>
         </label>
-        <fieldset class="buff-card">
-          <legend>Display mode</legend>
-          <label class="buff-mode-option">
-            <input id="buff-dynamic" name="buff-mode" type="radio" value="dynamic" disabled>
-            <span><strong>Dynamic</strong><span class="help">Show active buffs. Hide the panel when none are running.</span></span>
-          </label>
-          <label class="buff-mode-option">
-            <input id="buff-checklist" name="buff-mode" type="radio" value="checklist" disabled>
-            <span><strong>Checklist</strong><span class="help">Keep selected buffs visible, including the ones you still need. Best for boosts and farming.</span></span>
-          </label>
-        </fieldset>
         <fieldset class="buff-card">
           <legend>Tracked buffs</legend>
           <div class="buff-presets">

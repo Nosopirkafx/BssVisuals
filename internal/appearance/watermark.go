@@ -33,8 +33,6 @@ type Watermark struct {
 	BSSStyle          bool              `json:"bssStyle"`
 	Accent            string            `json:"accent"`
 	Glow              bool              `json:"glow"`
-	BoostMode         bool              `json:"boostMode"`
-	Precision         bool              `json:"precision"`
 	Blocks            []string          `json:"blocks"`
 	Sticker           string            `json:"sticker"`
 	Started           int64             `json:"started"`

@@ -1,25 +1,16 @@
 package appearance
 
-const (
-	BuffDynamic   = "dynamic"
-	BuffChecklist = "checklist"
-	BuffCount     = 5
-)
+const BuffCount = 5
 
 type BuffPanelSettings struct {
-	Mode          string `json:"mode"`
-	Enabled       bool   `json:"enabled"`
-	ShowStacks    bool   `json:"showStacks"`
-	HideMaxStacks bool   `json:"hideMaxStacks"`
-	RedBoost      bool   `json:"redBoost"`
-	Focus         bool   `json:"focus"`
-	Precision     bool   `json:"precision"`
-	Stinger       bool   `json:"stinger"`
-	BearMorph     bool   `json:"bearMorph"`
-}
-
-func (p BuffPanelSettings) Valid() bool {
-	return p.Mode == BuffDynamic || p.Mode == BuffChecklist
+	Enabled       bool `json:"enabled"`
+	ShowStacks    bool `json:"showStacks"`
+	HideMaxStacks bool `json:"hideMaxStacks"`
+	RedBoost      bool `json:"redBoost"`
+	Focus         bool `json:"focus"`
+	Precision     bool `json:"precision"`
+	Stinger       bool `json:"stinger"`
+	BearMorph     bool `json:"bearMorph"`
 }
 
 func (p BuffPanelSettings) Selection() [BuffCount]bool {
@@ -31,14 +22,4 @@ func (p BuffPanelSettings) DisplayStack(count int) int {
 		return 0
 	}
 	return count
-}
-
-func (w Watermark) EffectiveBuffPanel() BuffPanelSettings {
-	if w.BuffPanel.Valid() {
-		return w.BuffPanel
-	}
-	if w.BoostMode {
-		return BuffPanelSettings{Mode: BuffChecklist, Enabled: true, RedBoost: true, Focus: true, Precision: true}
-	}
-	return BuffPanelSettings{Mode: BuffDynamic, Enabled: w.Precision, Precision: true}
 }

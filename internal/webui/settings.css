@@ -458,12 +458,11 @@ main > section:not([hidden]) { animation: settings-enter 180ms ease-out; }
 .buff-settings { display: grid; gap: 18px; max-width: 560px; }
 .buff-card { min-width: 0; margin: 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
 .buff-card legend { padding: 0 7px; font-size: .9rem; font-weight: 650; }
-.buff-mode-option, .buff-choice { display: flex; gap: 12px; align-items: flex-start; padding: 10px 8px; border-radius: 7px; cursor: pointer; }
-.buff-mode-option:hover, .buff-choice:hover { background: rgb(255 255 255 / 5%); }
-.buff-mode-option input, .buff-choice input { accent-color: var(--accent); margin: 3px 0 0; }
+.buff-choice { display: flex; gap: 12px; align-items: flex-start; padding: 10px 8px; border-radius: 7px; cursor: pointer; }
+.buff-choice:hover { background: rgb(255 255 255 / 5%); }
+.buff-choice input { accent-color: var(--accent); margin: 3px 0 0; }
 .buff-choice { align-items: center; flex-wrap: wrap; }
 .buff-choice img { width: 20px; height: 20px; object-fit: contain; border-radius: 3px; flex: none; }
 .buff-choice-icons { display: flex; gap: 3px; flex-wrap: wrap; }
-.buff-mode-option .help { margin-top: 4px; }
 .buff-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .buff-presets [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }

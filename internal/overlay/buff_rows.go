@@ -18,24 +18,13 @@ func selectedBuffRows(panel appearance.BuffPanelSettings) [maxBuffRows]bool {
 	return rows
 }
 
-func visibleBuffRows(panel appearance.BuffPanelSettings, timers [maxBuffRows]int, morphPlaceholder int) [maxBuffRows]bool {
+func visibleBuffRows(panel appearance.BuffPanelSettings, timers [maxBuffRows]int) [maxBuffRows]bool {
 	if !panel.Enabled {
 		return [maxBuffRows]bool{}
 	}
 	rows := selectedBuffRows(panel)
 	for i := range rows {
-		if i >= firstMorphIndex || panel.Mode == appearance.BuffDynamic {
-			rows[i] = rows[i] && timers[i] > 0
-		}
-	}
-	if panel.BearMorph && panel.Mode == appearance.BuffChecklist {
-		active := false
-		for i := firstMorphIndex; i < maxBuffRows; i++ {
-			active = active || rows[i]
-		}
-		if !active {
-			rows[firstMorphIndex+morphPlaceholder] = true
-		}
+		rows[i] = rows[i] && timers[i] > 0
 	}
 	return rows
 }

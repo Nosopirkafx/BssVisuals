@@ -66,19 +66,10 @@
   }
   .block-separator { color: rgba(255, 255, 255, 0.55); }
 
-  .wm[data-reminder] > * { display: none; }
-  .wm[data-reminder]::before {
-    content: "Refresh Precision";
-    color: #ffc867;
-    font-size: 15px;
-    font-weight: 650;
-  }
-
   {{WATERMARK_CSS}}
   body[data-bss] .wm { background: rgba(235, 246, 248, 0.94); border-color: #c3d4d7; border-radius: 6px; }
   body[data-bss] .name, body[data-bss] .block-label, body[data-bss] .block-separator { color: #233844; }
   body[data-bss] .block-label:not([data-block="text"]) { padding: 2px 6px; background: #526266; color: #ffe6a3; }
-  body[data-bss] .wm[data-reminder]::before { color: #814900; }
 </style>
 </head>
 <body class="native-watermark">
@@ -124,25 +115,20 @@
         ctx.stroke();
       }
 
-      if (wm.hasAttribute('data-reminder')) {
-        const label = getComputedStyle(wm, '::before');
-        drawLabel('Refresh Precision', label, (parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth)) * zoom, surface.height / 2, zoom);
-      } else {
-        for (const child of wm.children) {
-          const rect = child.getBoundingClientRect();
-          const x = rect.left - surface.left, y = rect.top - surface.top;
-          if (child instanceof HTMLImageElement) {
-            if (child.complete && child.naturalWidth) {
-              const fit = Math.min(rect.width / child.naturalWidth, rect.height / child.naturalHeight);
-              const w = child.naturalWidth * fit, h = child.naturalHeight * fit;
-              ctx.drawImage(child, x + (rect.width - w) / 2, y + (rect.height - h) / 2, w, h);
-            }
-          } else {
-            const labelStyle = getComputedStyle(child);
-            ctx.fillStyle = labelStyle.backgroundColor;
-            ctx.fillRect(x, y, rect.width, rect.height);
-            drawLabel(child.textContent, labelStyle, x + (parseFloat(labelStyle.paddingLeft) || 0) * zoom, y + rect.height / 2, zoom);
+      for (const child of wm.children) {
+        const rect = child.getBoundingClientRect();
+        const x = rect.left - surface.left, y = rect.top - surface.top;
+        if (child instanceof HTMLImageElement) {
+          if (child.complete && child.naturalWidth) {
+            const fit = Math.min(rect.width / child.naturalWidth, rect.height / child.naturalHeight);
+            const w = child.naturalWidth * fit, h = child.naturalHeight * fit;
+            ctx.drawImage(child, x + (rect.width - w) / 2, y + (rect.height - h) / 2, w, h);
           }
+        } else {
+          const labelStyle = getComputedStyle(child);
+          ctx.fillStyle = labelStyle.backgroundColor;
+          ctx.fillRect(x, y, rect.width, rect.height);
+          drawLabel(child.textContent, labelStyle, x + (parseFloat(labelStyle.paddingLeft) || 0) * zoom, y + rect.height / 2, zoom);
         }
       }
       ctx.restore();
@@ -165,10 +151,6 @@
       document.fonts.ready.then(reportHudFrame);
     };
 
-    window.setPrecisionReminder = function (active) {
-      document.getElementById('wm').toggleAttribute('data-reminder', active);
-      reportHudFrame();
-    };
 
     setInterval(function () {
       var wm = document.getElementById('wm');

@@ -48,7 +48,8 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		configDir: configDir,
 		watermark: appearance.Watermark{
 			Visible: true, Text: appearance.WatermarkText, Top: top, Scale: 100,
-			Opacity: 100, BuffScale: 100, BuffOpacity: 100,
+			BuffPanel: appearance.BuffPanelSettings{Precision: true},
+			Opacity:   100, BuffScale: 100, BuffOpacity: 100,
 			Font: appearance.FontInter, Accent: appearance.AccentHoney,
 			Blocks: appearance.DefaultBlocks(), Sticker: sticker, Started: time.Now().UnixMilli(),
 		},
@@ -143,14 +144,12 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 			BSSStyle          *bool                         `json:"bssStyle"`
 			Accent            *string                       `json:"accent"`
 			Glow              *bool                         `json:"glow"`
-			BoostMode         *bool                         `json:"boostMode"`
-			Precision         *bool                         `json:"precision"`
 			Blocks            *[]string                     `json:"blocks"`
 		}
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 		decoder.DisallowUnknownFields()
 		if decoder.Decode(&change) != nil || decoder.Decode(new(any)) != io.EOF ||
-			(change.BuffPanel == nil && change.WatermarkPosition == nil && change.BuffPosition == nil && change.Visible == nil && change.Text == nil && change.Top == nil && change.Bottom == nil && change.Scale == nil && change.Opacity == nil && change.BuffScale == nil && change.BuffOpacity == nil && change.Font == nil && change.BSSStyle == nil && change.Accent == nil && change.Glow == nil && change.Blocks == nil && change.Precision == nil && change.BoostMode == nil) {
+			(change.BuffPanel == nil && change.WatermarkPosition == nil && change.BuffPosition == nil && change.Visible == nil && change.Text == nil && change.Top == nil && change.Bottom == nil && change.Scale == nil && change.Opacity == nil && change.BuffScale == nil && change.BuffOpacity == nil && change.Font == nil && change.BSSStyle == nil && change.Accent == nil && change.Glow == nil && change.Blocks == nil) {
 			http.Error(w, "Invalid watermark setting", http.StatusBadRequest)
 			return
 		}
@@ -161,10 +160,6 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 				return
 			}
 			change.Text = &text
-		}
-		if change.BuffPanel != nil && !change.BuffPanel.Valid() {
-			http.Error(w, "Choose Dynamic or Checklist mode.", http.StatusBadRequest)
-			return
 		}
 		if change.Top != nil && (*change.Top < 0 || *change.Top > 240) {
 			http.Error(w, "Use a top offset between 0 and 240 px", http.StatusBadRequest)
@@ -249,16 +244,10 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		if change.Glow != nil {
 			s.watermark.Glow = *change.Glow
 		}
-		if change.BoostMode != nil {
-			s.watermark.BoostMode = *change.BoostMode
-		}
-		if change.Precision != nil {
-			s.watermark.Precision = *change.Precision
-		}
 		if change.Blocks != nil {
 			s.watermark.Blocks = *change.Blocks
 		}
-		if change.BuffPanel != nil || change.WatermarkPosition != nil || change.BuffPosition != nil || change.Text != nil || change.Top != nil || change.Bottom != nil || change.Scale != nil || change.Opacity != nil || change.BuffScale != nil || change.BuffOpacity != nil || change.Font != nil || change.BSSStyle != nil || change.Accent != nil || change.Glow != nil || change.Blocks != nil || change.Precision != nil || change.BoostMode != nil {
+		if change.BuffPanel != nil || change.WatermarkPosition != nil || change.BuffPosition != nil || change.Text != nil || change.Top != nil || change.Bottom != nil || change.Scale != nil || change.Opacity != nil || change.BuffScale != nil || change.BuffOpacity != nil || change.Font != nil || change.BSSStyle != nil || change.Accent != nil || change.Glow != nil || change.Blocks != nil {
 			if err := s.saveConfig(); err != nil {
 				s.watermark = previous
 				s.mu.Unlock()

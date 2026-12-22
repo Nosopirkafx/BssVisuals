@@ -60,19 +60,17 @@ const glow = document.getElementById("watermark-glow");
 const buffEnabled = document.getElementById("buff-panel-enabled");
 const buffStacks = document.getElementById("buff-panel-stacks");
 const buffHideMaxStacks = document.getElementById("buff-panel-hide-max-stacks");
-const buffModes = [...document.querySelectorAll('[name="buff-mode"]')];
 const buffChoices = [...document.querySelectorAll("[data-buff-choice]")];
 const buffPresets = [...document.querySelectorAll("[data-buff-preset]")];
 
 function buffSettings() {
-  if (state?.buffPanel?.mode) return state.buffPanel;
+  if (state?.buffPanel) return state.buffPanel;
   return {
-    enabled: Boolean(state?.boostMode || state?.precision),
+    enabled: false,
     showStacks: false,
     hideMaxStacks: false,
-    mode: state?.boostMode ? "checklist" : "dynamic",
-    redBoost: Boolean(state?.boostMode),
-    focus: Boolean(state?.boostMode),
+    redBoost: false,
+    focus: false,
     precision: true,
     stinger: false,
     bearMorph: false,
@@ -525,7 +523,6 @@ function preview() {
   buffStacks.checked = Boolean(buffs.showStacks);
   buffHideMaxStacks.checked = Boolean(buffs.hideMaxStacks);
   buffHideMaxStacks.disabled = busy || exited || !state || !buffs.showStacks;
-  for (const mode of buffModes) mode.checked = mode.value === buffs.mode;
   for (const choice of buffChoices) choice.checked = buffs[choice.dataset.buffChoice];
   for (const preset of buffPresets) {
     preset.setAttribute("aria-pressed", String(buffs.focus && buffs.precision && buffs.stinger && buffs.bearMorph &&
@@ -555,7 +552,7 @@ function setFields() {
 function setBusy(value) {
   busy = value;
   setHudEditorDisabled(value);
-  for (const control of [toggle, glow, buffEnabled, buffStacks, ...buffModes, ...buffChoices, ...buffPresets, font, accent, hudStyle, exit, blockKind, scale, watermarkOpacity, buffScale, buffOpacity]) {
+  for (const control of [toggle, glow, buffEnabled, buffStacks, ...buffChoices, ...buffPresets, font, accent, hudStyle, exit, blockKind, scale, watermarkOpacity, buffScale, buffOpacity]) {
     control.disabled = value || exited;
   }
   accent.disabled = value || exited || !state || state.bssStyle;
@@ -682,9 +679,6 @@ glow.addEventListener("change", () => update({ glow: glow.checked }));
 buffEnabled.addEventListener("change", () => changeBuffSettings({ enabled: buffEnabled.checked }));
 buffStacks.addEventListener("change", () => changeBuffSettings({ showStacks: buffStacks.checked }));
 buffHideMaxStacks.addEventListener("change", () => changeBuffSettings({ hideMaxStacks: buffHideMaxStacks.checked }));
-for (const mode of buffModes) {
-  mode.addEventListener("change", () => changeBuffSettings({ mode: mode.value }));
-}
 for (const choice of buffChoices) {
   choice.addEventListener("change", () => changeBuffSettings({ [choice.dataset.buffChoice]: choice.checked }));
 }

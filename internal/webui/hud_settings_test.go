@@ -97,6 +97,18 @@ func TestHUDScaleOpacity(t *testing.T) {
 	if err != nil || oldConfig.Blocks == nil || len(oldConfig.Blocks) != 0 {
 		t.Fatalf("legacy profile with only removed block: blocks=%v err=%v", oldConfig.Blocks, err)
 	}
+	// До появления BuffPanel режим усилений хранился отдельным флагом.
+	persisted["buffPanel"] = map[string]any{"mode": ""}
+	persisted["boostMode"] = true
+	legacyData, err = json.Marshal(persisted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldConfig, err = decodeConfig(legacyData)
+	if err != nil || oldConfig.BuffPanel.Mode != "dynamic" || !oldConfig.BuffPanel.Enabled ||
+		!oldConfig.BuffPanel.RedBoost || !oldConfig.BuffPanel.Focus || !oldConfig.BuffPanel.Precision || oldConfig.BoostMode {
+		t.Fatalf("legacy boost mode migration: %+v err=%v", oldConfig, err)
+	}
 
 	if resp := request(http.MethodGet, "/buff-icons/red_boost_icon.png", ""); resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "image/png" {
 		t.Fatalf("buff icon unavailable: %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))

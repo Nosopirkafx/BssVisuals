@@ -53,7 +53,7 @@ func TestWatermarkSession(t *testing.T) {
 		return resp.StatusCode, string(data)
 	}
 
-	if code, body := request("GET", "/", "", ""); code != 200 || !strings.Contains(body, "Show watermark") || strings.Contains(body, "website latency") {
+	if code, body := request("GET", "/", "", ""); code != 200 || !strings.Contains(body, "Show watermark") || strings.Contains(body, "website latency") || strings.Contains(body, "Display mode") || strings.Contains(body, "Checklist") {
 		t.Fatalf("settings page unavailable: HTTP %d", code)
 	}
 	if code, body := request("GET", "/api/profiles", "", ""); code != 200 || !strings.Contains(body, "Default.json") {
@@ -75,6 +75,11 @@ func TestWatermarkSession(t *testing.T) {
 	}
 	alternate.Text = "Other profile"
 	alternate.Blocks = []string{"clock", "latency", "text"}
+	alternate.BuffPanel.Mode = "checklist"
+	alternate.BuffPanel.Enabled = true
+	alternate.BuffPanel.RedBoost = true
+	alternate.BuffPanel.ShowStacks = true
+	alternate.BuffPanel.BearMorph = true
 	alternateData, err := json.Marshal(alternate)
 	if err != nil {
 		t.Fatal(err)
@@ -89,6 +94,9 @@ func TestWatermarkSession(t *testing.T) {
 	if code, _ := request("POST", "/api/profiles/load", session.URL(), `{"name":"Other.json"}`); code != 200 ||
 		session.Watermark().Text != "Other profile" || strings.Join(session.Watermark().Blocks, ",") != "clock,text" {
 		t.Fatalf("profile not loaded: HTTP %d", code)
+	}
+	if panel := session.Watermark().BuffPanel; !panel.Enabled || !panel.RedBoost || !panel.Precision || !panel.ShowStacks || !panel.BearMorph || panel.Focus || panel.Stinger {
+		t.Fatalf("old Checklist selection not preserved: %+v", panel)
 	}
 	if code, _ := request("POST", "/api/profiles/create", session.URL(), `{"name":"Farm.json"}`); code != 204 {
 		t.Fatalf("create profile: HTTP %d", code)
@@ -198,11 +206,11 @@ func TestWatermarkSession(t *testing.T) {
 	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"watermarkPosition":{"custom":true,"x":1000,"y":420},"buffPosition":{"custom":true,"x":1290,"y":630}}`); code != 200 {
 		t.Fatalf("custom HUD position rejected: HTTP %d", code)
 	}
-	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"buffPanel":{"mode":"invalid","enabled":true}}`); code != 400 {
-		t.Fatalf("invalid buff mode accepted: HTTP %d", code)
+	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"buffPanel":{"mode":"checklist","enabled":true}}`); code != 400 {
+		t.Fatalf("removed display mode accepted: HTTP %d", code)
 	}
-	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"buffPanel":{"mode":"checklist","enabled":true,"showStacks":true,"hideMaxStacks":true,"focus":true,"precision":true,"stinger":true,"bearMorph":true}}`); code != 200 {
-		t.Fatalf("White checklist rejected: HTTP %d", code)
+	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"buffPanel":{"enabled":true,"showStacks":true,"hideMaxStacks":true,"focus":true,"precision":true,"stinger":true,"bearMorph":true}}`); code != 200 {
+		t.Fatalf("White preset rejected: HTTP %d", code)
 	}
 	if code, _ := request("POST", "/api/profiles/save", session.URL(), `{"name":"Farm.json"}`); code != 204 {
 		t.Fatalf("save stack display profile: HTTP %d", code)
@@ -225,19 +233,19 @@ func TestWatermarkSession(t *testing.T) {
 	}
 	defer restarted.Close()
 	if state := restarted.Watermark(); !state.Visible || !state.Glow || state.Text != "Flower run" ||
-		state.Font != "segoe" || state.Accent != "mint" || state.Top != 74 || !state.Bottom || !state.BSSStyle || state.BuffPanel.Mode != "checklist" || !state.BuffPanel.Enabled || !state.BuffPanel.ShowStacks || !state.BuffPanel.HideMaxStacks || state.BuffPanel.RedBoost || !state.BuffPanel.Focus || !state.BuffPanel.Precision || !state.BuffPanel.Stinger || !state.BuffPanel.BearMorph || state.WatermarkPosition.X != 1000 || state.BuffPosition.Y != 630 || state.Scale != 117 || state.Sticker != image ||
+		state.Font != "segoe" || state.Accent != "mint" || state.Top != 74 || !state.Bottom || !state.BSSStyle || !state.BuffPanel.Enabled || !state.BuffPanel.ShowStacks || !state.BuffPanel.HideMaxStacks || state.BuffPanel.RedBoost || !state.BuffPanel.Focus || !state.BuffPanel.Precision || !state.BuffPanel.Stinger || !state.BuffPanel.BearMorph || state.WatermarkPosition.X != 1000 || state.BuffPosition.Y != 630 || state.Scale != 117 || state.Sticker != image ||
 		strings.Join(state.Blocks, ",") != "clock,image,text,session" {
 		t.Fatalf("wrong state after restart: %+v", state)
 	}
 	session = restarted
-	if code, _ := request("PUT", "/api/watermark", restarted.URL(), `{"buffPanel":{"mode":"checklist","enabled":true,"showStacks":false,"hideMaxStacks":false,"focus":true,"precision":true,"stinger":false,"bearMorph":false}}`); code != 200 || restarted.Watermark().BuffPanel.ShowStacks || restarted.Watermark().BuffPanel.HideMaxStacks || restarted.Watermark().BuffPanel.Stinger || restarted.Watermark().BuffPanel.BearMorph {
+	if code, _ := request("PUT", "/api/watermark", restarted.URL(), `{"buffPanel":{"enabled":true,"showStacks":false,"hideMaxStacks":false,"focus":true,"precision":true,"stinger":false,"bearMorph":false}}`); code != 200 || restarted.Watermark().BuffPanel.ShowStacks || restarted.Watermark().BuffPanel.HideMaxStacks || restarted.Watermark().BuffPanel.Stinger || restarted.Watermark().BuffPanel.BearMorph {
 		t.Fatalf("could not disable stack display: HTTP %d", code)
 	}
 	if code, _ := request("POST", "/api/profiles/load", restarted.URL(), `{"name":"Farm.json"}`); code != 200 || !restarted.Watermark().BuffPanel.ShowStacks || !restarted.Watermark().BuffPanel.HideMaxStacks || !restarted.Watermark().BuffPanel.Stinger || !restarted.Watermark().BuffPanel.BearMorph {
 		t.Fatalf("could not restore stack display profile: HTTP %d", code)
 	}
 	profile, err := os.ReadFile(filepath.Join(configDir, "Current.json"))
-	if err != nil || strings.Contains(string(profile), "data:image") || strings.Contains(string(profile), "visible") {
+	if err != nil || strings.Contains(string(profile), "data:image") || strings.Contains(string(profile), "visible") || strings.Contains(string(profile), "checklist") || !strings.Contains(string(profile), `"mode": "dynamic"`) {
 		t.Fatalf("invalid file separation: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(profilesDir, "Default.json")); !os.IsNotExist(err) {
