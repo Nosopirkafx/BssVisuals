@@ -170,12 +170,6 @@
       reportHudFrame();
     };
 
-    window.setWebsitePing = function (value) {
-      var el = document.querySelector('[data-block="latency"]');
-      if (!el) return;
-      el.textContent = value;
-      reportHudFrame();
-    };
     setInterval(function () {
       var wm = document.getElementById('wm');
       if (wm.querySelector('[data-block="clock"], [data-block="session"]')) {

@@ -20,10 +20,6 @@ function renderWatermarkBlocks(container, state) {
     label.dataset.block = kind;
     label.className = "block-label";
     if (kind === "text") label.textContent = state.text;
-    if (kind === "latency") {
-      label.textContent = "N/A";
-      label.title = "Latency to www.roblox.com. In-game latency may differ.";
-    }
     container.append(label);
   });
   updateWatermarkClocks(container, state.started);

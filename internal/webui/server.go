@@ -325,7 +325,7 @@ func validBlocks(blocks []string) bool {
 	seen := map[string]bool{}
 	for _, kind := range blocks {
 		switch kind {
-		case "image", "text", "clock", "session", "latency":
+		case "image", "text", "clock", "session":
 			if !seen[kind] {
 				seen[kind] = true
 				continue

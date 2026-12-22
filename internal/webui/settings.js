@@ -139,7 +139,6 @@ const blockNames = {
   text: "Custom text",
   clock: "Local time",
   session: "Session time",
-  latency: "Roblox website latency",
 };
 
 function setPicker(open) {
@@ -198,7 +197,6 @@ function drawBlockList() {
   const selected = blocks.indexOf(selectedBlock);
   blockSettings.hidden = selected < 0;
   document.getElementById("selected-block-title").textContent = blockNames[selectedBlock] || "";
-  document.getElementById("latency-note").hidden = selectedBlock !== "latency";
   text.required = blocks.includes("text");
   text.hidden = selectedBlock !== "text";
   document.querySelector('label[for="watermark-text"]').hidden = text.hidden;

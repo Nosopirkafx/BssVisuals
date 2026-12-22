@@ -88,6 +88,15 @@ func TestHUDScaleOpacity(t *testing.T) {
 	if oldConfig.Opacity != 100 || oldConfig.BuffScale != 100 || oldConfig.BuffOpacity != 100 {
 		t.Fatalf("legacy config migration: %+v", oldConfig)
 	}
+	persisted["blocks"] = []string{"latency"}
+	legacyData, err = json.Marshal(persisted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldConfig, err = decodeConfig(legacyData)
+	if err != nil || oldConfig.Blocks == nil || len(oldConfig.Blocks) != 0 {
+		t.Fatalf("legacy profile with only removed block: blocks=%v err=%v", oldConfig.Blocks, err)
+	}
 
 	if resp := request(http.MethodGet, "/buff-icons/red_boost_icon.png", ""); resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "image/png" {
 		t.Fatalf("buff icon unavailable: %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))

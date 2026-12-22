@@ -22,7 +22,6 @@ internal/overlay/overlay.go            старый ready-тост
 internal/winapi/winapi.go              WinAPI bindings/constants/structs
 AGENTS.md                              правила агента
 docs/*.md                              документация
-fps_ping_plan.md                       исторический план разработки FPS/пинга
 ```
 
 `.opencode/` и `SKILLS.md` — локальные скиллы/инструменты, не часть приложения.
@@ -221,12 +220,10 @@ $p = New-Object W+POINT; [W]::ClientToScreen($h, [ref]$p) | Out-Null
     реальных кадров в `internal/overlay/testdata`.
 13. **Захват верхней полосы.** Размер захватываемого прямоугольника следует
     клиентской области. Не делай снимок, когда Roblox не foreground.
-14. **Веб-задержка.** Блок ватермарки измеряет TCP-путь до `www.roblox.com`;
-    это не пинг игрового сервера.
-15. **Auto-exit.** `watchRoblox` проверяет `IsWindow`, а не foreground;
+14. **Auto-exit.** `watchRoblox` проверяет `IsWindow`, а не foreground;
     закрытие игры завершает процесс. Не добавляй авто-реконнект без задачи.
-16. **Консоль.** UTF-8 и VT включаются вручную; `--plain` отключает цвета.
-17. **Артефакты.** `BssVisuals.exe`, `dist/`, логи, `.opencode/` не коммитить.
+15. **Консоль.** UTF-8 и VT включаются вручную; `--plain` отключает цвета.
+16. **Артефакты.** `BssVisuals.exe`, `dist/`, логи, `.opencode/` не коммитить.
 
 ## Обновление документации
 

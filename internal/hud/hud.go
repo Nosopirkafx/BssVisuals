@@ -183,9 +183,6 @@ func Run(opts Options) {
 	w.Navigate(address.String())
 
 	stop := make(chan struct{})
-	if opts.Target != 0 && opts.Watermark != nil {
-		go updateWebsitePing(opts.Target, ready, stop, w, opts.Watermark)
-	}
 	trackDone := make(chan struct{})
 	go func() {
 		defer close(trackDone)

@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"os"
@@ -52,7 +53,7 @@ func TestWatermarkSession(t *testing.T) {
 		return resp.StatusCode, string(data)
 	}
 
-	if code, body := request("GET", "/", "", ""); code != 200 || !strings.Contains(body, "Show watermark") {
+	if code, body := request("GET", "/", "", ""); code != 200 || !strings.Contains(body, "Show watermark") || strings.Contains(body, "website latency") {
 		t.Fatalf("settings page unavailable: HTTP %d", code)
 	}
 	if code, body := request("GET", "/api/profiles", "", ""); code != 200 || !strings.Contains(body, "Default.json") {
@@ -68,16 +69,25 @@ func TestWatermarkSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	alternate := strings.Replace(string(initial), "Bss Visuals", "Other profile", 1)
+	var alternate savedConfig
+	if err := json.Unmarshal(initial, &alternate); err != nil {
+		t.Fatal(err)
+	}
+	alternate.Text = "Other profile"
+	alternate.Blocks = []string{"clock", "latency", "text"}
+	alternateData, err := json.Marshal(alternate)
+	if err != nil {
+		t.Fatal(err)
+	}
 	alternatePath := filepath.Join(profilesDir, "Other.json")
-	if err := os.WriteFile(alternatePath, []byte(alternate), 0600); err != nil {
+	if err := os.WriteFile(alternatePath, alternateData, 0600); err != nil {
 		t.Fatal(err)
 	}
 	if code, _ := request("POST", "/api/profiles/load", session.URL(), `{"name":"../Other.json"}`); code != 400 {
 		t.Fatalf("out-of-folder profile accepted: HTTP %d", code)
 	}
 	if code, _ := request("POST", "/api/profiles/load", session.URL(), `{"name":"Other.json"}`); code != 200 ||
-		session.Watermark().Text != "Other profile" {
+		session.Watermark().Text != "Other profile" || strings.Join(session.Watermark().Blocks, ",") != "clock,text" {
 		t.Fatalf("profile not loaded: HTTP %d", code)
 	}
 	if code, _ := request("POST", "/api/profiles/create", session.URL(), `{"name":"Farm.json"}`); code != 204 {
@@ -144,9 +154,12 @@ func TestWatermarkSession(t *testing.T) {
 	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"glow":false}`); code != 200 || session.Watermark().Glow {
 		t.Fatalf("glow not disabled: HTTP %d", code)
 	}
-	if code, body := request("PUT", "/api/watermark", session.URL(), `{"blocks":["clock","image","text","latency"]}`); code != 200 ||
-		!strings.Contains(body, `"blocks":["clock","image","text","latency"]`) {
+	if code, body := request("PUT", "/api/watermark", session.URL(), `{"blocks":["clock","image","text","session"]}`); code != 200 ||
+		!strings.Contains(body, `"blocks":["clock","image","text","session"]`) {
 		t.Fatalf("block order not applied: HTTP %d %s", code, body)
+	}
+	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"blocks":["latency"]}`); code != 400 {
+		t.Fatalf("removed latency block accepted: HTTP %d", code)
 	}
 	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"blocks":["clock","clock"]}`); code != 400 {
 		t.Fatalf("duplicate block accepted: HTTP %d", code)
@@ -213,7 +226,7 @@ func TestWatermarkSession(t *testing.T) {
 	defer restarted.Close()
 	if state := restarted.Watermark(); !state.Visible || !state.Glow || state.Text != "Flower run" ||
 		state.Font != "segoe" || state.Accent != "mint" || state.Top != 74 || !state.Bottom || !state.BSSStyle || state.BuffPanel.Mode != "checklist" || !state.BuffPanel.Enabled || !state.BuffPanel.ShowStacks || !state.BuffPanel.HideMaxStacks || state.BuffPanel.RedBoost || !state.BuffPanel.Focus || !state.BuffPanel.Precision || !state.BuffPanel.Stinger || !state.BuffPanel.BearMorph || state.WatermarkPosition.X != 1000 || state.BuffPosition.Y != 630 || state.Scale != 117 || state.Sticker != image ||
-		strings.Join(state.Blocks, ",") != "clock,image,text,latency" {
+		strings.Join(state.Blocks, ",") != "clock,image,text,session" {
 		t.Fatalf("wrong state after restart: %+v", state)
 	}
 	session = restarted

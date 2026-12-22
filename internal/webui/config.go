@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -124,6 +125,8 @@ func decodeConfig(data []byte) (savedConfig, error) {
 	if err := json.Unmarshal(data, &config); err != nil {
 		return config, err
 	}
+	// Старые профили могли содержать удалённый блок задержки.
+	config.Blocks = slices.DeleteFunc(config.Blocks, func(kind string) bool { return kind == "latency" })
 	if config.Version != 1 || config.Blocks == nil || config.Images == nil ||
 		(config.BuffPanel.Mode != "" && !config.BuffPanel.Valid()) || !validBlocks(config.Blocks) || !validWatermarkText(config.Text) ||
 		!config.WatermarkPosition.Valid() || !config.BuffPosition.Valid() || !appearance.ValidWatermarkScale(config.Scale) ||
