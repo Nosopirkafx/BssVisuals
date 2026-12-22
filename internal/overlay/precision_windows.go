@@ -193,7 +193,11 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, warn fun
 		var timers [maxBuffRows]int
 		for i := range timers {
 			if inGame && selected[i] {
-				timers[i] = boostSamples[i].update(readings[i].seconds, now)
+				if i >= firstMorphIndex {
+					timers[i] = boostSamples[i].updateMorph(readings[i].seconds, now)
+				} else {
+					timers[i] = boostSamples[i].update(readings[i].seconds, now)
+				}
 				stacks[i] = panel.DisplayStack(boostSamples[i].updateStack(stacks[i], i < stingerIndex && panel.ShowStacks && timers[i] > 0, now))
 			} else {
 				boostSamples[i] = boostSample{}

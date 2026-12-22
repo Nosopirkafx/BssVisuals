@@ -128,6 +128,32 @@ func TestBoostSampleExpiresDuringMiss(t *testing.T) {
 	}
 }
 
+func TestBearMorphRejectsSingleFalseReading(t *testing.T) {
+	start := time.Unix(100, 0)
+	var polar, panda boostSample
+	if got := polar.updateMorph(20, start); got != 0 {
+		t.Fatalf("unconfirmed Polar Bear: %d", got)
+	}
+	if got := polar.updateMorph(20, start.Add(200*time.Millisecond)); got != 20 {
+		t.Fatalf("confirmed Polar Bear: %d", got)
+	}
+	if got := panda.updateMorph(1, start.Add(200*time.Millisecond)); got != 0 {
+		t.Fatalf("single false Panda Bear frame: %d", got)
+	}
+	if got := panda.updateMorph(0, start.Add(400*time.Millisecond)); got != 0 {
+		t.Fatalf("false Panda Bear survived a missing frame: %d", got)
+	}
+	if got := polar.updateMorph(0, start.Add(400*time.Millisecond)); got != 20 {
+		t.Fatalf("confirmed Polar Bear lost its grace period: %d", got)
+	}
+	if got := panda.updateMorph(30, start.Add(600*time.Millisecond)); got != 0 {
+		t.Fatalf("new Panda Bear was not confirmed yet: %d", got)
+	}
+	if got := panda.updateMorph(29, start.Add(800*time.Millisecond)); got != 29 {
+		t.Fatalf("real simultaneous Panda Bear not displayed: %d", got)
+	}
+}
+
 func TestBuffStackDuringMissAndDisable(t *testing.T) {
 	now := time.Unix(100, 0)
 	var sample boostSample

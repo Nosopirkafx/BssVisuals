@@ -183,6 +183,7 @@ type boostSample struct {
 	expiry    time.Time
 	stackSeen time.Time
 	stack     int
+	pending   bool
 }
 
 func (s *boostSample) updateStack(stacks int, enabled bool, now time.Time) int {
@@ -208,4 +209,15 @@ func (s *boostSample) update(seconds int, now time.Time) int {
 		return 0
 	}
 	return max(0, int(math.Ceil(s.expiry.Sub(now).Seconds())))
+}
+
+// Новый морф должен встретиться в двух последовательных кадрах. Уже
+// подтверждённый морф пользуется обычным сглаживанием коротких пропусков.
+func (s *boostSample) updateMorph(seconds int, now time.Time) int {
+	if seconds > 0 && (now.Sub(s.seen) > buffDetectionGrace || !s.expiry.After(now)) && !s.pending {
+		s.pending = true
+		return 0
+	}
+	s.pending = false
+	return s.update(seconds, now)
 }
