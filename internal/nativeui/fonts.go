@@ -42,7 +42,7 @@ type fontChoice struct {
 }
 
 func defaultFontChoice() fontChoice {
-	return fontChoice{family: "Segoe UI", navWeight: font.Medium}
+	return fontChoice{family: "Geist", navWeight: font.SemiBold}
 }
 
 // Статические веса загружаются один раз и могут использоваться разными шейперами.

@@ -30,6 +30,13 @@ var black = struct {
 	text: rgb(0xf3f3f3), muted: rgb(0xa6a6a6), accent: rgb(0xf0f0f0), onAccent: rgb(0x171717),
 }
 
+const (
+	navTextSize    = unit.Sp(15)
+	navIconSize    = unit.Dp(19)
+	headerHeight   = unit.Dp(68)
+	nativeMinWidth = unit.Dp(900)
+)
+
 func rgb(value uint32) color.NRGBA {
 	return color.NRGBA{R: uint8(value >> 16), G: uint8(value >> 8), B: uint8(value), A: 255}
 }
@@ -162,7 +169,7 @@ func focusOutline(gtx layout.Context, size image.Point, radius unit.Dp, fg color
 }
 
 func (s *shell) header(gtx layout.Context) layout.Dimensions {
-	size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(64))
+	size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(headerHeight))
 	gtx.Constraints = layout.Exact(size)
 	paint.FillShape(gtx.Ops, black.chrome, clip.Rect{Max: size}.Op())
 	paint.FillShape(gtx.Ops, black.divider, clip.Rect{Min: image.Pt(0, size.Y-1), Max: size}.Op())
@@ -176,7 +183,7 @@ func (s *shell) header(gtx layout.Context) layout.Dimensions {
 		}
 		children = append(children,
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return moveArea(gtx, gtx.Constraints.Min.X, gtx.Dp(50))
+				return moveArea(gtx, gtx.Constraints.Min.X, gtx.Dp(headerHeight-14))
 			}),
 			gap(6), layout.Rigid(s.profile), gap(12), layout.Rigid(s.headerDivider), gap(6),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -224,9 +231,9 @@ func (s *shell) headerDivider(gtx layout.Context) layout.Dimensions {
 
 func (s *shell) navItem(gtx layout.Context, index int) layout.Dimensions {
 	tab := &s.tabs[index]
-	fg, bg := black.muted, black.chrome
+	fg, bg := black.text, black.chrome
 	if tab.click.Hovered() || tab.click.Pressed() {
-		fg, bg = black.text, black.hover
+		bg = black.hover
 	}
 	if index == s.selected {
 		fg, bg = black.onAccent, black.accent
@@ -240,13 +247,13 @@ func (s *shell) navItem(gtx layout.Context, index int) layout.Dimensions {
 			}
 			return layout.Dimensions{Size: gtx.Constraints.Min}
 		}, func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: 9, Bottom: 9, Left: 10, Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: 11, Bottom: 11, Left: 12, Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return fixedIcon(gtx, tab.icon, 16, fg)
+						return fixedIcon(gtx, tab.icon, navIconSize, fg)
 					}), gap(6),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return s.label(gtx, tab.name, 13, s.navWeight, fg)
+						return s.label(gtx, tab.name, navTextSize, s.navWeight, fg)
 					}),
 				)
 			})

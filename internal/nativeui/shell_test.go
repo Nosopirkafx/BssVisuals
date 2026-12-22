@@ -1,11 +1,14 @@
 package nativeui
 
 import (
+	"image"
 	"testing"
 
 	"gioui.org/font"
 	"gioui.org/io/system"
 	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
 )
 
 func TestFontChoices(t *testing.T) {
@@ -66,5 +69,38 @@ func TestShellNavigation(t *testing.T) {
 	s.close.Click()
 	if action := s.update(gtx); action != system.ActionClose {
 		t.Fatalf("close action = %v", action)
+	}
+}
+
+func TestNavigationFitsMinWidth(t *testing.T) {
+	s := newShell(nil)
+	if s.theme.Face != "Geist" || s.navWeight != font.SemiBold {
+		t.Fatal("expected Geist 600 as default navigation font")
+	}
+	var ops op.Ops
+	gtx := layout.Context{
+		Ops: &ops, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+		Constraints: layout.Constraints{Max: image.Pt(4096, int(headerHeight)-14)},
+	}
+	for _, family := range fontFamilies {
+		for _, weight := range fontWeights {
+			ops.Reset()
+			s.setFont(fontChoice{family: font.Typeface(family.name), navWeight: weight.weight})
+			// Полная ширина неподвижных элементов шапки с отступами и разделителями.
+			width := s.brand(gtx).Size.X + s.profile(gtx).Size.X + 26 + 14 + 10 + 2 + 6 + 12 + 6 + 2*34
+			for i := range s.tabs {
+				dims := s.navItem(gtx, i)
+				width += dims.Size.X + 3
+				if dims.Size.Y < 41 || dims.Size.Y > int(headerHeight)-14 {
+					t.Fatalf("%s %s tab height = %d", family.name, weight.name, dims.Size.Y)
+				}
+			}
+			if width > int(nativeMinWidth) {
+				t.Fatalf("%s %s header requires %d dp, minimum window is %d dp", family.name, weight.name, width, int(nativeMinWidth))
+			}
+			if family.name == "Geist" && weight.weight == font.SemiBold {
+				t.Logf("Geist 600: header content %d dp of %d dp", width, int(nativeMinWidth))
+			}
+		}
 	}
 }

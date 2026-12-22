@@ -8,18 +8,18 @@ import (
 	"gioui.org/widget/material"
 )
 
-// fontTester хранит выбор отдельно от постоянных настроек приложения.
-type fontTester struct {
+// debugPanel хранит экспериментальные настройки отдельно от постоянных настроек приложения.
+type debugPanel struct {
 	theme  *material.Theme
 	family widget.Enum
 	weight widget.Enum
 }
 
-func newFontTester(choice fontChoice) *fontTester {
+func newDebugPanel(choice fontChoice) *debugPanel {
 	theme := material.NewTheme()
 	theme.Face = "Segoe UI"
 	theme.Palette = material.Palette{Bg: black.background, Fg: black.text, ContrastBg: black.accent, ContrastFg: black.onAccent}
-	t := &fontTester{theme: theme}
+	t := &debugPanel{theme: theme}
 	t.family.Value = string(choice.family)
 	for _, weight := range fontWeights {
 		if weight.weight == choice.navWeight {
@@ -29,12 +29,12 @@ func newFontTester(choice fontChoice) *fontTester {
 	return t
 }
 
-func (t *fontTester) layout(gtx layout.Context) fontChoice {
+func (t *debugPanel) layout(gtx layout.Context) fontChoice {
 	paint.Fill(gtx.Ops, black.background)
 	layout.UniformInset(18).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		children := []layout.FlexChild{
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				label := material.Label(t.theme, 22, "Font Tester")
+				label := material.Label(t.theme, 22, "Debug Panel")
 				label.Font.Weight = font.Bold
 				return label.Layout(gtx)
 			}), gap(6),
@@ -64,7 +64,7 @@ func (t *fontTester) layout(gtx layout.Context) fontChoice {
 		)
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 	})
-	choice := fontChoice{family: font.Typeface(t.family.Value), navWeight: font.Medium}
+	choice := fontChoice{family: font.Typeface(t.family.Value), navWeight: defaultFontChoice().navWeight}
 	for _, weight := range fontWeights {
 		if weight.name == t.weight.Value {
 			choice.navWeight = weight.weight

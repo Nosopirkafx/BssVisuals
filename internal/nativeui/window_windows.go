@@ -13,7 +13,7 @@ import (
 	"gioui.org/op"
 )
 
-// Window управляет окном настроек Gio и временным тестером шрифтов.
+// Window управляет окном настроек Gio и панелью отладки интерфейса.
 type Window struct {
 	mu         sync.Mutex
 	main       *app.Window
@@ -69,7 +69,7 @@ func (w *Window) run(window *app.Window) {
 		}
 	}()
 	window.Option(app.Title("BSS Visuals · Native UI (Beta)"), app.Size(1040, 620),
-		app.MinSize(820, 480), app.Decorated(false))
+		app.MinSize(nativeMinWidth, 480), app.Decorated(false))
 	ui := newShell(w.logo)
 	var ops op.Ops
 	for {
@@ -114,9 +114,9 @@ func (w *Window) runTester(window *app.Window) {
 		w.tester = nil
 		w.mu.Unlock()
 	}()
-	window.Option(app.Title("BSS Visuals · Font Tester"), app.Size(360, 430), app.MinSize(340, 400))
+	window.Option(app.Title("BSS Visuals · Debug Panel"), app.Size(360, 430), app.MinSize(340, 400))
 	w.mu.Lock()
-	tester := newFontTester(w.choice)
+	debug := newDebugPanel(w.choice)
 	w.mu.Unlock()
 	var ops op.Ops
 	for {
@@ -128,7 +128,7 @@ func (w *Window) runTester(window *app.Window) {
 			w.mu.Unlock()
 		case app.FrameEvent:
 			gtx := app.NewContext(&ops, event)
-			choice := tester.layout(gtx)
+			choice := debug.layout(gtx)
 			event.Frame(&ops)
 			w.mu.Lock()
 			changed := choice != w.choice
@@ -140,7 +140,7 @@ func (w *Window) runTester(window *app.Window) {
 			}
 		case app.DestroyEvent:
 			if event.Err != nil {
-				fmt.Printf("  [nativeui tester] %v\n", event.Err)
+				fmt.Printf("  [nativeui debug] %v\n", event.Err)
 			}
 			return
 		}
