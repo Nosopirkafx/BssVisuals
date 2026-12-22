@@ -1,11 +1,56 @@
 package overlay
 
 import (
+	"image"
 	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestBearMorphLiveScreenshots(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		morph   int
+		tile    image.Rectangle
+		seconds int
+	}{
+		{"bear-black-expiring.png", 0, image.Rect(14, 10, 52, 48), 1},
+		{"bear-black-partial.png", 0, image.Rect(19, 11, 57, 49), 24},
+		{"bear-polar-partial.png", 3, image.Rect(10, 5, 48, 43), 19},
+		{"bear-polar-expiring-simulated.png", 3, image.Rect(10, 5, 48, 43), 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, err := os.Open(filepath.Join("testdata", tc.name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			im, err := png.Decode(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			w, h := im.Bounds().Dx(), im.Bounds().Dy()
+			pixels := make([]uint32, w*h)
+			for y := 0; y < h; y++ {
+				for x := 0; x < w; x++ {
+					r, g, b, _ := im.At(x, y).RGBA()
+					pixels[y*w+x] = r>>8<<16 | g>>8<<8 | b>>8
+				}
+			}
+			got := detectBearMorphs(pixels, w, h)
+			for i, reading := range got {
+				if i == tc.morph {
+					if reading.tile != tc.tile || reading.seconds != tc.seconds {
+						t.Errorf("morph %d = %+v, want %ds at %v", i, reading, tc.seconds, tc.tile)
+					}
+				} else if reading.seconds > 0 {
+					t.Errorf("unexpected morph %d: %+v", i, reading)
+				}
+			}
+		})
+	}
+}
 
 func makeBearMorphScreen(size int, counts [bearMorphCount]int, backdrop uint32) ([]uint32, int, int) {
 	width, height := bearMorphCount*(size+4)+4, size+8
