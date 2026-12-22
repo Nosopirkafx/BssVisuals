@@ -105,6 +105,8 @@ let hudDrag;
 let selectedHudOverlay = "watermarkPosition";
 const hudCards = Object.fromEntries([...document.querySelectorAll("[data-hud-position]")].map(form => [form.dataset.hudPosition, form]));
 const exit = document.getElementById("exit");
+const openNative = document.getElementById("open-native");
+const nativeStatus = document.getElementById("native-status");
 const watermark = document.getElementById("watermark");
 const blockList = document.getElementById("block-list");
 const blockKind = document.getElementById("block-kind");
@@ -120,6 +122,7 @@ const jsonHeaders = { "Content-Type": "application/json" };
 let state = null;
 let busy = false;
 let exited = false;
+let nativeOpening = false;
 let editTimer = null;
 const pendingEdits = new Set();
 let blocks = [];
@@ -551,6 +554,7 @@ function setFields() {
 
 function setBusy(value) {
   busy = value;
+  openNative.disabled = value || exited || nativeOpening;
   setHudEditorDisabled(value);
   for (const control of [toggle, glow, buffEnabled, buffStacks, ...buffChoices, ...buffPresets, font, accent, hudStyle, exit, blockKind, scale, watermarkOpacity, buffScale, buffOpacity]) {
     control.disabled = value || exited;
@@ -703,6 +707,26 @@ for (const [control, field] of [[watermarkOpacity, "opacity"], [buffScale, "buff
   control.addEventListener("change", () => update({ [field]: control.valueAsNumber }));
 }
 form.addEventListener("submit", (event) => event.preventDefault());
+
+openNative.addEventListener("click", async () => {
+  nativeOpening = true;
+  openNative.disabled = true;
+  nativeStatus.hidden = true;
+  try {
+    const response = await fetch("/api/native/open", {
+      method: "POST",
+      headers: jsonHeaders,
+      body: "{}",
+    });
+    if (!response.ok) throw new Error();
+  } catch {
+    nativeStatus.textContent = "Could not open Native UI.";
+    nativeStatus.hidden = false;
+  } finally {
+    nativeOpening = false;
+    openNative.disabled = busy || exited;
+  }
+});
 
 exit.addEventListener("click", async () => {
   setBusy(true);

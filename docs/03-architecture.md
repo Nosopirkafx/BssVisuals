@@ -8,6 +8,7 @@ cmd/bssvisuals/main.go
   ├─ splash.Printer                     (баннер, шаги, Ready)
   ├─ roblox.Find / Focus / ClientRect   (WinAPI)
   ├─ webui.Start                        (локальный WebUI + профили)
+  │     └─ nativeui.Window.Open         (пустое окно Gio по запросу)
   ├─ winapi.StartTray                   (значок Photon Bee)
   ├─ go indicator.Run(...)              (нативное layered-окно: точка)
   ├─ go hud.Run(...)                    (WebView2: Watermark HUD)
@@ -35,6 +36,7 @@ WebUI хранит текущее состояние и сообщает об и
 | `internal/console` | UTF-8 (CP 65001), ANSI VT, заголовок консоли, IsTTY |
 | `internal/roblox` | Поиск окна Roblox, фокус/restore, клиентский прямоугольник, PID |
 | `internal/webui` | Локальный HTTP UI/API, состояние, конфиги, профили и библиотека изображений |
+| `internal/nativeui` | Экспериментальное окно Gio в том же процессе, отдельный цикл событий |
 | `internal/crafting` | Встроенные рецепты, иконки и рекурсивный расчёт материалов |
 | `internal/inventoryscan` | Захват видимого окна Roblox и распознавание материалов каталога |
 | `internal/appearance` | Настройки ватермарки/Buff Panel, размеры, темы, шрифты, координаты и защищённые зоны |
@@ -299,7 +301,9 @@ Buff:   x = client.X + buffPosition.X * client.W / 1919
 
 | Поток/горутина | Что делает |
 |---|---|
-| Main | splash, поиск/фокус Roblox, запуск горутин, `watchRoblox`, `waitExit` |
+| Main | `app.Main()`, платформенный цикл Gio |
+| `run` goroutine | splash, поиск/фокус Roblox, запуск горутин и ожидание выхода |
+| Native UI goroutine | цикл событий единственного окна Gio, запускается по `POST /api/native/open` |
 | HUD goroutine | COM STA, WebView2, `w.Run()`, message loop |
 | HUD track goroutine | позиция, фокус, click-through, уведомления Windows |
 | Buff detection loop | снимок верхней части окна раз в 200 мс, анализ и таймеры |
@@ -358,6 +362,7 @@ docs/*.md                              документация
 ## Зависимости
 
 - `github.com/jchv/go-webview2` — WebView2 host, bind/eval, message loop.
+- `gioui.org` — нативный интерфейс настроек, первый этап; `app.Main()` занимает главный поток, прежний сценарий запуска выполняется в goroutine и завершает процесс после выполнения своих `defer`.
 - `github.com/jchv/go-winloader` — транзитивная зависимость WebView2.
 - `golang.org/x/sys` — транзитивная/косвенная; прямой WinAPI в проекте — `syscall`.
 - `CGO_ENABLED=0`; нативных `.dll` в поставке нет.

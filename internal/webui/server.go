@@ -34,6 +34,7 @@ type Session struct {
 	configDir        string
 	inventoryScanner InventoryScanner
 	inventoryScanMu  sync.Mutex
+	nativeOpener     func()
 }
 
 // Start открывает настройки на локальном порту до завершения приложения.
@@ -264,6 +265,17 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(state)
 	})
+	mux.HandleFunc("POST /api/native/open", func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		open := s.nativeOpener
+		s.mu.Unlock()
+		if open == nil {
+			http.Error(w, "Native UI is unavailable.", http.StatusServiceUnavailable)
+			return
+		}
+		open()
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("POST /api/exit", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		s.once.Do(func() { close(s.exit) })
@@ -331,6 +343,12 @@ func writeConfigError(w http.ResponseWriter, err error) {
 }
 
 func (s *Session) URL() string { return s.url }
+
+func (s *Session) SetNativeOpener(open func()) {
+	s.mu.Lock()
+	s.nativeOpener = open
+	s.mu.Unlock()
+}
 
 func (s *Session) Watermark() appearance.Watermark {
 	s.mu.Lock()

@@ -13,16 +13,26 @@ import (
 	"bssvisuals/internal/hud"
 	"bssvisuals/internal/indicator"
 	"bssvisuals/internal/inventoryscan"
+	"bssvisuals/internal/nativeui"
 	"bssvisuals/internal/overlay"
 	"bssvisuals/internal/roblox"
 	"bssvisuals/internal/splash"
 	"bssvisuals/internal/webui"
 	"bssvisuals/internal/winapi"
+	"gioui.org/app"
 )
 
 const version = "0.1.0"
 
 func main() {
+	go func() {
+		run()
+		os.Exit(0)
+	}()
+	app.Main()
+}
+
+func run() {
 	fast := flag.Bool("fast", false, "speed up the startup animation")
 	plain := flag.Bool("plain", false, "disable ANSI colors")
 	showVersion := flag.Bool("version", false, "print version and exit")
@@ -108,6 +118,8 @@ func main() {
 	}
 	if settings != nil {
 		defer settings.Close()
+		var nativeWindow nativeui.Window
+		settings.SetNativeOpener(nativeWindow.Open)
 		settings.SetInventoryScanner(func(ctx context.Context) (map[string]int64, error) {
 			return inventoryscan.Scan(ctx, hwnd, configDir)
 		})

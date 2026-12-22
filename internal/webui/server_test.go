@@ -56,6 +56,22 @@ func TestWatermarkSession(t *testing.T) {
 	if code, body := request("GET", "/", "", ""); code != 200 || !strings.Contains(body, "Show watermark") || strings.Contains(body, "website latency") || strings.Contains(body, "Display mode") || strings.Contains(body, "Checklist") {
 		t.Fatalf("settings page unavailable: HTTP %d", code)
 	}
+	if code, _ := request("POST", "/api/native/open", session.URL(), "{}"); code != http.StatusServiceUnavailable {
+		t.Fatalf("native UI without opener: HTTP %d", code)
+	}
+	nativeOpened := make(chan struct{}, 1)
+	session.SetNativeOpener(func() { nativeOpened <- struct{}{} })
+	if code, _ := request("POST", "/api/native/open", "https://example.com", "{}"); code != http.StatusForbidden {
+		t.Fatalf("native UI accepted a foreign origin: HTTP %d", code)
+	}
+	if code, _ := request("POST", "/api/native/open", session.URL(), "{}"); code != http.StatusNoContent {
+		t.Fatalf("native UI could not be opened: HTTP %d", code)
+	}
+	select {
+	case <-nativeOpened:
+	default:
+		t.Fatal("native UI opener was not invoked")
+	}
 	if code, body := request("GET", "/api/profiles", "", ""); code != 200 || !strings.Contains(body, "Default.json") {
 		t.Fatalf("first profile not listed: HTTP %d %s", code, body)
 	}
