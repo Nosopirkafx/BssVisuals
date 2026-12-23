@@ -4,6 +4,7 @@ package roblox
 
 import (
 	"strings"
+	"sync"
 	"syscall"
 	"unsafe"
 
@@ -15,6 +16,56 @@ type Rect struct {
 	X, Y, W, H int32
 }
 
+type windowSearch struct {
+	pids       map[uint32]struct{}
+	fg, fgRoot uintptr
+	found      uintptr
+	bestRank   int
+	bestArea   int64
+}
+
+var searchMu sync.Mutex
+var currentSearch *windowSearch
+
+// Один Win32 callback на весь процесс: периодические поиски не расходуют таблицу callback Go.
+var searchCallback = syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
+	s := currentSearch
+	if s == nil {
+		return 0
+	}
+	if _, ok := s.pids[PID(hwnd)]; !ok {
+		return 1
+	}
+	if visible, _, _ := winapi.IsWindowVisible.Call(hwnd); visible == 0 {
+		return 1
+	}
+	rect, ok := ClientRect(hwnd)
+	if !ok || rect.W <= 0 || rect.H <= 0 {
+		return 1
+	}
+	var class [64]uint16
+	n, _, _ := winapi.GetClassNameW.Call(hwnd, uintptr(unsafe.Pointer(&class[0])), uintptr(len(class)))
+	rank := 0
+	if n > 0 && strings.EqualFold(syscall.UTF16ToString(class[:n]), "Roblox") {
+		rank = 2
+	} else {
+		var title [256]uint16
+		n, _, _ = winapi.GetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(&title[0])), uintptr(len(title)))
+		if n == 0 || !strings.EqualFold(syscall.UTF16ToString(title[:n]), "Roblox") {
+			return 1
+		}
+		rank = 1
+	}
+	if hwnd == s.fg || hwnd == s.fgRoot {
+		rank += 2
+	}
+	area := int64(rect.W) * int64(rect.H)
+	if rank > s.bestRank || (rank == s.bestRank && area > s.bestArea) {
+		s.found, s.bestRank, s.bestArea = hwnd, rank, area
+	}
+	return 1
+})
+
 // Find ищет видимое окно, принадлежащее процессу Roblox.
 func Find() uintptr {
 	pids := playerPIDs()
@@ -24,48 +75,13 @@ func Find() uintptr {
 
 	fg, _, _ := winapi.GetForegroundWindow.Call()
 	fgRoot, _, _ := winapi.GetAncestor.Call(fg, winapi.GA_ROOT)
-	var found uintptr
-	var bestRank int
-	var bestArea int64
-
-	callback := syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
-		if _, ok := pids[PID(hwnd)]; !ok {
-			return 1
-		}
-		if visible, _, _ := winapi.IsWindowVisible.Call(hwnd); visible == 0 {
-			return 1
-		}
-
-		rect, ok := ClientRect(hwnd)
-		if !ok || rect.W <= 0 || rect.H <= 0 {
-			return 1
-		}
-
-		var class [64]uint16
-		n, _, _ := winapi.GetClassNameW.Call(hwnd, uintptr(unsafe.Pointer(&class[0])), uintptr(len(class)))
-		rank := 0
-		if n > 0 && strings.EqualFold(syscall.UTF16ToString(class[:n]), "Roblox") {
-			rank = 2
-		} else {
-			var title [256]uint16
-			n, _, _ = winapi.GetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(&title[0])), uintptr(len(title)))
-			if n == 0 || !strings.EqualFold(syscall.UTF16ToString(title[:n]), "Roblox") {
-				return 1
-			}
-			rank = 1
-		}
-		if hwnd == fg || hwnd == fgRoot {
-			rank += 2
-		}
-		area := int64(rect.W) * int64(rect.H)
-		if rank > bestRank || (rank == bestRank && area > bestArea) {
-			found, bestRank, bestArea = hwnd, rank, area
-		}
-		return 1
-	})
-
-	winapi.EnumWindows.Call(callback, 0)
-	return found
+	searchMu.Lock()
+	defer searchMu.Unlock()
+	search := windowSearch{pids: pids, fg: fg, fgRoot: fgRoot}
+	currentSearch = &search
+	winapi.EnumWindows.Call(searchCallback, 0)
+	currentSearch = nil
+	return search.found
 }
 
 func playerPIDs() map[uint32]struct{} {

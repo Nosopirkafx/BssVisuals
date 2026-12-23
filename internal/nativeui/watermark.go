@@ -448,6 +448,9 @@ func previewBlockText(kind, text string, started int64, now time.Time) string {
 	case "clock":
 		return now.Format("15:04")
 	case "session":
+		if started <= 0 {
+			return "0:00"
+		}
 		seconds := max(int64(0), now.UnixMilli()-started) / 1000
 		if seconds >= 3600 {
 			return fmt.Sprintf("%d:%02d", seconds/3600, seconds/60%60)

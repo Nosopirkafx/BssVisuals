@@ -32,6 +32,7 @@ type Options struct {
 	// Duration — авто-закрытие для демо. 0 — работать до выхода процесса.
 	Duration      time.Duration
 	WindowUpdates <-chan struct{}
+	Stop          <-chan struct{}
 	Accent        func() string
 }
 
@@ -163,6 +164,8 @@ func Run(opts Options) {
 
 		pump()
 		select {
+		case <-opts.Stop:
+			return
 		case <-timeout:
 			return
 		case <-opts.WindowUpdates:

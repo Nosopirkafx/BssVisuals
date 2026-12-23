@@ -1,6 +1,7 @@
 package nativeui
 
 import (
+	"bssvisuals/internal/appearance"
 	"image"
 	"testing"
 	"time"
@@ -63,6 +64,45 @@ func TestOverviewPreviewControls(t *testing.T) {
 	s.overview(gtx, true)
 	if o.inventorySaved != saved {
 		t.Fatal("Overview did not read the inventory save time")
+	}
+}
+
+func TestOverviewRobloxSyncControls(t *testing.T) {
+	s := newShell(nil)
+	o := &s.overviewUI
+	state := appearance.RobloxSyncState{Status: appearance.SyncNotDetected}
+	calls := 0
+	o.info.ReadRobloxSync = func() appearance.RobloxSyncState { return state }
+	o.info.SetRobloxSync = func(enabled bool) error {
+		calls++
+		if enabled {
+			state.Status = appearance.SyncConnecting
+		} else {
+			state.Status = appearance.SyncReady
+		}
+		return nil
+	}
+	gtx := layout.Context{}
+	o.hudSwitch.Click()
+	s.update(gtx)
+	if calls != 0 || o.hudPreview {
+		t.Fatal("undetected toggle allowed")
+	}
+	state.Status = appearance.SyncReady
+	o.hudSwitch.Click()
+	s.update(gtx)
+	if calls != 1 || !o.hudPreview || o.syncState.Status != appearance.SyncConnecting {
+		t.Fatal("connect not requested")
+	}
+	state.Status = appearance.SyncActive
+	s.update(gtx)
+	if !o.hudPreview {
+		t.Fatal("active state not reflected")
+	}
+	o.hudSwitch.Click()
+	s.update(gtx)
+	if calls != 2 || o.hudPreview {
+		t.Fatal("disconnect not requested")
 	}
 }
 

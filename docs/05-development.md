@@ -44,7 +44,7 @@ gofmt -w .\cmd\bssvisuals\main.go .\internal\indicator\indicator.go
 go vet ./...
 
 $env:CGO_ENABLED="0"
-go build -trimpath -ldflags "-s -w" -o BssVisuals.exe ./cmd/bssvisuals
+go build -trimpath -ldflags "-s -w -H windowsgui" -o BssVisuals.exe ./cmd/bssvisuals
 
 .\BssVisuals.exe --version
 ```
@@ -222,9 +222,8 @@ $p = New-Object W+POINT; [W]::ClientToScreen($h, [ref]$p) | Out-Null
     реальных кадров в `internal/overlay/testdata`.
 13. **Захват верхней полосы.** Размер захватываемого прямоугольника следует
     клиентской области. Не делай снимок, когда Roblox не foreground.
-14. **Auto-exit.** `watchRoblox` проверяет `IsWindow`, а не foreground;
-    закрытие игры завершает процесс. Не добавляй авто-реконнект без задачи.
-15. **Консоль.** UTF-8 и VT включаются вручную; `--plain` отключает цвета.
+14. **Roblox Sync.** Контроллер проверяет `IsWindow`, закрытие игры останавливает сессию. Не добавляй авто-реконнект без задачи.
+15. **Запуск без консоли.** GUI-сборка использует `-H windowsgui`; `--version` проверяй через конвейер PowerShell.
 16. **Артефакты.** `BssVisuals.exe`, `dist/`, логи, `.opencode/` не коммитить.
 
 ## Обновление документации

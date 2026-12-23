@@ -75,6 +75,8 @@ type shell struct {
 	previousOffset             int
 	pageFade                   tween
 	pageChanged                bool
+	startOpening               bool
+	opening                    tween
 }
 
 func newIcon(data []byte) *widget.Icon {
@@ -152,6 +154,19 @@ func (s *shell) update(gtx layout.Context) system.Action {
 
 func (s *shell) layout(gtx layout.Context) layout.Dimensions {
 	paint.Fill(gtx.Ops, black.background)
+	if s.startOpening {
+		s.startOpening = false
+		s.opening.set(gtx, 0, 0, s.motion.easing)
+	}
+	progress := s.opening.set(gtx, 1, s.motion.duration(s.motion.page), s.motion.easing)
+	if progress < 1 {
+		viewport := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)
+		defer viewport.Pop()
+		opacity := paint.PushOpacity(gtx.Ops, progress)
+		defer opacity.Pop()
+		offset := op.Offset(image.Pt(0, int(float32(gtx.Dp(8))*(1-progress)))).Push(gtx.Ops)
+		defer offset.Pop()
+	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(s.header),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {

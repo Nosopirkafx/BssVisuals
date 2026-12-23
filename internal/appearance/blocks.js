@@ -33,7 +33,7 @@ function updateWatermarkClocks(container, started) {
     local.textContent = [now.getHours(), now.getMinutes()].map((part) => String(part).padStart(2, "0")).join(":");
   }
   if (session) {
-    const seconds = Math.max(0, Math.floor((Date.now() - started) / 1000));
+    const seconds = started ? Math.max(0, Math.floor((Date.now() - started) / 1000)) : 0;
     const minutes = Math.floor(seconds / 60);
     const major = minutes < 60 ? minutes : Math.floor(minutes / 60);
     const minor = minutes < 60 ? seconds % 60 : minutes % 60;

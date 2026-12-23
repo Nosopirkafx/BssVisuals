@@ -3,45 +3,38 @@
 ## Общая схема
 
 ```text
-cmd/bssvisuals/main.go
-  ├─ console.SetUTF8 / SetTitle / DPI aware
-  ├─ splash.Printer                     (баннер, шаги, Ready)
-  ├─ roblox.Find / Focus / ClientRect   (WinAPI)
-  ├─ webui.Start                        (локальный WebUI + профили)
-  │     └─ nativeui.Window.Open         (интерфейс Gio при запуске и по запросу)
-  ├─ winapi.StartTray                   (значок Photon Bee)
-  ├─ go indicator.Run(...)              (нативное layered-окно: точка)
-  ├─ go hud.Run(...)                    (WebView2: Watermark HUD)
-  │     ├─ WebView2 host + embedded assets
-  │     ├─ hudSize binding               (JS → Go: размер ватермарки)
-  │     └─ track loop                    (позиция, фокус, click-through)
-  ├─ go overlay.RunPrecision(...)       (захват экрана + Buff Panel)
-  └─ watchRoblox + exit channels        (закрытие игры/WebUI/трей → выход)
+cmd/bssvisuals/main.go (Windows GUI subsystem)
+  ├─ DPI awareness / webui.Start / winapi.StartTray
+  ├─ nativeui.Window.Open (Gio + Debug Panel)
+  └─ syncController
+       ├─ roblox.Find / IsWindow → текущее состояние Roblox Sync
+       └─ ручное подключение (отменяемая игровая сессия)
+            ├─ roblox.WatchWindow
+            ├─ indicator.Run (dot)
+            ├─ overlay.RunPrecision (детектор баффов)
+            └─ hud.Run (общий WebView2 для Watermark и Buff Panel)
 
-WebUI API → appearance.Watermark        (настройки для обоих оверлеев)
-WebUI API → crafting.Calculate          (BETA-расчёт по выбранному рецепту и общей библиотеке)
+Gio / WebUI API → appearance.Watermark (общие настройки)
+Gio / WebUI API → syncController (состояние и включение)
+WebUI API → crafting.Calculate / активная игровая сессия для сканирования
 ```
 
-Точка, WebView2 HUD и панель баффов работают независимо от главного потока.
-WebUI хранит текущее состояние и сообщает об изменениях обоим оверлеям. После
-открытия страницы настроек консоль отсоединяется; приложение завершается по
-команде из WebUI/трея или при закрытии окна Roblox.
+Интерфейсы запускаются независимо от наличия Roblox. При выключении Sync или уничтожении HWND контроллер отменяет игровые горутины и обнуляет таймер сеанса. Закрытие основного Gio-окна, WebUI Exit или пункта трея завершает приложение.
 
 ## Пакеты
 
 | Пакет | Ответственность |
 |---|---|
 | `cmd/bssvisuals` | Точка входа, флаги, запуск UI/оверлеев, watchdog и выход |
-| `internal/splash` | ASCII-баннер, строки шагов, цвета, задержки, строка Ready |
-| `internal/console` | UTF-8 (CP 65001), ANSI VT, заголовок консоли, IsTTY |
+| `internal/splash` | Старый ASCII-баннер (в обычном запуске больше не используется) |
+| `internal/console` | Старые функции настройки консоли (в обычном запуске больше не используются) |
 | `internal/roblox` | Поиск окна Roblox, фокус/restore, клиентский прямоугольник, PID |
 | `internal/webui` | Локальный HTTP UI/API, состояние, конфиги, профили и библиотека изображений |
 | `internal/nativeui` | Основное окно Gio и Debug Panel в том же процессе, отдельные циклы событий, верхняя навигация и предварительные экраны |
 
 Overview получает начало сеанса из настроек WebUI и время последнего сохранения
 инвентаря через `Session.InventorySavedAt`. Пока Overview видим, данные
-обновляются раз в секунду. Демонстрационный переключатель HUD и текущая карточка
-Update Log хранятся в состоянии окна Gio.
+обновляются раз в секунду. Состояние Roblox Sync поступает из общего контроллера, текущая карточка Update Log хранится в окне Gio.
 Счётчики Frequently Used хранятся в одном файле `%APPDATA%\BssVisuals\Usage.json`.
 WebUI передаёт открытие известного раздела через локальный `POST /api/usage`;
 Gio вызывает тот же метод `Session.RecordFeatureUse`. Снимок счётчиков
@@ -73,31 +66,12 @@ Properties, переключатели и нативный предпросмо�
 
 ## Последовательность запуска
 
-Нормальный сценарий (`main.go`):
-
-1. `flag.Parse()`.
-2. `--version` — печать и выход (до DPI/консоли).
-3. `winapi.SetDPIAware()` — per-monitor v2, fallback `SetProcessDPIAware`.
-4. `console.SetUTF8()`, `console.SetTitle("BSS Visuals")`.
-5. Демо-ветки (`--demo`, `--hud-demo`) — если выбраны, выполняются и выходят.
-6. `interactive := console.IsTTY()`; `color := interactive && !plain && EnableVT()`.
-7. `splash.New(color, interactive, delay)`; `Banner(version)`.
-8. Шаги `core`, `env`, `roblox`.
-9. `roblox.Find()`:
-  - нет окна → `not running` + note, приложение завершает запуск;
-   - есть → `window found`, `roblox.Focus(hwnd)`.
-10. `[hud] preparing overlay`; `pr.Ready("BSS Visuals • Running")`.
-11. Запускаются WebUI и значок Photon Bee в трее.
-12. `go overlay.RunPrecision(...)` начинает распознавание выбранных баффов,
-    если WebUI создал сессию настроек.
-13. `go indicator.Run(...)` и `go hud.Run(...)` создают точку и ватермарку.
-14. `watchRoblox(hwnd)` — горутина, которая каждые 500 мс проверяет `IsWindow`.
-15. Открывается локальная страница настроек, затем вызывается `nativeui.Window.Open`
-    для того же экземпляра окна, который зарегистрирован в WebUI.
-    Консоль отсоединяется. Выход доступен из WebUI, трея или при закрытии Roblox.
-
-Порядок важен: точка запускается до HUD, поэтому появляется раньше, пока WebView2
-инициализируется.
+1. `flag.Parse`, `--version`, DPI awareness; демо-режимы выполняются отдельно.
+2. WebUI и профиль готовятся до поиска Roblox. `nativeui.Window.Open` открывает Gio и Debug Panel; сборка использует `-H windowsgui`.
+3. `syncController` проверяет HWND каждые 500 мс. При отсутствии игры выполняет `roblox.Find` с этим интервалом, при наличии — раз в 15 секунд. Один постоянный callback EnumWindows и callbacks оконных событий используются повторно.
+4. Gio читает `State` и вызывает `SetEnabled`; WebUI использует `GET` / `PUT /api/roblox-sync`. `SyncConnecting` запускает отдельную отменяемую сессию `runGameOverlays`.
+5. Первый кадр HUD вызывает `OnReady`. Состояние меняется на `SyncActive`, `Session.SetSessionStarted` начинает отсчёт. Фокус текущего приложения восстанавливается после создания WebView2, а HUD виден только при foreground Roblox.
+6. Отключение, закрытие Roblox или выход приложения отменяют контекст. `hud.Run`, `indicator.Run`, детектор и активный сканер получают сигнал остановки. Новый Sync создаётся после завершения предыдущих игровых горутин.
 
 ## HUD: WebView2
 
@@ -285,7 +259,7 @@ visible = IsWindow(target)
   распознавание баффов приостанавливаются.
 - Возврат в игру → оверлеи снова показываются; распознавание продолжается.
 - Сворачивание → оверлеи скрыты, захват пикселей остановлен.
-- Закрытие → `watchRoblox` закрывает `quit`, главный цикл завершает процесс.
+- Закрытие → `syncController` отменяет текущую игровую сессию, приложение остаётся доступным.
 
 Проверки `alive`/`isForeground` находятся в `hud`, `indicator` и `overlay`.
 Если меняешь семантику фокуса, синхронизируй поведение всех трёх оверлеев.
@@ -337,14 +311,14 @@ Buff:   x = client.X + buffPosition.X * client.W / 1919
 | Поток/горутина | Что делает |
 |---|---|
 | Main | `app.Main()`, платформенный цикл Gio |
-| `run` goroutine | splash, поиск/фокус Roblox, запуск горутин и ожидание выхода |
+| `run` goroutine | запуск интерфейсов, контроллера Sync и ожидание выхода |
 | Native UI goroutine | цикл событий основного окна Gio, запускается вместе с WebUI или по `POST /api/native/open` |
 | Debug Panel goroutine | выбор шрифта и параметров анимаций для основного окна Gio; передача состояния под mutex и запрос перерисовки через `Invalidate()` |
 | HUD goroutine | COM STA, WebView2, `w.Run()`, message loop |
 | HUD track goroutine | позиция, фокус, click-through, уведомления Windows |
 | Buff detection loop | снимок верхней части окна раз в 200 мс, анализ и таймеры |
 | Indicator goroutine | Win32 layered-окно, DIB, позиция, уведомления Windows, message pump |
-| `watchRoblox` | `IsWindow` каждые 500 мс, закрывает `quit` |
+| `syncController` | Поиск окна и проверка `IsWindow` каждые 500 мс, управление отменяемыми сессиями |
 | `hideWhileLoading` | поиск окна HUD и увод за экран, 10 мс (короткоживущая) |
 
 `runtime.LockOSThread` обязателен для HUD (COM STA), точки и окна Buff Panel
@@ -354,11 +328,11 @@ Buff:   x = client.X + buffPosition.X * client.W / 1919
 
 | Сбой | Поведение |
 |---|---|
-| WebView2 Runtime отсутствует | `[hud] webview2 unavailable`; HUD не создаётся; точка работает |
-| Ассеты HUD не читаются | `[hud] assets unavailable`; HUD не создаётся |
+| WebView2 Runtime отсутствует | HUD не создаётся, Sync отменяется и показывает сообщение об ошибке; интерфейсы остаются доступны |
+| Ассеты HUD не читаются | Sync отменяется, настройки остаются доступны |
 | Окно Roblox не найдено | `[roblox] not running`; ожидание Enter |
 | Не удалось сфокусировать Roblox | Оверлеи не появятся, пока игра не станет foreground; фокус вручную |
-| Roblox закрыт | Оверлеи скрываются, `watchRoblox` завершает приложение |
+| Roblox закрыт | Оверлеи скрываются, Sync отключается |
 | Бафф не распознан | После допустимого короткого пропуска его строка скрывается |
 | Buff Panel выключена или список пуст | Окно Buff Panel скрыто |
 | Захват пикселей недоступен | Таймеры не обновляются; ложные игровые данные не подставляются |
@@ -417,4 +391,4 @@ docs/*.md                              документация
    используют одно правило.
 5. **Никаких инъекций/чтения памяти.** Внешний WinAPI и анализ пикселей;
    кастомные UDP-пакеты не отправляются.
-6. **Авто-выход.** `watchRoblox` завершает приложение при закрытии игры.
+6. **Жизненный цикл Sync.** Уничтожение HWND отключает игровую сессию, сохраняя интерфейсы. Новый Sync запускается вручную.

@@ -1,6 +1,7 @@
 package nativeui
 
 import (
+	"bssvisuals/internal/appearance"
 	"bytes"
 	_ "embed"
 	"fmt"
@@ -40,6 +41,9 @@ type OverviewInfo struct {
 	UsageCounts      func() map[string]uint64
 	RecordFeatureUse func(string) error
 	OpenDiscord      func() bool
+	ReadRobloxSync   func() appearance.RobloxSyncState
+	SetRobloxSync    func(bool) error
+	Exit             func()
 }
 
 type overviewShortcut struct {
@@ -62,11 +66,14 @@ type overviewState struct {
 	updates                               []updateEntry
 	updateIndex                           int
 	hudPreview                            bool
+	syncState                             appearance.RobloxSyncState
+	syncError                             string
 	hudMotion                             tween
 	hudSwitch, previousUpdate, nextUpdate widget.Clickable
 	discordJoin                           widget.Clickable
 	discordOpenFailed                     bool
 	leftArrow                             *widget.Icon
+	syncCheck, syncCross, syncClock       *widget.Icon
 	banner                                widget.Image
 	lastRefresh, inventorySaved           time.Time
 	usage                                 map[string]uint64
@@ -88,12 +95,17 @@ func newOverviewState() overviewState {
 			{title: "Crafting Calculator", description: "Scan your inventory and calculate missing crafting ingredients.", icon: newIcon(icons.ActionBuild), color: rgb(0x826540)},
 		},
 		leftArrow: newIcon(icons.NavigationChevronLeft),
-		banner:    widget.Image{Src: discordBannerImage(), Fit: widget.Cover, Position: layout.E},
+		syncCheck: newIcon(icons.NavigationCheck), syncCross: newIcon(icons.NavigationClose), syncClock: newIcon(icons.ActionSchedule),
+		banner: widget.Image{Src: discordBannerImage(), Fit: widget.Cover, Position: layout.E},
 	}
 }
 
 func (s *shell) updateOverview(gtx layout.Context) {
 	o := &s.overviewUI
+	if o.info.ReadRobloxSync != nil {
+		o.syncState = o.info.ReadRobloxSync()
+		o.hudPreview = o.syncState.Enabled()
+	}
 	for i := range o.shortcuts {
 		if o.shortcuts[i].click.Clicked(gtx) {
 			s.recordFeatureUse(o.shortcuts[i].id)
@@ -101,7 +113,17 @@ func (s *shell) updateOverview(gtx layout.Context) {
 		}
 	}
 	if o.hudSwitch.Clicked(gtx) {
-		o.hudPreview = !o.hudPreview
+		if o.info.SetRobloxSync == nil {
+			o.hudPreview = !o.hudPreview
+		} else if o.syncState.ToggleAvailable() {
+			if err := o.info.SetRobloxSync(!o.hudPreview); err != nil {
+				o.syncError = err.Error()
+			} else {
+				o.syncError = ""
+			}
+			o.syncState = o.info.ReadRobloxSync()
+			o.hudPreview = o.syncState.Enabled()
+		}
 	}
 	if o.previousUpdate.Clicked(gtx) {
 		o.updateIndex = (o.updateIndex + len(o.updates) - 1) % len(o.updates)
@@ -137,6 +159,9 @@ func (s *shell) overview(gtx layout.Context, interactive bool) layout.Dimensions
 			}
 		}
 		gtx.Execute(op.InvalidateCmd{At: o.lastRefresh.Add(time.Second)})
+		if o.info.ReadRobloxSync != nil {
+			gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(250 * time.Millisecond)})
+		}
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.hudControl(gtx, interactive) }), gap(12),
@@ -168,14 +193,51 @@ func (s *shell) overviewCard(gtx layout.Context, height unit.Dp, content layout.
 func (s *shell) hudControl(gtx layout.Context, interactive bool) layout.Dimensions {
 	o := &s.overviewUI
 	connected, elapsed := "Not detected", "—"
+	statusColor := rgb(0xd98282)
+	statusIcon := o.syncCross
+	canToggle := true
+	description := "Connect BSS Visuals to Roblox"
 	if !o.info.Started.IsZero() {
 		connected = "Detected"
+		statusColor = rgb(0x7edd99)
+		statusIcon = o.syncCheck
 		seconds := max(int64(0), int64(gtx.Now.Sub(o.info.Started)/time.Second))
 		elapsed = fmt.Sprintf("%02d:%02d:%02d", seconds/3600, seconds/60%60, seconds%60)
 	}
+	if o.info.ReadRobloxSync != nil {
+		state := o.syncState
+		canToggle = state.ToggleAvailable()
+		switch state.Status {
+		case appearance.SyncReady:
+			connected = "Ready to Sync"
+			statusColor = rgb(0xf0cd73)
+			statusIcon = o.syncClock
+		case appearance.SyncConnecting:
+			connected = "Syncing…"
+			statusColor = rgb(0xf0cd73)
+			statusIcon = o.syncClock
+		case appearance.SyncActive:
+			connected = "Synced"
+			statusColor = rgb(0x7edd99)
+			statusIcon = o.syncCheck
+		case appearance.SyncDisconnecting:
+			connected = "Disconnecting…"
+			statusColor = rgb(0xf0cd73)
+			statusIcon = o.syncClock
+		}
+		if state.Started > 0 {
+			seconds := max(int64(0), (gtx.Now.UnixMilli()-state.Started)/1000)
+			elapsed = fmt.Sprintf("%02d:%02d:%02d", seconds/3600, seconds/60%60, seconds%60)
+		}
+		if state.Message != "" {
+			description = state.Message
+		} else if o.syncError != "" {
+			description = o.syncError
+		}
+	}
 	drawToggle := func(gtx layout.Context) layout.Dimensions {
 		semantic.Switch.Add(gtx.Ops)
-		semantic.LabelOp("Roblox Sync preview").Add(gtx.Ops)
+		semantic.LabelOp("Roblox Sync").Add(gtx.Ops)
 		semantic.SelectedOp(o.hudPreview).Add(gtx.Ops)
 		size := image.Pt(gtx.Dp(44), gtx.Dp(24))
 		target := float32(0)
@@ -184,6 +246,9 @@ func (s *shell) hudControl(gtx layout.Context, interactive bool) layout.Dimensio
 		}
 		progress := o.hudMotion.set(gtx, target, s.motion.duration(120*time.Millisecond), s.motion.easing)
 		track := blendColor(rgb(0x414141), rgb(0x4c926e), progress)
+		if !canToggle {
+			track = rgb(0x323232)
+		}
 		// Обводка и диаметр кружка одинаковы в обоих состояниях.
 		fillRounded(gtx, size, 12, black.border)
 		border := max(1, gtx.Dp(1))
@@ -202,18 +267,34 @@ func (s *shell) hudControl(gtx layout.Context, interactive bool) layout.Dimensio
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.cardHeading(gtx, "Roblox Sync") }), gap(4),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return s.label(gtx, "Connect BSS Visuals to Roblox", 12, font.Normal, black.muted)
+						return s.label(gtx, description, 12, font.Normal, black.muted)
 					}),
 				)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				if interactive {
+				if interactive && canToggle {
 					return o.hudSwitch.Layout(gtx, drawToggle)
 				}
 				return drawToggle(gtx)
 			}), gap(20), layout.Rigid(s.headerDivider), gap(16),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.overviewMetric(gtx, "Roblox", connected) }), gap(24),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.overviewMetric(gtx, "Session", elapsed) }),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.X = gtx.Dp(136)
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions { return fixedIcon(gtx, statusIcon, 15, statusColor) }), gap(5),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return s.label(gtx, connected, 13, font.SemiBold, statusColor)
+							}))
+					}), gap(3),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return s.label(gtx, "Roblox", 11, font.Normal, black.muted)
+					}))
+			}), gap(24),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.X = gtx.Dp(82)
+				return s.overviewMetric(gtx, "Session", elapsed)
+			}),
 		)
 	})
 }

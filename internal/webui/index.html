@@ -42,6 +42,11 @@
     </div>
   </aside>
   <main>
+    <div class="roblox-sync-bar" aria-label="Roblox Sync">
+      <strong>Roblox Sync</strong>
+      <span id="roblox-sync-status" data-state="not_detected" role="status">✕ Not detected</span>
+      <input id="roblox-sync-switch" type="checkbox" role="switch" aria-label="Roblox Sync" disabled>
+    </div>
     <section id="config-page" hidden>
       <div class="intro">
         <h1>Config</h1>
@@ -68,6 +73,7 @@
         <div>
           <h2>Get started</h2>
           <ol>
+            <li>Open Roblox and enable Roblox Sync when the game is detected.</li>
             <li>Use Watermark to edit its text, or HUD to adjust its position.</li>
             <li>Changes apply automatically. Return to Roblox to see the overlay.</li>
           </ol>

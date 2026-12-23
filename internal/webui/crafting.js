@@ -34,13 +34,15 @@ function craftingUpdateScanControls() {
   craftingQuantity.disabled = quantityDisabled;
   document.getElementById("crafting-quantity-minus").disabled = quantityDisabled;
   document.getElementById("crafting-quantity-plus").disabled = quantityDisabled;
-  craftingScan.disabled = craftingBusy || !craftingCatalog.length;
+  craftingScan.disabled = craftingBusy || !craftingCatalog.length || !window.bssRobloxSynced;
+  craftingScan.title = window.bssRobloxSynced ? "" : "Enable Roblox Sync before scanning inventory.";
   craftingOpenLogs.disabled = craftingBusy;
   craftingEditInventory.disabled = craftingBusy || !craftingCatalog.length || !craftingScanReview.hidden;
   craftingUseSaved.disabled = craftingBusy;
   craftingUseSaved.hidden = !craftingSavedInventory || craftingInventory === craftingSavedInventory;
   for (const control of craftingScanReview.elements) control.disabled = craftingBusy;
 }
+document.addEventListener("roblox-sync-change", craftingUpdateScanControls);
 
 function craftingIsUnread(item) {
   return craftingInventory === craftingSavedInventory && !Object.hasOwn(craftingInventory, item);

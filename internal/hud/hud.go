@@ -42,11 +42,12 @@ var (
 type Options struct {
 	WindowUpdates <-chan struct{}
 	Buffs         *BuffSource
+	Stop          <-chan struct{}
 	// Sticker — выбранный на сеанс стикер. Пустое значение даёт текстовую плашку.
 	Sticker string
 	// Watermark отдаёт настройки плашки на текущий запуск.
 	Watermark func() appearance.Watermark
-	// OnReady вызывается после первого показа ватермарки.
+	// OnReady вызывается после первого кадра WebView2, даже вне фокуса Roblox.
 	OnReady func()
 	// Target — окно Roblox. 0 означает демо-режим (первичный экран).
 	Target uintptr
@@ -93,6 +94,7 @@ func Run(opts Options) {
 
 	// WebView2 создаёт видимое окно до возврата NewWithOptions.
 	// Прячем его отдельным потоком, чтобы не было белого всплеска.
+	foreground, _, _ := winapi.GetForegroundWindow.Call()
 	title := fmt.Sprintf("BSS Visuals HUD (%d)", os.Getpid())
 	stopHide, hideDone := make(chan struct{}), make(chan struct{})
 	go func() {
@@ -100,7 +102,7 @@ func Run(opts Options) {
 		hideWhileLoading(title, stopHide)
 	}()
 
-	w := webview2.NewWithOptions(webview2.WebViewOptions{
+	w := openWebView(webview2.WebViewOptions{
 		WindowOptions: webview2.WindowOptions{
 			Title:  title,
 			Width:  1,
@@ -172,7 +174,12 @@ func Run(opts Options) {
 			return
 		}
 		st.set(img)
-		readyOnce.Do(func() { close(ready) })
+		readyOnce.Do(func() {
+			close(ready)
+			if opts.OnReady != nil {
+				opts.OnReady()
+			}
+		})
 		select {
 		case frameUpdates <- struct{}{}:
 		default:
@@ -209,9 +216,18 @@ func Run(opts Options) {
 		track(opts, hwnd, st, ready, stop, frameUpdates, w, &glow, buffs)
 	}()
 
-	// Создание WebView2 забирает фокус — возвращаем его игре.
-	if opts.Target != 0 {
-		roblox.Focus(opts.Target)
+	// Сохраняем фокус интерфейса при подключении через Roblox Sync.
+	if foreground != 0 {
+		winapi.SetForegroundWindow.Call(foreground)
+	}
+	if opts.Stop != nil {
+		go func() {
+			select {
+			case <-opts.Stop:
+				w.Destroy()
+			case <-stop:
+			}
+		}()
 	}
 
 	if opts.Duration > 0 {
@@ -221,6 +237,18 @@ func Run(opts Options) {
 	w.Run()
 	close(stop)
 	<-trackDone
+}
+
+func openWebView(options webview2.WebViewOptions) (view webview2.WebView) {
+	// Ошибка создания контроллера в библиотеке WebView2 может прийти как panic.
+	// В этом случае возвращаемся в интерфейс настроек, чтобы пользователь мог повторить Sync.
+	defer func() {
+		if failure := recover(); failure != nil {
+			fmt.Printf("  [hud] webview2 initialization failed: %v\n", failure)
+			view = nil
+		}
+	}()
+	return webview2.NewWithOptions(options)
 }
 
 // hideWhileLoading ищет только что созданное окно WebView2 и уводит его
@@ -256,6 +284,8 @@ func moveOffscreen(hwnd uintptr) {
 func track(opts Options, hwnd uintptr, st *frameState, ready, stop, frameUpdates <-chan struct{}, view webview2.WebView, glow *glowWindow, buffs *buffLayer) {
 	select {
 	case <-ready:
+	case <-opts.Stop:
+		return
 	case <-stop:
 		return
 	}
@@ -278,7 +308,7 @@ func track(opts Options, hwnd uintptr, st *frameState, ready, stop, frameUpdates
 		if opts.Watermark != nil {
 			settings = opts.Watermark()
 		}
-		if settings.Text != lastAppearance.Text || settings.Font != lastAppearance.Font || settings.Accent != lastAppearance.Accent ||
+		if settings.Text != lastAppearance.Text || settings.Font != lastAppearance.Font || settings.Accent != lastAppearance.Accent || settings.Started != lastAppearance.Started ||
 			settings.BSSStyle != lastAppearance.BSSStyle || settings.Scale != lastAppearance.Scale || settings.Glow != lastAppearance.Glow || settings.Sticker != lastAppearance.Sticker || !slices.Equal(settings.Blocks, lastAppearance.Blocks) {
 			payload, _ := json.Marshal(settings)
 			js := "window.setWatermarkAppearance(" + string(payload) + ")"
@@ -332,10 +362,6 @@ func track(opts Options, hwnd uintptr, st *frameState, ready, stop, frameUpdates
 				shown = ok != 0
 				last = next
 			}
-			if shown && opts.OnReady != nil {
-				opts.OnReady()
-				opts.OnReady = nil
-			}
 		} else if shown {
 			winapi.ShowWindow.Call(hwnd, winapi.SW_HIDE)
 			shown = false
@@ -345,6 +371,8 @@ func track(opts Options, hwnd uintptr, st *frameState, ready, stop, frameUpdates
 		buffs.update(settings, opts.Target, view)
 
 		select {
+		case <-opts.Stop:
+			return
 		case <-stop:
 			return
 		case <-opts.WindowUpdates:

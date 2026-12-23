@@ -67,6 +67,59 @@ function navigate(trackUsage = false) {
 }
 
 const toggle = document.getElementById("visible");
+const syncToggle = document.getElementById("roblox-sync-switch");
+const syncStatus = document.getElementById("roblox-sync-status");
+let syncBusy = false;
+let syncPolling = false;
+let syncRevision = 0;
+window.bssRobloxSynced = false;
+
+function showRobloxSync(sync) {
+  const labels = {not_detected: "✕ Not detected", ready: "Ready to Sync", connecting: "Syncing…", synced: "✓ Synced", disconnecting: "Disconnecting…"};
+  syncStatus.dataset.state = sync.status;
+  syncStatus.textContent = sync.message || labels[sync.status] || labels.not_detected;
+  syncToggle.checked = sync.status === "connecting" || sync.status === "synced";
+  syncToggle.disabled = !["ready", "connecting", "synced"].includes(sync.status) || syncBusy;
+  if (state) state.started = sync.started || 0;
+  const active = sync.status === "synced";
+  if (active !== window.bssRobloxSynced) {
+    window.bssRobloxSynced = active;
+    document.dispatchEvent(new Event("roblox-sync-change"));
+  }
+}
+
+async function refreshRobloxSync() {
+  if (syncBusy || syncPolling || exited) return;
+  syncPolling = true;
+  const revision = syncRevision;
+  try {
+    const response = await fetch("/api/roblox-sync");
+    if (!response.ok) throw new Error();
+    const sync = await response.json();
+    if (!syncBusy && revision === syncRevision) showRobloxSync(sync);
+  } catch {
+    if (!syncBusy && revision === syncRevision) showRobloxSync({status: "not_detected", message: "Disconnected"});
+  } finally { syncPolling = false; }
+}
+
+syncToggle.addEventListener("change", async () => {
+  syncRevision++;
+  syncBusy = true;
+  syncToggle.disabled = true;
+  try {
+    const response = await fetch("/api/roblox-sync", {
+      method:"PUT", headers:jsonHeaders, body:JSON.stringify({enabled:syncToggle.checked})
+    });
+    if (!response.ok) throw new Error((await response.text()).trim());
+    const sync = await response.json();
+    syncBusy = false;
+    showRobloxSync(sync);
+  } catch (error) {
+    syncBusy = false;
+    syncStatus.textContent = error.message || "Could not change Roblox Sync.";
+    await refreshRobloxSync();
+  }
+});
 const glow = document.getElementById("watermark-glow");
 const buffEnabled = document.getElementById("buff-panel-enabled");
 const buffStacks = document.getElementById("buff-panel-stacks");
@@ -613,7 +666,7 @@ async function load() {
     status.textContent = "";
   } catch {
     exited = true;
-    status.textContent = "BSS Visuals is disconnected. Launch it again while Roblox is open.";
+    status.textContent = "BSS Visuals is disconnected. Launch it again.";
   } finally {
     preview();
     setBusy(false);
@@ -750,9 +803,10 @@ exit.addEventListener("click", async () => {
     });
     if (!response.ok) throw new Error();
     exited = true;
+    showRobloxSync({status:"not_detected", message:"Disconnected"});
     status.textContent = "BSS Visuals is closed. You can close this tab.";
   } catch {
-    status.textContent = "Could not close BSS Visuals. You can exit from its console.";
+    status.textContent = "Could not close BSS Visuals. You can exit from its tray icon.";
   } finally {
     preview();
     setBusy(false);
@@ -782,6 +836,8 @@ setInterval(() => {
 }, 1000);
 navigate();
 load();
+refreshRobloxSync();
+setInterval(refreshRobloxSync, 1000);
 async function refreshProfiles() {
   if (profileFiles.querySelector('.profile-edit')) return;
   try {

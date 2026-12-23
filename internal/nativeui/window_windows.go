@@ -74,6 +74,7 @@ func (w *Window) run(window *app.Window) {
 	window.Option(app.Title("BSS Visuals · Native UI (Beta)"), app.Size(1040, 620),
 		app.MinSize(nativeMinWidth, 480), app.Decorated(false))
 	ui := newShell(w.logo)
+	ui.startOpening = true
 	ui.overviewUI.info = w.overview
 	ui.watermarkUI.connection = w.watermark
 	ui.watermarkUI.invalidate = window.Invalidate
@@ -108,6 +109,9 @@ func (w *Window) run(window *app.Window) {
 		case app.DestroyEvent:
 			if event.Err != nil {
 				fmt.Printf("  [nativeui] %v\n", event.Err)
+			}
+			if w.overview.Exit != nil {
+				w.overview.Exit()
 			}
 			return
 		}

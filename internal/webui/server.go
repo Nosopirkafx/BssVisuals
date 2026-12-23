@@ -35,6 +35,8 @@ type Session struct {
 	inventoryScanner InventoryScanner
 	inventoryScanMu  sync.Mutex
 	nativeOpener     func()
+	readRobloxSync   func() appearance.RobloxSyncState
+	setRobloxSync    func(bool) error
 	usageMu          sync.Mutex
 	usage            map[string]uint64
 }
@@ -64,6 +66,7 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 	s.registerCrafting(mux, openFolder)
 	s.loadUsage()
 	s.registerUsage(mux)
+	s.registerRobloxSync(mux)
 	mux.HandleFunc("GET /blocks.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		io.WriteString(w, appearance.BlockRenderer)
@@ -282,7 +285,7 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 	})
 	mux.HandleFunc("POST /api/exit", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
-		s.once.Do(func() { close(s.exit) })
+		s.RequestExit()
 	})
 
 	s.server = &http.Server{
@@ -359,6 +362,14 @@ func (s *Session) Watermark() appearance.Watermark {
 	defer s.mu.Unlock()
 	return s.watermark
 }
+
+func (s *Session) SetSessionStarted(started int64) {
+	s.mu.Lock()
+	s.watermark.Started = started
+	s.mu.Unlock()
+}
+
+func (s *Session) RequestExit() { s.once.Do(func() { close(s.exit) }) }
 
 func (s *Session) Exit() <-chan struct{} { return s.exit }
 
