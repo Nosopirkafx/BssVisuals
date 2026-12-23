@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 
+	"bssvisuals/internal/overlay"
 	"bssvisuals/internal/winapi"
 
 	"gioui.org/app"
@@ -77,6 +78,7 @@ func (w *Window) run(window *app.Window) {
 	ui.startOpening = true
 	ui.overviewUI.info = w.overview
 	ui.watermarkUI.connection = w.watermark
+	ui.buffUI.setIcons(overlay.BuffIcons())
 	ui.watermarkUI.invalidate = window.Invalidate
 	ui.watermarkUI.chooseFile = func() (string, error) {
 		w.mu.Lock()

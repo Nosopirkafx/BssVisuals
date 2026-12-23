@@ -59,6 +59,7 @@ type shell struct {
 	close                      widget.Clickable
 	overviewUI                 overviewState
 	watermarkUI                watermarkEditor
+	buffUI                     buffPanelEditor
 	sections                   [5][]sectionLink
 	sectionSelection           [5]int
 	sectionIndicator           [5]tween
@@ -141,6 +142,9 @@ func (s *shell) update(gtx layout.Context) system.Action {
 		s.watermarkUI.picker = false
 		s.watermarkUI.saveText()
 		s.watermarkUI.active = false
+	}
+	if s.selected == 1 && s.sections[1][s.sectionSelection[1]].id == "visuals/buffs" {
+		s.updateBuffPanel(gtx)
 	}
 	if s.minimize.Clicked(gtx) {
 		return system.ActionMinimize
