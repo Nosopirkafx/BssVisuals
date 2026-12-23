@@ -66,7 +66,7 @@ function drawBuffPanel(state) {
       buffCtx.drawImage(icon, iconX, y + iconY, iconSize, iconSize);
     }
     const labelX = px(row.stack > 0 ? 26 : 29);
-    const textY = y + px(12);
+    const textY = y + px(14);
     const label = row.name + (row.stack > 0 ? ' | ' : '');
     const timer = `${row.seconds}s`;
     const timerRight = width - px(row.stack > 0 ? 8 : 10);
