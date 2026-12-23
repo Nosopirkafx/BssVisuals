@@ -46,9 +46,16 @@ type libraryControl struct {
 	use, remove widget.Clickable
 }
 
+type imageImportResult struct {
+	name, src string
+	message   string
+}
+
 type watermarkEditor struct {
 	connection                                                     WatermarkConnection
 	chooseFile                                                     func() (string, error)
+	invalidate                                                     func()
+	importResult                                                   chan imageImportResult
 	state                                                          appearance.Watermark
 	active, picker, libraryOpen                                    bool
 	selected, status                                               string
@@ -208,30 +215,54 @@ func (e *watermarkEditor) loadLibrary(method, path string, change any) {
 }
 
 func (e *watermarkEditor) importImage() {
-	if e.chooseFile == nil {
+	if e.chooseFile == nil || e.importResult != nil {
 		return
 	}
-	path, err := e.chooseFile()
+	// Модальный диалог Windows требует, чтобы цикл событий окна-владельца
+	// продолжал обработку сообщений. Чтение файла тоже выполняем вне кадра Gio.
+	choose, invalidate := e.chooseFile, e.invalidate
+	done := make(chan imageImportResult, 1)
+	e.importResult = done
+	go func() {
+		done <- readImageImport(choose)
+		if invalidate != nil {
+			invalidate()
+		}
+	}()
+}
+
+func readImageImport(choose func() (string, error)) imageImportResult {
+	path, err := choose()
 	if err != nil {
-		e.status = err.Error()
-		return
+		return imageImportResult{message: err.Error()}
 	}
 	if path == "" {
-		return
+		return imageImportResult{}
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		e.status = "Could not read the image."
-		return
+		return imageImportResult{message: "Could not read the image."}
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, 512*1024+1))
 	if err != nil || len(data) > 512*1024 {
-		e.status = "Choose an image up to 512 KB."
-		return
+		return imageImportResult{message: "Choose an image up to 512 KB."}
 	}
 	src := "data:" + http.DetectContentType(data) + ";base64," + base64.StdEncoding.EncodeToString(data)
-	e.loadLibrary(http.MethodPut, "/api/library", map[string]any{"name": filepath.Base(path), "src": src})
+	return imageImportResult{name: filepath.Base(path), src: src}
+}
+
+func (e *watermarkEditor) pollImageImport() {
+	select {
+	case result := <-e.importResult:
+		e.importResult = nil
+		if result.message != "" {
+			e.status = result.message
+		} else if result.src != "" {
+			e.loadLibrary(http.MethodPut, "/api/library", map[string]any{"name": result.name, "src": result.src})
+		}
+	default:
+	}
 }
 
 func (s *shell) updateWatermark(gtx layout.Context) {

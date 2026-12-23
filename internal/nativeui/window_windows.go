@@ -76,6 +76,7 @@ func (w *Window) run(window *app.Window) {
 	ui := newShell(w.logo)
 	ui.overviewUI.info = w.overview
 	ui.watermarkUI.connection = w.watermark
+	ui.watermarkUI.invalidate = window.Invalidate
 	ui.watermarkUI.chooseFile = func() (string, error) {
 		w.mu.Lock()
 		hwnd := w.hwnd

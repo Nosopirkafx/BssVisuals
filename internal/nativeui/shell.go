@@ -124,6 +124,7 @@ func (s *shell) selectTab(index int) {
 }
 
 func (s *shell) update(gtx layout.Context) system.Action {
+	s.watermarkUI.pollImageImport()
 	for i := range s.tabs {
 		if s.tabs[i].click.Clicked(gtx) {
 			s.selectTab(i)

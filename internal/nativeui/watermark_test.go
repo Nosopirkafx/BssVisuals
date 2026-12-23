@@ -72,8 +72,27 @@ func TestWatermarkBuilderSharedSettings(t *testing.T) {
 	if err := os.WriteFile(path, logo, 0600); err != nil {
 		t.Fatal(err)
 	}
-	e.chooseFile = func() (string, error) { return path, nil }
+	// Модальный picker может ждать пользователя сколько угодно, но update
+	// обязан вернуть управление и принять события других вкладок.
+	allowChoice := make(chan struct{})
+	e.chooseFile = func() (string, error) { <-allowChoice; return path, nil }
+	invalidated := make(chan struct{}, 1)
+	e.invalidate = func() { invalidated <- struct{}{} }
 	e.upload.Click()
+	s.update(gtx)
+	if e.importResult == nil {
+		t.Fatal("file picker did not start asynchronously")
+	}
+	s.selectTab(2)
+	s.update(gtx)
+	close(allowChoice)
+	select {
+	case <-invalidated:
+	case <-time.After(2 * time.Second):
+		t.Fatal("image picker did not complete")
+	}
+	s.update(gtx)
+	s.selectTab(1)
 	s.update(gtx)
 	if len(e.images) != 2 {
 		t.Fatalf("upload: %d, %s", len(e.images), e.status)

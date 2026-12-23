@@ -257,7 +257,11 @@ func (s *shell) watermarkLibraryPanel(gtx layout.Context) layout.Dimensions {
 			children = append(children, gap(10), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return s.watermarkButton(gtx, &e.upload, "+ Upload image", len(e.images) < 16)
+						label := "+ Upload image"
+						if e.importResult != nil {
+							label = "Choosing image…"
+						}
+						return s.watermarkButton(gtx, &e.upload, label, len(e.images) < 16 && e.importResult == nil)
 					}), gap(6),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.watermarkButton(gtx, &e.refresh, "Refresh", true) }), gap(10),
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
