@@ -58,6 +58,8 @@ type shell struct {
 	minimize                   widget.Clickable
 	close                      widget.Clickable
 	overviewUI                 overviewState
+	sections                   [5][]sectionLink
+	sectionSelection           [5]int
 	avatar                     *widget.Icon
 	minus                      *widget.Icon
 	cross                      *widget.Icon
@@ -67,6 +69,7 @@ type shell struct {
 	motion                     motionChoice
 	indicatorX, indicatorWidth tween
 	previous                   int
+	previousSection            int
 	previousOffset             int
 	pageFade                   tween
 	pageChanged                bool
@@ -99,6 +102,7 @@ func newShell(logo []byte) *shell {
 		scroll:     layout.List{Axis: layout.Vertical},
 		motion:     defaultMotionChoice(),
 		overviewUI: newOverviewState(),
+		sections:   newSections(),
 	}
 	s.setFont(defaultFontChoice())
 	if img, err := webp.Decode(bytes.NewReader(logo)); err == nil {
@@ -113,13 +117,7 @@ func (s *shell) setFont(choice fontChoice) {
 }
 
 func (s *shell) selectTab(index int) {
-	if s.selected != index {
-		s.previous = s.selected
-		s.previousOffset = s.scroll.Position.Offset
-		s.pageChanged = true
-		s.selected = index
-		s.scroll.Position = layout.Position{}
-	}
+	s.selectSection(index, s.sectionSelection[index])
 }
 
 func (s *shell) update(gtx layout.Context) system.Action {
@@ -129,6 +127,7 @@ func (s *shell) update(gtx layout.Context) system.Action {
 		}
 	}
 	s.updateOverview(gtx)
+	s.updateSections(gtx)
 	if s.minimize.Clicked(gtx) {
 		return system.ActionMinimize
 	}
@@ -318,20 +317,12 @@ func (s *shell) animatedPage(gtx layout.Context) layout.Dimensions {
 	defer viewport.Pop()
 	if progress < 1 {
 		old := gtx.Disabled()
-		old.Constraints.Min = image.Point{}
-		old.Constraints.Max.Y += max(0, s.previousOffset)
-		offset := op.Offset(image.Pt(0, -s.previousOffset)).Push(gtx.Ops)
-		layout.Inset{Top: 22, Bottom: 24, Left: 24, Right: 24}.Layout(old, func(gtx layout.Context) layout.Dimensions {
-			return s.pageFor(gtx, s.previous, false)
-		})
-		offset.Pop()
+		s.workspace(old, s.previous, s.previousSection, false, s.previousOffset)
 		layer := paint.PushOpacity(gtx.Ops, progress)
 		defer layer.Pop()
 		paint.FillShape(gtx.Ops, black.background, clip.Rect{Max: gtx.Constraints.Max}.Op())
 	}
-	return s.scroll.Layout(gtx, 1, func(gtx layout.Context, _ int) layout.Dimensions {
-		return layout.Inset{Top: 22, Bottom: 24, Left: 24, Right: 24}.Layout(gtx, s.page)
-	})
+	return s.workspace(gtx, s.selected, s.sectionSelection[s.selected], true, 0)
 }
 
 func (s *shell) profile(gtx layout.Context) layout.Dimensions {

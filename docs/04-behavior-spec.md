@@ -57,7 +57,7 @@ foreground. Это ожидаемо: видимость привязана к ф
     Buff Panel, HUD Editor, Crafting Calculator, General и Profiles. Учитываются
     переходы между страницами WebUI и выбор ярлыков Gio; счётчики сохраняются
     в `%APPDATA%\BssVisuals\Usage.json`. При равных значениях порядок исходный.
-    Ярлыки Gio открывают соответствующие вкладки Visuals, Tools или Settings.
+    Ярлыки Gio открывают конкретные подразделы Visuals и Tools или вкладку Settings.
     Настройки остаются доступны через WebUI.
   - `Current Setup` — текущие настройки, поле цвета улья (`Not set`) и время
     сохранения инвентаря. Имя активного профиля и дата последнего сканирования
@@ -83,8 +83,14 @@ foreground. Это ожидаемо: видимость привязана к ф
   Изменение временное и относится к интерфейсу Gio в текущем сеансе программы.
   Закрытие Debug Panel оставляет основное окно открытым; повторное открытие из
   WebUI возвращает тестер. Закрытие основного окна также завершает тестер.
-- В разделе `Visuals` находятся `General`, `HUD`, `Watermark` и `Buff Panel`.
-  При входе в `Visuals` открывается `General`.
+- В нативном Visuals меню слева содержит `General`, `Watermark`, `Buff Panel`,
+  `HUD Editor`. В нативном Tools — `Crafting Calculator`, `SSA Roller`,
+  `Stump Snail`, `Farming Analytics`. Меню шириной `192 dp` остаётся слева,
+  справа находятся демонстрационные карточки. Первые страницы — General и
+  Crafting Calculator. При возврате сохраняется последний выбранный раздел.
+  Переходы по существующим функциям учитываются в локальных счётчиках.
+- В WebUI в разделе `Visuals` находятся `General`, `HUD`, `Watermark` и
+  `Buff Panel`. При входе в `Visuals` открывается `General`.
 - `Visuals → Buff Panel` содержит переключатели панели, `Show stacks` и
   `Hide stacks at x10`,
   выбор баффов и кнопки `Red preset` / `White preset`.

@@ -62,6 +62,9 @@ func TestShellNavigation(t *testing.T) {
 		if action := s.update(gtx); action != 0 || s.selected != shortcut.tab {
 			t.Fatalf("Overview shortcut %d did not activate its tab", i)
 		}
+		if sections := s.sections[s.selected]; len(sections) != 0 && sections[s.sectionSelection[s.selected]].id != shortcut.id {
+			t.Fatalf("Overview shortcut %d did not activate its section", i)
+		}
 	}
 	s.minimize.Click()
 	if action := s.update(gtx); action != system.ActionMinimize {
@@ -70,6 +73,48 @@ func TestShellNavigation(t *testing.T) {
 	s.close.Click()
 	if action := s.update(gtx); action != system.ActionClose {
 		t.Fatalf("close action = %v", action)
+	}
+}
+
+func TestSectionNavigation(t *testing.T) {
+	s := newShell(nil)
+	s.selectTab(1)
+	gtx := layout.Context{}
+	for _, tabIndex := range []int{1, 2} {
+		s.selectTab(tabIndex)
+		for i := range s.sections[tabIndex] {
+			s.sections[tabIndex][i].click.Click()
+			s.update(gtx)
+			if s.selected != tabIndex || s.sectionSelection[tabIndex] != i {
+				t.Fatalf("tab %d did not select section %d", tabIndex, i)
+			}
+		}
+	}
+	s.selectTab(1)
+	if s.sectionSelection[1] != len(s.sections[1])-1 {
+		t.Fatal("Visuals did not remember its last section")
+	}
+	s.selectTab(2)
+	if s.sectionSelection[2] != len(s.sections[2])-1 {
+		t.Fatal("Tools did not remember its last section")
+	}
+}
+
+func TestSectionLayout(t *testing.T) {
+	s := newShell(nil)
+	var ops op.Ops
+	for _, width := range []int{900, 1040} {
+		gtx := layout.Context{Ops: &ops, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+			Constraints: layout.Exact(image.Pt(width, 620-int(headerHeight)))}
+		for _, tabIndex := range []int{1, 2} {
+			for i := range s.sections[tabIndex] {
+				ops.Reset()
+				s.selectSection(tabIndex, i)
+				if got := s.workspace(gtx, tabIndex, i, true, 0).Size; got != gtx.Constraints.Max {
+					t.Fatalf("%s / %s workspace = %v, want %v", s.tabs[tabIndex].name, s.sections[tabIndex][i].title, got, gtx.Constraints.Max)
+				}
+			}
+		}
 	}
 }
 

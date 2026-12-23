@@ -13,26 +13,19 @@ type feature struct {
 	name, description string
 }
 
-var visualFeatures = []feature{
-	{"Watermark", "Text, color and appearance"},
-	{"Buff Panel", "Buff selection and timers"},
-	{"HUD editor", "Placement, size and opacity"},
-}
-
-var toolFeatures = []feature{
-	{"Crafting Calculator", "Recipes and inventory"},
-}
-
 var settingFeatures = []feature{
 	{"Profiles", "Saved configurations"},
 	{"General", "Application appearance"},
 }
 
 func (s *shell) page(gtx layout.Context) layout.Dimensions {
-	return s.pageFor(gtx, s.selected, true)
+	return s.pageFor(gtx, s.selected, s.sectionSelection[s.selected], true)
 }
 
-func (s *shell) pageFor(gtx layout.Context, index int, interactive bool) layout.Dimensions {
+func (s *shell) pageFor(gtx layout.Context, index, section int, interactive bool) layout.Dimensions {
+	if len(s.sections[index]) > 0 {
+		return s.sectionPreview(gtx, &s.sections[index][section])
+	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return s.label(gtx, s.tabs[index].name, 24, font.Bold, black.text)
@@ -41,10 +34,6 @@ func (s *shell) pageFor(gtx layout.Context, index int, interactive bool) layout.
 			switch index {
 			case 0:
 				return s.overview(gtx, interactive)
-			case 1:
-				return s.featurePanel(gtx, "HUD", visualFeatures)
-			case 2:
-				return s.featurePanel(gtx, "Tools", toolFeatures)
 			case 3:
 				return s.featurePanel(gtx, "Settings", settingFeatures)
 			default:

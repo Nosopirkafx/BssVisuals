@@ -93,13 +93,8 @@ func (s *shell) updateOverview(gtx layout.Context) {
 	o := &s.overviewUI
 	for i := range o.shortcuts {
 		if o.shortcuts[i].click.Clicked(gtx) {
-			if o.info.RecordFeatureUse != nil {
-				if err := o.info.RecordFeatureUse(o.shortcuts[i].id); err != nil {
-					fmt.Printf("  [nativeui] feature usage: %v\n", err)
-				}
-				o.lastRefresh = time.Time{}
-			}
-			s.selectTab(o.shortcuts[i].tab)
+			s.recordFeatureUse(o.shortcuts[i].id)
+			s.openFeature(o.shortcuts[i].tab, o.shortcuts[i].id)
 		}
 	}
 	if o.hudSwitch.Clicked(gtx) {
@@ -110,6 +105,16 @@ func (s *shell) updateOverview(gtx layout.Context) {
 	}
 	if o.nextUpdate.Clicked(gtx) {
 		o.updateIndex = (o.updateIndex + 1) % len(o.updates)
+	}
+}
+
+func (s *shell) recordFeatureUse(id string) {
+	o := &s.overviewUI
+	if o.info.RecordFeatureUse != nil {
+		if err := o.info.RecordFeatureUse(id); err != nil {
+			fmt.Printf("  [nativeui] feature usage: %v\n", err)
+		}
+		o.lastRefresh = time.Time{}
 	}
 }
 
