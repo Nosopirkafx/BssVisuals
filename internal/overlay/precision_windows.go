@@ -5,6 +5,7 @@ package overlay
 import (
 	"bytes"
 	_ "embed"
+	"encoding/base64"
 	"fmt"
 	"image"
 	"image/png"
@@ -51,8 +52,23 @@ var bearScienceIcon []byte
 
 const stingerIndex = 3
 
+var buffAssets = [...][]byte{redBoostIcon, focusIcon, precisionIcon, stingerIcon, bearBlackIcon, bearBrownIcon, bearPandaIcon, bearPolarIcon, bearMotherIcon, bearScienceIcon}
+var buffNames = [...]string{"Red Boost", "Focus", "Precision", "Stinger", "Black Bear", "Brown Bear", "Panda Bear", "Polar Bear", "Mother Bear", "Science Bear"}
+var buffDurations = [...]int{redBoostDuration, focusDuration, 60, stingerDuration, bearMorphDuration, bearMorphDuration, bearMorphDuration, bearMorphDuration, bearMorphDuration, bearMorphDuration}
+
+func BuffIcons() []string {
+	icons := make([]string, len(buffAssets))
+	for i, asset := range buffAssets {
+		icons[i] = "data:image/png;base64," + base64.StdEncoding.EncodeToString(asset)
+	}
+	return icons
+}
+
 // RunPrecision показывает таймер на отдельном прозрачном слое.
-func RunPrecision(target uintptr, settings func() appearance.Watermark, stop <-chan struct{}) {
+func RunPrecision(target uintptr, settings func() appearance.Watermark, stop <-chan struct{}, publish func([]appearance.BuffRow) bool) {
+	if publish != nil {
+		defer publish(nil)
+	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	if !ensureClass() {
@@ -66,9 +82,8 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, stop <-c
 	defer winapi.ReleaseDC.Call(0, screen)
 
 	const boxW, boxH = appearance.BuffPanelWidth, appearance.BuffRowHeight
-	assets := [...][]byte{redBoostIcon, focusIcon, precisionIcon, stingerIcon, bearBlackIcon, bearBrownIcon, bearPandaIcon, bearPolarIcon, bearMotherIcon, bearScienceIcon}
 	var icons [maxBuffRows]image.Image
-	for i, asset := range assets {
+	for i, asset := range buffAssets {
 		icon, err := png.Decode(bytes.NewReader(asset))
 		if err != nil {
 			return
@@ -132,6 +147,9 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, stop <-c
 		var readings [maxBuffRows]buffReading
 		var stacks [maxBuffRows]int
 		if !panel.Enabled || selected == ([maxBuffRows]bool{}) {
+			if publish != nil {
+				publish(nil)
+			}
 			boostSamples = [maxBuffRows]boostSample{}
 			if shown {
 				winapi.ShowWindow.Call(window, winapi.SW_HIDE)
@@ -205,11 +223,30 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, stop <-c
 			}
 		}
 		if !inGame || rows == 0 {
+			if publish != nil {
+				publish(nil)
+			}
 			if shown {
 				winapi.ShowWindow.Call(window, winapi.SW_HIDE)
 				shown = false
 			}
 			continue
+		}
+
+		if publish != nil {
+			active := make([]appearance.BuffRow, 0, rows)
+			for i, visible := range included {
+				if visible {
+					active = append(active, appearance.BuffRow{Icon: i, Name: buffNames[i], Seconds: timers[i], Duration: buffDurations[i], Stack: stacks[i]})
+				}
+			}
+			if publish(active) {
+				if shown {
+					winapi.ShowWindow.Call(window, winapi.SW_HIDE)
+					shown = false
+				}
+				continue
+			}
 		}
 
 		style := state.BSSStyle
@@ -259,8 +296,6 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, stop <-c
 		position := winapi.POINT{X: rect.X + x, Y: rect.Y + y}
 		if changed || !shown {
 			clear(unsafe.Slice((*uint32)(maskBits), int(drawW*drawH)))
-			names := [...]string{"Red Boost", "Focus", "Precision", "Stinger", "Black Bear", "Brown Bear", "Panda Bear", "Polar Bear", "Mother Bear", "Science Bear"}
-			durations := [...]int{redBoostDuration, focusDuration, 60, stingerDuration, bearMorphDuration, bearMorphDuration, bearMorphDuration, bearMorphDuration, bearMorphDuration, bearMorphDuration}
 			var rowIcons [maxBuffRows]image.Image
 			var rowTimers, rowDurations [maxBuffRows]int
 			var rowStackBounds [maxBuffRows]image.Rectangle
@@ -271,7 +306,7 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, stop <-c
 				}
 				y := int32(row)*rowH + scaledBuffSize(5, scale)
 				value := fmt.Sprintf("%ds", timers[i])
-				name := names[i]
+				name := buffNames[i]
 				valueX := drawW - scaledBuffSize(10, scale)
 				if stacks[i] > 0 {
 					labelX := scaledBuffSize(26, scale)
@@ -284,7 +319,7 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, stop <-c
 					drawPrecisionText(mask, name, scaledBuffSize(29, scale), y, false)
 				}
 				drawPrecisionText(mask, value, valueX, y, true)
-				rowIcons[row], rowTimers[row], rowDurations[row] = scaledIcons[i], timers[i], durations[i]
+				rowIcons[row], rowTimers[row], rowDurations[row] = scaledIcons[i], timers[i], buffDurations[i]
 				row++
 			}
 			winapi.GdiFlush.Call()

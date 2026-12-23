@@ -66,9 +66,9 @@ Properties, переключатели и нативный предпросмо�
 | `internal/crafting` | Встроенные рецепты, иконки и рекурсивный расчёт материалов |
 | `internal/inventoryscan` | Захват видимого окна Roblox и распознавание материалов каталога |
 | `internal/appearance` | Настройки ватермарки/Buff Panel, размеры, темы, шрифты, координаты и защищённые зоны |
-| `internal/hud` | WebView2 ватермарка: ассеты, HTML, снимок кадра, позиция, фокус, click-through |
+| `internal/hud` | WebView2 Watermark и Buff Panel: ассеты, HTML, снимки кадров, позиция, фокус, click-through |
 | `internal/indicator` | Нативная жёлтая точка: layered-окно, DIB, позиция, фокус |
-| `internal/overlay` | Pixel detection для Precision/Red Boost/Focus и нативное окно Buff Panel; также содержит старый ready-тост |
+| `internal/overlay` | Pixel detection для баффов, передача строк HUD и резервное GDI-окно Buff Panel; также содержит старый ready-тост |
 | `internal/winapi` | Все WinAPI-биндинги, константы, структуры, DPI awareness |
 
 ## Последовательность запуска
@@ -145,9 +145,11 @@ Properties, переключатели и нативный предпросмо�
 
 Нативное окно получает фон и скругления из кадра canvas. `Opacity` влияет
 на общий альфа-коэффициент слоя и отдельного слоя `Glow`. По умолчанию 100%.
-Buff Panel создаёт DIB и шрифт GDI в размере, заданном `BuffScale`. Текст,
-полосы и фон рисуются в целевом разрешении. Углы скругляются с расчётом
-покрытия пикселя по 16 выборкам; только растровые иконки интерполируются.
+Buff Panel рисуется отдельным canvas в той же странице WebView2, используя
+`buffs.css` и `buffs.js`. Цвета и шрифт задаются CSS, масштаб и геометрия
+передаются из Go. Биндинг `buffFrame` передаёт PNG с номером версии, старые
+кадры отбрасываются. `buffLayer` размещает независимое layered-окно; пока
+WebView2 не готов, работает прежний GDI-рендерер. При готовности он скрывается.
 `BuffOpacity` применяется к отдельному премультиплицированному BGRA-слою.
 Исходная геометрия `172×30 px` на строку умножается на базовый коэффициент
 `BuffPanelBaseScale = 110%` и пользовательский `BuffScale`. При `1.00×`
@@ -169,7 +171,7 @@ overlay.RunPrecision ← current settings callback
   → BitBlt верхней полосы клиентского окна Roblox
   → анализ цвета/формы значков и уровня заливки
   → таймеры Red Boost / Focus / Precision / Stinger / Bear Morph
-  → layered Buff Panel (189 px wide, 33 px per row at 1.00×)
+  → BuffSource.Publish → WebView2 canvas → layered Buff Panel (189 px wide, 33 px per row at 1.00×)
 ```
 
 Захват делается через GDI (`BitBlt`) из клиентской области. Панель не читает

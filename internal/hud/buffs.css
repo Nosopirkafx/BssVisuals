@@ -1,0 +1,25 @@
+#buff-panel {
+  position: absolute;
+  --buff-background: rgba(23, 24, 32, 0.94);
+  --buff-divider: #31333d;
+  --buff-track: #333541;
+  --buff-name: #f5f2fa;
+  --buff-accent: var(--accent);
+  --buff-fill-red: #ff8e85;
+  --buff-fill-focus: #9fe5a9;
+  --buff-fill-other: #e4caff;
+  --buff-value-background: transparent;
+  font: 600 12px "Segoe UI", sans-serif;
+  border-radius: 7px;
+}
+
+#buff-panel[data-bss] {
+  --buff-background: rgba(233, 243, 245, 0.94);
+  --buff-divider: #c3d4d7;
+  --buff-track: #b9cbd0;
+  --buff-name: #233440;
+  --buff-fill-red: #af4b44;
+  --buff-fill-focus: #4c805a;
+  --buff-fill-other: #8065a9;
+  --buff-value-background: #526266;
+}

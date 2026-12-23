@@ -2,6 +2,15 @@ package appearance
 
 const BuffCount = 5
 
+// BuffRow — уже отфильтрованная строка детектора, общая для двух рендереров.
+type BuffRow struct {
+	Icon     int    `json:"icon"`
+	Name     string `json:"name"`
+	Seconds  int    `json:"seconds"`
+	Duration int    `json:"duration"`
+	Stack    int    `json:"stack"`
+}
+
 type BuffPanelSettings struct {
 	Enabled       bool `json:"enabled"`
 	ShowStacks    bool `json:"showStacks"`

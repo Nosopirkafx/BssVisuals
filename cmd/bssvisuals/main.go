@@ -133,9 +133,10 @@ func run() {
 			return inventoryscan.Scan(ctx, hwnd, configDir)
 		})
 		hudOptions.Watermark = settings.Watermark
+		hudOptions.Buffs = hud.NewBuffSource(overlay.BuffIcons())
 		stopPrecision := make(chan struct{})
 		defer close(stopPrecision)
-		go overlay.RunPrecision(hwnd, settings.Watermark, stopPrecision)
+		go overlay.RunPrecision(hwnd, settings.Watermark, stopPrecision, hudOptions.Buffs.Publish)
 	}
 
 	// Точка-индикатор появляется сразу и живёт всё время работы.

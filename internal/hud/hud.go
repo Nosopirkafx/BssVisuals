@@ -29,7 +29,7 @@ import (
 	"bssvisuals/internal/winapi"
 )
 
-//go:embed hud.html stickers/*.webp
+//go:embed hud.html buffs.css buffs.js stickers/*.webp
 var assets embed.FS
 
 var (
@@ -41,6 +41,7 @@ var (
 // Options задаёт цель и положение HUD.
 type Options struct {
 	WindowUpdates <-chan struct{}
+	Buffs         *BuffSource
 	// Sticker — выбранный на сеанс стикер. Пустое значение даёт текстовую плашку.
 	Sticker string
 	// Watermark отдаёт настройки плашки на текущий запуск.
@@ -84,7 +85,7 @@ func Run(opts Options) {
 	coInitializeEx.Call(0, 2) // COINIT_APARTMENTTHREADED
 	defer coUninitialize.Call()
 
-	html, err := buildHTML(opts.Sticker)
+	html, err := buildHTML(opts.Sticker, opts.Buffs)
 	if err != nil {
 		fmt.Println("  [hud] assets unavailable")
 		return
@@ -133,6 +134,26 @@ func Run(opts Options) {
 	st := &frameState{}
 	ready := make(chan struct{})
 	frameUpdates := make(chan struct{}, 1)
+	var buffs *buffLayer
+	if opts.Buffs != nil {
+		buffWindow := newLayerWindow("BSS Visuals Buff Panel")
+		if buffWindow != 0 {
+			defer winapi.DestroyWindow.Call(buffWindow)
+			buffs = &buffLayer{hwnd: buffWindow, source: opts.Buffs}
+			if err := w.Bind("buffFrame", func(version int, encoded string) {
+				if buffs.receive(version, encoded) {
+					opts.Buffs.notify()
+				}
+			}); err == nil {
+				if err = w.Bind("buffReady", func() { opts.Buffs.ready.Store(true); opts.Buffs.notify() }); err != nil {
+					fmt.Printf("  [hud] buff panel readiness unavailable: %v\n", err)
+				}
+			} else {
+				fmt.Printf("  [hud] buff panel frame binding unavailable: %v\n", err)
+			}
+			defer opts.Buffs.ready.Store(false)
+		}
+	}
 	var readyOnce sync.Once
 	if err := w.Bind("hudFrame", func(encoded string) {
 		if len(encoded) > 512<<10 {
@@ -185,7 +206,7 @@ func Run(opts Options) {
 	trackDone := make(chan struct{})
 	go func() {
 		defer close(trackDone)
-		track(opts, hwnd, st, ready, stop, frameUpdates, w, &glow)
+		track(opts, hwnd, st, ready, stop, frameUpdates, w, &glow, buffs)
 	}()
 
 	// Создание WebView2 забирает фокус — возвращаем его игре.
@@ -232,7 +253,7 @@ func moveOffscreen(hwnd uintptr) {
 }
 
 // track размещает HUD по центру клиента и скрывает его вместе с игрой.
-func track(opts Options, hwnd uintptr, st *frameState, ready, stop, frameUpdates <-chan struct{}, view webview2.WebView, glow *glowWindow) {
+func track(opts Options, hwnd uintptr, st *frameState, ready, stop, frameUpdates <-chan struct{}, view webview2.WebView, glow *glowWindow, buffs *buffLayer) {
 	select {
 	case <-ready:
 	case <-stop:
@@ -246,6 +267,10 @@ func track(opts Options, hwnd uintptr, st *frameState, ready, stop, frameUpdates
 	var lastOpacity byte
 	shown := false
 	var lastAppearance appearance.Watermark
+	var buffUpdates <-chan struct{}
+	if buffs != nil {
+		buffUpdates = buffs.source.updates
+	}
 
 	for {
 		settings := appearance.Watermark{Visible: true, Text: appearance.WatermarkText, Top: opts.Top, Scale: 100, Opacity: 100, BuffScale: 100, BuffOpacity: 100, Font: appearance.FontInter,
@@ -317,12 +342,14 @@ func track(opts Options, hwnd uintptr, st *frameState, ready, stop, frameUpdates
 		}
 
 		glow.update(hwnd, next, shown && settings.Glow && !settings.BSSStyle, appearance.AccentRGB(settings.Accent), opacity)
+		buffs.update(settings, opts.Target, view)
 
 		select {
 		case <-stop:
 			return
 		case <-opts.WindowUpdates:
 		case <-frameUpdates:
+		case <-buffUpdates:
 		case <-ticker.C:
 		}
 	}
@@ -402,7 +429,7 @@ func RandomSticker() string {
 	return "data:image/webp;base64," + base64.StdEncoding.EncodeToString(data)
 }
 
-func buildHTML(sticker string) (string, error) {
+func buildHTML(sticker string, buffs *BuffSource) (string, error) {
 	tmpl, err := assets.ReadFile("hud.html")
 	if err != nil {
 		return "", err
@@ -412,11 +439,21 @@ func buildHTML(sticker string) (string, error) {
 	if sticker != "" {
 		image = `<img src="` + sticker + `" alt="">`
 	}
+	buffCSS, _ := assets.ReadFile("buffs.css")
+	buffJS, _ := assets.ReadFile("buffs.js")
+	icons := []string{}
+	if buffs != nil {
+		icons = buffs.icons
+	}
+	iconJSON, _ := json.Marshal(icons)
 	return strings.NewReplacer(
 		"{{STICKER}}", image,
 		"{{RENDERER}}", appearance.BlockRenderer,
 		"{{WATERMARK_CSS}}", appearance.WatermarkCSS,
 		"{{INTER}}", base64.StdEncoding.EncodeToString(appearance.Inter),
 		"{{FONTS}}", appearance.FontCSS(true),
+		"{{BUFF_CSS}}", string(buffCSS),
+		"{{BUFF_JS}}", string(buffJS),
+		"{{BUFF_ICONS}}", string(iconJSON),
 	).Replace(string(tmpl)), nil
 }
