@@ -164,7 +164,7 @@ func (s *shell) hudControl(gtx layout.Context, interactive bool) layout.Dimensio
 	}
 	drawToggle := func(gtx layout.Context) layout.Dimensions {
 		semantic.Switch.Add(gtx.Ops)
-		semantic.LabelOp("HUD preview").Add(gtx.Ops)
+		semantic.LabelOp("Roblox Sync preview").Add(gtx.Ops)
 		semantic.SelectedOp(o.hudPreview).Add(gtx.Ops)
 		size := image.Pt(gtx.Dp(44), gtx.Dp(24))
 		target := float32(0)
@@ -189,9 +189,9 @@ func (s *shell) hudControl(gtx layout.Context, interactive bool) layout.Dimensio
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.cardHeading(gtx, "HUD Control") }), gap(4),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.cardHeading(gtx, "Roblox Sync") }), gap(4),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return s.label(gtx, "Activation control · preview", 12, font.Normal, black.muted)
+						return s.label(gtx, "Connect BSS Visuals to Roblox", 12, font.Normal, black.muted)
 					}),
 				)
 			}),
