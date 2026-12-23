@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"sort"
 	"sync"
 	"time"
 
@@ -34,11 +35,14 @@ var discordBannerImage = sync.OnceValue(func() paint.ImageOp {
 
 // OverviewInfo передаёт в Gio только доступные данные текущего сеанса.
 type OverviewInfo struct {
-	Started        time.Time
-	InventorySaved func() time.Time
+	Started          time.Time
+	InventorySaved   func() time.Time
+	UsageCounts      func() map[string]uint64
+	RecordFeatureUse func(string) error
 }
 
 type overviewShortcut struct {
+	id                 string
 	title, description string
 	tab                int
 	icon               *widget.Icon
@@ -61,15 +65,18 @@ type overviewState struct {
 	leftArrow                             *widget.Icon
 	banner                                widget.Image
 	lastRefresh, inventorySaved           time.Time
+	usage                                 map[string]uint64
 }
 
 func newOverviewState() overviewState {
 	return overviewState{
 		shortcuts: []overviewShortcut{
-			{title: "Watermark", description: "Appearance and content", tab: 1, icon: newIcon(icons.ImagePhoto)},
-			{title: "Buff Panel", description: "Tracked buffs and stacks", tab: 1, icon: newIcon(icons.ActionTrackChanges)},
-			{title: "HUD Editor", description: "Position, size and opacity", tab: 1, icon: newIcon(icons.ActionSettingsOverscan)},
-			{title: "Crafting Calculator", description: "Recipes and inventory", tab: 2, icon: newIcon(icons.ActionBuild)},
+			{id: "visuals/watermark", title: "Watermark", description: "Appearance and content", tab: 1, icon: newIcon(icons.ImagePhoto)},
+			{id: "visuals/buffs", title: "Buff Panel", description: "Tracked buffs and stacks", tab: 1, icon: newIcon(icons.ActionTrackChanges)},
+			{id: "visuals/hud", title: "HUD Editor", description: "Position, size and opacity", tab: 1, icon: newIcon(icons.ActionSettingsOverscan)},
+			{id: "tools/crafting", title: "Crafting Calculator", description: "Recipes and inventory", tab: 2, icon: newIcon(icons.ActionBuild)},
+			{id: "visuals/general", title: "General", description: "Appearance settings", tab: 1, icon: newIcon(icons.ActionSettings)},
+			{id: "config", title: "Profiles", description: "Saved configurations", tab: 3, icon: newIcon(icons.ActionAccountCircle)},
 		},
 		updates: []updateEntry{
 			{title: "Native UI", description: "A new settings window with animated navigation and a live Debug Panel.", icon: newIcon(icons.ActionDashboard), color: rgb(0x465b86)},
@@ -85,6 +92,12 @@ func (s *shell) updateOverview(gtx layout.Context) {
 	o := &s.overviewUI
 	for i := range o.shortcuts {
 		if o.shortcuts[i].click.Clicked(gtx) {
+			if o.info.RecordFeatureUse != nil {
+				if err := o.info.RecordFeatureUse(o.shortcuts[i].id); err != nil {
+					fmt.Printf("  [nativeui] feature usage: %v\n", err)
+				}
+				o.lastRefresh = time.Time{}
+			}
 			s.selectTab(o.shortcuts[i].tab)
 		}
 	}
@@ -106,6 +119,9 @@ func (s *shell) overview(gtx layout.Context, interactive bool) layout.Dimensions
 			o.lastRefresh = gtx.Now
 			if o.info.InventorySaved != nil {
 				o.inventorySaved = o.info.InventorySaved()
+			}
+			if o.info.UsageCounts != nil {
+				o.usage = o.info.UsageCounts()
 			}
 		}
 		gtx.Execute(op.InvalidateCmd{At: o.lastRefresh.Add(time.Second)})
@@ -190,11 +206,21 @@ func (s *shell) overviewMetric(gtx layout.Context, label, value string) layout.D
 	)
 }
 
+func (o *overviewState) frequentShortcuts() []*overviewShortcut {
+	ranked := make([]*overviewShortcut, len(o.shortcuts))
+	for i := range o.shortcuts {
+		ranked[i] = &o.shortcuts[i]
+	}
+	sort.SliceStable(ranked, func(i, j int) bool {
+		return o.usage[ranked[i].id] > o.usage[ranked[j].id]
+	})
+	return ranked[:min(4, len(ranked))]
+}
+
 func (s *shell) quickAccess(gtx layout.Context, interactive bool) layout.Dimensions {
 	return s.overviewCard(gtx, 208, func(gtx layout.Context) layout.Dimensions {
-		children := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.cardHeading(gtx, "Quick Access") }), gap(8)}
-		for i := range s.overviewUI.shortcuts {
-			item := &s.overviewUI.shortcuts[i]
+		children := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.cardHeading(gtx, "Frequently Used") }), gap(8)}
+		for _, item := range s.overviewUI.frequentShortcuts() {
 			children = append(children, layout.Rigid(s.rule), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				row := func(gtx layout.Context) layout.Dimensions {
 					return layout.Inset{Top: 7, Bottom: 7}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {

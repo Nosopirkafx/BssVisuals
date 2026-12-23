@@ -120,8 +120,10 @@ func run() {
 	if settings != nil {
 		defer settings.Close()
 		nativeWindow = nativeui.NewWindow(hud.Logo(), nativeui.OverviewInfo{
-			Started:        time.UnixMilli(settings.Watermark().Started),
-			InventorySaved: settings.InventorySavedAt,
+			Started:          time.UnixMilli(settings.Watermark().Started),
+			InventorySaved:   settings.InventorySavedAt,
+			UsageCounts:      settings.UsageCounts,
+			RecordFeatureUse: settings.RecordFeatureUse,
 		})
 		settings.SetNativeOpener(nativeWindow.Open)
 		settings.SetInventoryScanner(func(ctx context.Context) (map[string]int64, error) {

@@ -16,11 +16,22 @@ const placeholder = document.getElementById("placeholder-page");
 const categoryLinks = document.querySelectorAll("[data-category]");
 const subnavs = document.querySelectorAll("[data-subnav]");
 
-function navigate() {
+let currentRoute;
+const usageRoutes = new Set(["visuals/watermark", "visuals/buffs", "visuals/hud", "tools/crafting", "visuals/general", "config"]);
+
+function navigate(trackUsage = false) {
   const legacyLibrary = location.hash === "#visuals/library";
   const hash = location.hash.slice(1);
   const requested = legacyLibrary ? "visuals/watermark" : hash.startsWith("config/") ? "config" : hash;
   const route = Object.hasOwn(pages, requested) ? requested : "home";
+  if (trackUsage && route !== currentRoute && usageRoutes.has(route)) {
+    fetch("/api/usage", {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ feature: route }),
+    }).catch(() => {});
+  }
+  currentRoute = route;
   const [title, description] = pages[route];
   const category = route.split("/")[0];
   document.title = title + " · BSS Visuals";
@@ -748,7 +759,7 @@ exit.addEventListener("click", async () => {
   }
 });
 
-window.addEventListener("hashchange", navigate);
+window.addEventListener("hashchange", () => navigate(true));
 openProfilesFolder.addEventListener("click", async () => {
   try {
     const response = await fetch("/api/profiles/open", { method: "POST", headers: jsonHeaders, body: "{}" });

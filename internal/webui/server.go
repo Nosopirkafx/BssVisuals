@@ -35,6 +35,8 @@ type Session struct {
 	inventoryScanner InventoryScanner
 	inventoryScanMu  sync.Mutex
 	nativeOpener     func()
+	usageMu          sync.Mutex
+	usage            map[string]uint64
 }
 
 // Start открывает настройки на локальном порту до завершения приложения.
@@ -60,6 +62,8 @@ func Start(sticker string, logo []byte, top int32, updates chan<- struct{}, buil
 	s.registerLibrary(mux, builtins, updates)
 	s.registerProfiles(mux, updates, openFolder)
 	s.registerCrafting(mux, openFolder)
+	s.loadUsage()
+	s.registerUsage(mux)
 	mux.HandleFunc("GET /blocks.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		io.WriteString(w, appearance.BlockRenderer)

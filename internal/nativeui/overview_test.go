@@ -65,3 +65,18 @@ func TestOverviewPreviewControls(t *testing.T) {
 		t.Fatal("Overview did not read the inventory save time")
 	}
 }
+
+func TestFrequentShortcuts(t *testing.T) {
+	o := newOverviewState()
+	if got := o.frequentShortcuts(); len(got) != 4 || got[0].id != "visuals/watermark" {
+		t.Fatal("default shortcuts must be stable")
+	}
+	o.usage = map[string]uint64{"config": 10, "visuals/general": 4, "visuals/hud": 4}
+	got := o.frequentShortcuts()
+	want := []string{"config", "visuals/hud", "visuals/general", "visuals/watermark"}
+	for i := range want {
+		if got[i].id != want[i] {
+			t.Fatalf("shortcut %d = %s, expected %s", i, got[i].id, want[i])
+		}
+	}
+}

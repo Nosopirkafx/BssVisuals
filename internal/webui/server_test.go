@@ -11,6 +11,64 @@ import (
 	"time"
 )
 
+func TestFeatureUsage(t *testing.T) {
+	dir := t.TempDir()
+	start := func() *Session {
+		t.Helper()
+		session, err := Start("", nil, 100, nil, nil, dir, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(session.Close)
+		return session
+	}
+	session := start()
+	post := func(origin, body string) int {
+		t.Helper()
+		req, err := http.NewRequest("POST", session.URL()+"/api/usage", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Content-Type", "application/json")
+		client := &http.Client{Timeout: time.Second}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := post("https://example.com", `{"feature":"visuals/hud"}`); code != http.StatusForbidden {
+		t.Fatalf("foreign origin: HTTP %d", code)
+	}
+	if code := post(session.URL(), `{"feature":"unknown"}`); code != http.StatusBadRequest {
+		t.Fatalf("invalid feature: HTTP %d", code)
+	}
+	if code := post(session.URL(), `{"feature":"visuals/hud"}`); code != http.StatusNoContent {
+		t.Fatalf("valid feature: HTTP %d", code)
+	}
+	if err := session.RecordFeatureUse("visuals/hud"); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.RecordFeatureUse("config"); err != nil {
+		t.Fatal(err)
+	}
+	counts := session.UsageCounts()
+	if counts["visuals/hud"] != 2 || counts["config"] != 1 || len(counts) != 2 {
+		t.Fatalf("unexpected usage: %v", counts)
+	}
+	counts["config"] = 100
+	if session.UsageCounts()["config"] != 1 {
+		t.Fatal("snapshot must not expose mutable counters")
+	}
+	session.Close()
+	restored := start().UsageCounts()
+	if restored["visuals/hud"] != 2 || restored["config"] != 1 || len(restored) != 2 {
+		t.Fatalf("usage was not restored: %v", restored)
+	}
+}
+
 func TestWatermarkSession(t *testing.T) {
 	configDir := t.TempDir()
 	builtins := map[string]string{
