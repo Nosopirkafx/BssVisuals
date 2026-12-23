@@ -20,7 +20,15 @@ func TestBuffPanelEditorSharedSettings(t *testing.T) {
 	gtx := layout.Context{}
 	s.update(gtx)
 	e := &s.buffUI
+	initial := settings.Watermark().BuffPanel
+	e.red.Click()
+	e.showStacks.Click()
+	s.update(gtx)
+	if settings.Watermark().BuffPanel != initial {
+		t.Fatal("disabled panel changed")
+	}
 	e.enabled.Click()
+	s.update(gtx)
 	e.red.Click()
 	e.showStacks.Click()
 	e.hideMax.Click()

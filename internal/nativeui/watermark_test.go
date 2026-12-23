@@ -43,11 +43,19 @@ func TestWatermarkBuilderSharedSettings(t *testing.T) {
 	s.update(gtx)
 	e.visible.Click()
 	s.update(gtx)
+	e.glow.Click()
+	e.block("clock").add.Click()
+	s.update(gtx)
+	if got := session.Watermark(); got.Visible || !got.Glow || slices.Contains(got.Blocks, "clock") {
+		t.Fatal("disabled watermark changed")
+	}
+	e.visible.Click()
+	s.update(gtx)
 	e.block("clock").add.Click()
 	s.update(gtx)
 	e.up.Click()
 	s.update(gtx)
-	if got := session.Watermark(); !got.Glow || got.Visible || !slices.Equal(got.Blocks, []string{"image", "clock", "text"}) {
+	if got := session.Watermark(); !got.Glow || !got.Visible || !slices.Equal(got.Blocks, []string{"image", "clock", "text"}) {
 		t.Fatalf("unexpected state: %+v", got)
 	}
 	e.move(1, 0)

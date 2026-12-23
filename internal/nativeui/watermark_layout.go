@@ -40,6 +40,17 @@ func watermarkColumns(gtx layout.Context, left, right layout.Widget) layout.Dime
 		layout.Flexed(0.47, left), layout.Flexed(0.53, right))
 }
 
+func disabledEditor(enabled bool, draw layout.Widget) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		if enabled {
+			return draw(gtx)
+		}
+		opacity := paint.PushOpacity(gtx.Ops, .48)
+		defer opacity.Pop()
+		return draw(gtx.Disabled())
+	}
+}
+
 func (s *shell) watermarkPage(gtx layout.Context, interactive bool) layout.Dimensions {
 	if !interactive {
 		gtx = gtx.Disabled()
@@ -56,17 +67,17 @@ func (s *shell) watermarkPage(gtx layout.Context, interactive bool) layout.Dimen
 						return s.watermarkToggle(gtx, "Show watermark", e.state.Visible, &e.visible, &e.visibleMotion)
 					})
 				},
-				func(gtx layout.Context) layout.Dimensions {
+				disabledEditor(e.state.Visible, func(gtx layout.Context) layout.Dimensions {
 					return s.watermarkFixedPanel(gtx, 52, func(gtx layout.Context) layout.Dimensions {
 						return s.watermarkToggle(gtx, "Glow", e.state.Glow, &e.glow, &e.glowMotion)
 					})
-				})
+				}))
 		}), gap(12),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return watermarkColumns(gtx,
-				s.watermarkBuilder,
+				disabledEditor(e.state.Visible, s.watermarkBuilder),
 				func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(s.watermarkPreview), gap(12), layout.Rigid(s.watermarkProperties))
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(s.watermarkPreview), gap(12), layout.Rigid(disabledEditor(e.state.Visible, s.watermarkProperties)))
 				})
 		}), gap(12),
 		layout.Rigid(s.watermarkLibraryPanel),
@@ -434,7 +445,7 @@ func (s *shell) watermarkLibraryPanel(gtx layout.Context) layout.Dimensions {
 							if e.pinned == item.item.ID {
 								label = "Selected"
 							}
-							return s.watermarkButton(gtx, &item.use, label, e.pinned != item.item.ID)
+							return s.watermarkButton(gtx, &item.use, label, e.state.Visible && e.pinned != item.item.ID)
 						}), gap(6),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 							return s.watermarkButton(gtx, &item.remove, "Remove", true)

@@ -1,10 +1,13 @@
 package nativeui
 
 import (
+	"embed"
+	"encoding/base64"
 	"fmt"
 	"image"
 	"image/color"
 	"net/http"
+	"sync"
 	"time"
 
 	"bssvisuals/internal/appearance"
@@ -54,24 +57,26 @@ func (s *shell) updateBuffPanel(gtx layout.Context) {
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(time.Second)})
 	}
 	p := e.state.BuffPanel
+	editable := p.Enabled
 	if e.enabled.Clicked(gtx) {
 		p.Enabled = !p.Enabled
 	}
-	if e.showStacks.Clicked(gtx) {
+	editable = editable && p.Enabled
+	if e.showStacks.Clicked(gtx) && editable {
 		p.ShowStacks = !p.ShowStacks
 	}
-	if e.hideMax.Clicked(gtx) && p.ShowStacks {
+	if e.hideMax.Clicked(gtx) && editable && p.ShowStacks {
 		p.HideMaxStacks = !p.HideMaxStacks
 	}
 	for i, field := range []*bool{&p.RedBoost, &p.Focus, &p.Precision, &p.Stinger, &p.BearMorph} {
-		if e.choices[i].Clicked(gtx) {
+		if e.choices[i].Clicked(gtx) && editable {
 			*field = !*field
 		}
 	}
-	if e.red.Clicked(gtx) {
+	if e.red.Clicked(gtx) && editable {
 		p.RedBoost, p.Focus, p.Precision, p.Stinger, p.BearMorph = true, true, true, true, true
 	}
-	if e.white.Clicked(gtx) {
+	if e.white.Clicked(gtx) && editable {
 		p.RedBoost, p.Focus, p.Precision, p.Stinger, p.BearMorph = false, true, true, true, true
 	}
 	if p == e.state.BuffPanel {
@@ -99,29 +104,38 @@ func (s *shell) buffPanelPage(gtx layout.Context, interactive bool) layout.Dimen
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return watermarkColumns(gtx,
 				func(gtx layout.Context) layout.Dimensions {
-					return s.watermarkFixedPanel(gtx, 60, func(gtx layout.Context) layout.Dimensions {
-						return s.watermarkToggle(gtx, "Show buff panel", p.Enabled, &e.enabled, &e.controlMotion[0])
+					return s.watermarkFixedPanel(gtx, 88, func(gtx layout.Context) layout.Dimensions {
+						return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							gtx.Constraints.Min.X = gtx.Constraints.Max.X
+							return s.watermarkToggle(gtx, "Show buff panel", p.Enabled, &e.enabled, &e.controlMotion[0])
+						})
 					})
 				},
-				func(gtx layout.Context) layout.Dimensions {
-					return s.watermarkFixedPanel(gtx, 60, func(gtx layout.Context) layout.Dimensions {
-						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				disabledEditor(p.Enabled, func(gtx layout.Context) layout.Dimensions {
+					images := hivePresetImages()
+					return s.watermarkFixedPanel(gtx, 88, func(gtx layout.Context) layout.Dimensions {
+						return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(6)}.Layout(gtx,
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+									return s.label(gtx, "Presets", 13, font.SemiBold, black.text)
+								})
+							}),
 							layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-								return s.label(gtx, "Presets", 13, font.SemiBold, black.text)
-							}), gap(6),
-							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-								return s.buffPresetButton(gtx, &e.red, "Red", p.Selection() == [appearance.BuffCount]bool{true, true, true, true, true}, rgb(0xff9a91))
-							}), gap(6),
-							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-								return s.buffPresetButton(gtx, &e.white, "White", p.Selection() == [appearance.BuffCount]bool{false, true, true, true, true}, black.text)
-							}))
+								return s.buffPresetButton(gtx, &e.red, "Red Hive", images[0], p.Selection() == [appearance.BuffCount]bool{true, true, true, true, true}, rgb(0xff9a91))
+							}),
+							layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+								return s.buffPresetButton(gtx, &e.white, "White Hive", images[1], p.Selection() == [appearance.BuffCount]bool{false, true, true, true, true}, black.text)
+							}),
+							layout.Flexed(1, disabledEditor(false, func(gtx layout.Context) layout.Dimensions {
+								return s.buffPresetButton(gtx, nil, "Blue Hive", images[2], false, rgb(0x82b9ff))
+							})))
 					})
-				})
+				}))
 		}), gap(12),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return watermarkColumns(gtx, s.buffTrackedCard, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(s.buffPreviewCard), gap(12), layout.Rigid(s.buffDisplayCard))
-			})
+			return watermarkColumns(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(s.buffPreviewCard), gap(12), layout.Rigid(disabledEditor(p.Enabled, s.buffDisplayCard)))
+			}, disabledEditor(p.Enabled, s.buffTrackedCard))
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if e.status == "" {
@@ -134,23 +148,43 @@ func (s *shell) buffPanelPage(gtx layout.Context, interactive bool) layout.Dimen
 	)
 }
 
-func (s *shell) buffPresetButton(gtx layout.Context, button *widget.Clickable, label string, selected bool, fg color.NRGBA) layout.Dimensions {
-	return button.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return layout.Background{}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			border, bg := black.border, black.raised
-			if selected {
-				border = fg
-				bg = blendColor(black.raised, fg, .12)
-			} else if button.Hovered() {
-				bg = black.hover
-			}
-			fillRounded(gtx, gtx.Constraints.Min, 5, border)
-			paint.FillShape(gtx.Ops, bg, clip.UniformRRect(image.Rectangle{Max: gtx.Constraints.Min}.Inset(1), gtx.Dp(4)).Op(gtx.Ops))
-			return layout.Dimensions{Size: gtx.Constraints.Min}
-		}, func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: 6, Bottom: 6, Left: 15, Right: 15}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return s.label(gtx, label, 12, font.SemiBold, fg) })
+//go:embed hive_presets/*.webp
+var hivePresetAssets embed.FS
+
+var hivePresetImages = sync.OnceValue(func() [3]widget.Image {
+	var images [3]widget.Image
+	for i, name := range []string{"Spicy_Bee", "Vector_Bee", "Buoyant_Bee"} {
+		data, _ := hivePresetAssets.ReadFile("hive_presets/" + name + ".webp")
+		images[i] = decodeWatermarkImage("data:image/webp;base64," + base64.StdEncoding.EncodeToString(data))
+	}
+	return images
+})
+
+func (s *shell) buffPresetButton(gtx layout.Context, button *widget.Clickable, label string, bee widget.Image, selected bool, fg color.NRGBA) layout.Dimensions {
+	draw := func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, gtx.Dp(50)))
+		border, bg := black.border, black.raised
+		if selected {
+			border = fg
+			bg = blendColor(black.raised, fg, .12)
+		} else if button != nil && button.Hovered() {
+			bg = black.hover
+		}
+		fillRounded(gtx, gtx.Constraints.Min, 9, border)
+		paint.FillShape(gtx.Ops, bg, clip.UniformRRect(image.Rectangle{Max: gtx.Constraints.Min}.Inset(1), gtx.Dp(8)).Op(gtx.Ops))
+		return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(35), gtx.Dp(25)))
+					return bee.Layout(gtx)
+				}), gap(2),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.label(gtx, label, 11, font.SemiBold, fg) }))
 		})
-	})
+	}
+	if button == nil {
+		return draw(gtx)
+	}
+	return button.Layout(gtx, draw)
 }
 
 func (s *shell) buffIcon(gtx layout.Context, index int, size unit.Dp) layout.Dimensions {

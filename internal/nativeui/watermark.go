@@ -211,7 +211,7 @@ func (e *watermarkEditor) saveText() {
 	}
 	value := strings.TrimSpace(e.text.Text())
 	e.textDirty = false
-	if value == "" {
+	if !e.state.Visible || value == "" {
 		e.text.SetText(e.state.Text)
 		return
 	}
@@ -314,6 +314,11 @@ func (s *shell) updateWatermark(gtx layout.Context) {
 		if !ok {
 			break
 		}
+		if !e.state.Visible {
+			e.textDirty = false
+			e.text.SetText(e.state.Text)
+			continue
+		}
 		switch event.(type) {
 		case widget.ChangeEvent:
 			e.textDirty = e.text.Text() != e.state.Text
@@ -329,20 +334,27 @@ func (s *shell) updateWatermark(gtx layout.Context) {
 			gtx.Execute(op.InvalidateCmd{At: e.textDue})
 		}
 	}
+	editable := e.state.Visible
 	if e.visible.Clicked(gtx) {
+		e.saveText()
 		e.change(map[string]any{"visible": !e.state.Visible})
 	}
-	if e.glow.Clicked(gtx) {
+	editable = editable && e.state.Visible
+	if !e.state.Visible {
+		e.picker = false
+		e.finishDrag(gtx, false)
+	}
+	if e.glow.Clicked(gtx) && editable {
 		e.change(map[string]any{"glow": !e.state.Glow})
 	}
-	if e.add.Clicked(gtx) {
+	if e.add.Clicked(gtx) && editable {
 		if len(e.state.Blocks) < len(e.blocks) {
 			e.picker = !e.picker
 		}
 	}
 	for i := range e.blocks {
 		b := &e.blocks[i]
-		if b.selectBlock.Clicked(gtx) {
+		if b.selectBlock.Clicked(gtx) && editable {
 			e.saveText()
 			e.selected = b.kind
 			if b.kind == "image" && !e.libraryOpen {
@@ -350,7 +362,7 @@ func (s *shell) updateWatermark(gtx layout.Context) {
 				e.loadLibrary(http.MethodGet, "/api/library", nil)
 			}
 		}
-		if b.add.Clicked(gtx) && !slices.Contains(e.state.Blocks, b.kind) {
+		if b.add.Clicked(gtx) && editable && !slices.Contains(e.state.Blocks, b.kind) {
 			blocks := append(slices.Clone(e.state.Blocks), b.kind)
 			if e.change(map[string]any{"blocks": blocks}) {
 				e.selected = b.kind
@@ -363,7 +375,7 @@ func (s *shell) updateWatermark(gtx layout.Context) {
 				break
 			}
 			from := slices.Index(e.state.Blocks, b.kind)
-			if from < 0 {
+			if !editable || from < 0 {
 				continue
 			}
 			switch ev.Kind {
@@ -393,13 +405,13 @@ func (s *shell) updateWatermark(gtx layout.Context) {
 		}
 	}
 	index := slices.Index(e.state.Blocks, e.selected)
-	if e.up.Clicked(gtx) {
+	if e.up.Clicked(gtx) && editable {
 		e.move(index, index-1)
 	}
-	if e.down.Clicked(gtx) {
+	if e.down.Clicked(gtx) && editable {
 		e.move(index, index+1)
 	}
-	if e.remove.Clicked(gtx) && index >= 0 {
+	if e.remove.Clicked(gtx) && editable && index >= 0 {
 		e.saveText()
 		blocks := slices.Delete(slices.Clone(e.state.Blocks), index, index+1)
 		if blocks == nil {
@@ -421,7 +433,7 @@ func (s *shell) updateWatermark(gtx layout.Context) {
 	}
 	for i := range e.images {
 		item := e.images[i]
-		if item.use.Clicked(gtx) {
+		if item.use.Clicked(gtx) && editable {
 			e.loadLibrary(http.MethodPut, "/api/library", map[string]any{"id": item.item.ID, "pin": true})
 			break
 		}
