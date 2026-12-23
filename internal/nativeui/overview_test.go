@@ -80,3 +80,41 @@ func TestFrequentShortcuts(t *testing.T) {
 		}
 	}
 }
+
+func TestHUDPreviewAnimation(t *testing.T) {
+	s := newShell(nil)
+	s.motion.easing = "Linear"
+	var ops op.Ops
+	start := time.Unix(100, 0)
+	gtx := layout.Context{
+		Ops: &ops, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+		Constraints: layout.Constraints{Max: image.Pt(992, 200)}, Now: start,
+	}
+	frame := func(at time.Duration) {
+		ops.Reset()
+		gtx.Now = start.Add(at)
+		s.hudControl(gtx, true)
+	}
+	frame(0)
+	s.overviewUI.hudPreview = true
+	frame(time.Millisecond)
+	frame(61 * time.Millisecond)
+	if got := s.overviewUI.hudMotion.value(gtx.Now); got != 0.5 {
+		t.Fatalf("switch progress at 60 ms = %v", got)
+	}
+	s.overviewUI.hudPreview = false
+	frame(61 * time.Millisecond)
+	if got := s.overviewUI.hudMotion.value(gtx.Now); got != 0.5 {
+		t.Fatalf("switch reversal must be continuous, got %v", got)
+	}
+	frame(181 * time.Millisecond)
+	if got := s.overviewUI.hudMotion.value(gtx.Now); got != 0 {
+		t.Fatalf("switch did not finish, got %v", got)
+	}
+	s.motion.enabled = false
+	s.overviewUI.hudPreview = true
+	frame(182 * time.Millisecond)
+	if got := s.overviewUI.hudMotion.value(gtx.Now); got != 1 {
+		t.Fatalf("disabled motion must snap, got %v", got)
+	}
+}

@@ -61,6 +61,7 @@ type overviewState struct {
 	updates                               []updateEntry
 	updateIndex                           int
 	hudPreview                            bool
+	hudMotion                             tween
 	hudSwitch, previousUpdate, nextUpdate widget.Clickable
 	leftArrow                             *widget.Icon
 	banner                                widget.Image
@@ -166,15 +167,22 @@ func (s *shell) hudControl(gtx layout.Context, interactive bool) layout.Dimensio
 		semantic.LabelOp("HUD preview").Add(gtx.Ops)
 		semantic.SelectedOp(o.hudPreview).Add(gtx.Ops)
 		size := image.Pt(gtx.Dp(44), gtx.Dp(24))
-		track, knob := black.border, black.muted
-		x := gtx.Dp(3)
+		target := float32(0)
 		if o.hudPreview {
-			track, knob = rgb(0x78b99a), black.onAccent
-			x = size.X - gtx.Dp(21)
+			target = 1
 		}
-		fillRounded(gtx, size, 12, track)
-		circle := image.Rect(x, gtx.Dp(3), x+gtx.Dp(18), gtx.Dp(21))
-		paint.FillShape(gtx.Ops, knob, clip.Ellipse(circle).Op(gtx.Ops))
+		progress := o.hudMotion.set(gtx, target, s.motion.duration(120*time.Millisecond), s.motion.easing)
+		track := blendColor(rgb(0x414141), rgb(0x4c926e), progress)
+		// Обводка и диаметр кружка одинаковы в обоих состояниях.
+		fillRounded(gtx, size, 12, black.border)
+		border := max(1, gtx.Dp(1))
+		inner := image.Rect(border, border, size.X-border, size.Y-border)
+		paint.FillShape(gtx.Ops, track, clip.UniformRRect(inner, gtx.Dp(11)).Op(gtx.Ops))
+		knobSize := gtx.Dp(18)
+		padding := (size.Y - knobSize) / 2
+		x := padding + int(float32(size.X-knobSize-2*padding)*progress+0.5)
+		circle := image.Rect(x, padding, x+knobSize, padding+knobSize)
+		paint.FillShape(gtx.Ops, rgb(0xe8e8e8), clip.Ellipse(circle).Op(gtx.Ops))
 		return layout.Dimensions{Size: size}
 	}
 	return s.overviewCard(gtx, 76, func(gtx layout.Context) layout.Dimensions {
