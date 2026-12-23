@@ -60,9 +60,9 @@ type savedConfig struct {
 	BoostMode         bool                   `json:"boostMode,omitempty"`
 	Precision         bool                   `json:"precision,omitempty"`
 	Blocks            []string               `json:"blocks"`
-	Images            []savedImage           `json:"images"`
+	Images            []savedImage           `json:"images,omitempty"`
 	Pinned            string                 `json:"pinned"`
-	NextID            int                    `json:"nextImageId"`
+	NextID            int                    `json:"nextImageId,omitempty"`
 }
 
 func (s *Session) loadConfig() error {
@@ -81,6 +81,10 @@ func (s *Session) loadConfig() error {
 		data, err = os.ReadFile(filepath.Join(s.profilesDir(), defaultProfileName))
 	}
 	if errors.Is(err, os.ErrNotExist) {
+		if err := s.loadLibraryIndex(savedConfig{}); err != nil {
+			return err
+		}
+		s.chooseSticker()
 		if err := s.saveProfile(filepath.Join(s.profilesDir(), defaultProfileName)); err != nil {
 			return err
 		}
@@ -94,14 +98,52 @@ func (s *Session) loadConfig() error {
 		return err
 	}
 
+	if err := s.loadLibraryIndex(config); err != nil {
+		return err
+	}
+	s.pinnedImage = config.Pinned
+	s.applyAppearance(config)
+	s.chooseSticker()
+	if migrate || config.Images != nil || config.NextID != 0 || s.pinnedImage != config.Pinned {
+		return s.saveConfig()
+	}
+	return nil
+}
+
+type libraryIndex struct {
+	Images []savedImage `json:"images"`
+	NextID int          `json:"nextImageId"`
+}
+
+func (s *Session) libraryIndexPath() string {
+	return filepath.Join(s.configDir, "library", "index.json")
+}
+
+func (s *Session) loadLibraryIndex(legacy savedConfig) error {
+	data, err := os.ReadFile(s.libraryIndexPath())
+	migrate := errors.Is(err, os.ErrNotExist)
+	var index libraryIndex
+	if migrate {
+		index = libraryIndex{Images: legacy.Images, NextID: legacy.NextID}
+		if index.Images == nil {
+			return s.saveLibraryIndex()
+		}
+	} else if err != nil {
+		return err
+	} else if err := json.Unmarshal(data, &index); err != nil {
+		return err
+	} else if index.Images == nil || index.NextID < 0 {
+		return errors.New("invalid image library index")
+	}
+
 	builtins := make(map[string]libraryImage, len(s.images))
 	for _, item := range s.images {
 		builtins[item.ID] = item
 	}
 	s.images = nil
-	s.nextImageID = max(0, config.NextID)
+	s.nextImageID = max(0, index.NextID)
 	seen := make(map[string]bool)
-	for _, item := range config.Images {
+	for _, item := range index.Images {
 		if seen[item.ID] || len(s.images) >= maxLibraryImages {
 			continue
 		}
@@ -122,18 +164,25 @@ func (s *Session) loadConfig() error {
 		src := "data:" + http.DetectContentType(image) + ";base64," + base64.StdEncoding.EncodeToString(image)
 		s.images = append(s.images, libraryImage{ID: item.ID, Name: item.Name, Src: src})
 	}
-	for _, item := range s.images {
-		if item.ID == config.Pinned {
-			s.pinnedImage = item.ID
-			break
-		}
-	}
-	s.watermark.Sticker = ""
-	s.applyAppearance(config)
 	if migrate {
-		return s.saveConfig()
+		return s.saveLibraryIndex()
 	}
 	return nil
+}
+
+func (s *Session) saveLibraryIndex() error {
+	if s.configDir == "" {
+		return nil
+	}
+	index := libraryIndex{Images: make([]savedImage, 0, len(s.images)), NextID: s.nextImageID}
+	for _, item := range s.images {
+		index.Images = append(index.Images, savedImage{ID: item.ID, Name: item.Name})
+	}
+	data, err := json.MarshalIndent(index, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeConfigFile(s.libraryIndexPath(), data)
 }
 
 func decodeConfig(data []byte) (savedConfig, error) {
@@ -156,7 +205,7 @@ func decodeConfig(data []byte) (savedConfig, error) {
 	}
 	config.BuffPanel.Mode = "dynamic"
 	config.BoostMode, config.Precision = false, false
-	if config.Version != 1 || config.Blocks == nil || config.Images == nil ||
+	if config.Version != 1 || config.Blocks == nil ||
 		!validBlocks(config.Blocks) || !validWatermarkText(config.Text) ||
 		!config.WatermarkPosition.Valid() || !config.BuffPosition.Valid() || !appearance.ValidWatermarkScale(config.Scale) ||
 		!appearance.ValidWatermarkScale(config.BuffScale) || !appearance.ValidOpacity(config.Opacity) || !appearance.ValidOpacity(config.BuffOpacity) ||
@@ -197,10 +246,7 @@ func (s *Session) saveProfile(path string) error {
 		Version: 1, WatermarkPosition: state.WatermarkPosition, BuffPosition: state.BuffPosition, Text: state.Text, Top: state.Top, Bottom: state.Bottom, Scale: state.Scale, Font: state.Font,
 		Opacity: state.Opacity, BuffScale: state.BuffScale, BuffOpacity: state.BuffOpacity,
 		BuffPanel: savedBuffPanel{BuffPanelSettings: state.BuffPanel, Mode: "dynamic"}, BSSStyle: state.BSSStyle, Accent: state.Accent, Glow: state.Glow, Blocks: state.Blocks,
-		Images: make([]savedImage, 0, len(s.images)), Pinned: s.pinnedImage, NextID: s.nextImageID,
-	}
-	for _, item := range s.images {
-		config.Images = append(config.Images, savedImage{ID: item.ID, Name: item.Name})
+		Pinned: s.pinnedImage,
 	}
 	data, err := json.MarshalIndent(config, "", "  ")
 	if err != nil {

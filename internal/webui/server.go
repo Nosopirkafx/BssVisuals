@@ -30,6 +30,7 @@ type Session struct {
 	once             sync.Once
 	images           []libraryImage
 	pinnedImage      string
+	defaultSticker   string
 	nextImageID      int
 	configDir        string
 	inventoryScanner InventoryScanner

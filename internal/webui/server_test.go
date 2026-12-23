@@ -102,6 +102,99 @@ func TestBSSVConfigMigration(t *testing.T) {
 	}
 }
 
+func TestSharedLibraryMigration(t *testing.T) {
+	dir := t.TempDir()
+	const photon = "data:image/webp;base64,AA=="
+	const pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP1sAAAAASUVORK5CYII="
+	builtins := map[string]string{"Photon Bee": photon}
+	start := func() *Session {
+		t.Helper()
+		session, err := Start("", nil, 100, nil, builtins, dir, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(session.Close)
+		return session
+	}
+	session := start()
+	request := func(method, path, body string, want int) {
+		t.Helper()
+		req, err := http.NewRequest(method, session.URL()+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Origin", session.URL())
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != want {
+			b, _ := io.ReadAll(resp.Body)
+			t.Fatalf("%s %s: %d %s", method, path, resp.StatusCode, b)
+		}
+	}
+	request("PUT", "/api/library", `{"name":"Pixel.png","src":"`+pixel+`"}`, 200)
+	request("PUT", "/api/library", `{"id":"custom-1","pin":true}`, 200)
+	request("POST", "/api/profiles/create", `{"name":"Farm.bssv"}`, 204)
+	session.Close()
+	currentPath := filepath.Join(dir, currentConfigName)
+	data, err := os.ReadFile(currentPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config savedConfig
+	if err := json.Unmarshal(data, &config); err != nil {
+		t.Fatal(err)
+	}
+	// Воспроизводим старый формат до переноса библиотеки.
+	config.Images = []savedImage{{ID: "Photon Bee", Name: "Photon Bee"}, {ID: "custom-1", Name: "Pixel.png"}}
+	config.NextID = 1
+	data, err = json.Marshal(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(currentPath, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, "library", "index.json")); err != nil {
+		t.Fatal(err)
+	}
+	session = start()
+	if snapshot := session.LibrarySnapshot(); len(snapshot.Images) != 2 || snapshot.Pinned != "custom-1" || snapshot.Sticker != pixel {
+		t.Fatalf("migration lost library: %+v", snapshot)
+	}
+	checkConfig := func(path string) []byte {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil || bytes.Contains(data, []byte(`"images"`)) || bytes.Contains(data, []byte(`"nextImageId"`)) || bytes.Contains(data, []byte("data:image")) {
+			t.Fatalf("library metadata in %s: %s (%v)", path, data, err)
+		}
+		return data
+	}
+	current := checkConfig(currentPath)
+	checkConfig(filepath.Join(dir, "Profiles", "Farm.bssv"))
+	request("PUT", "/api/library", `{"name":"Other.png","src":"`+pixel+`"}`, 200)
+	if !bytes.Equal(current, checkConfig(currentPath)) {
+		t.Fatal("unselected upload rewrote the current config")
+	}
+	request("POST", "/api/profiles/load", `{"name":"Default.bssv"}`, 200)
+	if snapshot := session.LibrarySnapshot(); len(snapshot.Images) != 3 || snapshot.Sticker != photon {
+		t.Fatalf("profile load changed shared library: %+v", snapshot)
+	}
+	request("DELETE", "/api/library?id=custom-1", "", 200)
+	request("POST", "/api/profiles/load", `{"name":"Farm.bssv"}`, 200)
+	if snapshot := session.LibrarySnapshot(); len(snapshot.Images) != 2 || snapshot.Pinned != "Photon Bee" || snapshot.Sticker != photon {
+		t.Fatalf("missing image fallback: %+v", snapshot)
+	}
+	session.Close()
+	session = start()
+	if snapshot := session.LibrarySnapshot(); len(snapshot.Images) != 2 || snapshot.Pinned != "Photon Bee" {
+		t.Fatalf("restart lost shared library: %+v", snapshot)
+	}
+}
+
 func TestFeatureUsage(t *testing.T) {
 	dir := t.TempDir()
 	start := func() *Session {

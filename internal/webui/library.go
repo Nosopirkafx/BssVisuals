@@ -41,6 +41,7 @@ func (s *Session) LibrarySnapshot() LibrarySnapshot {
 }
 
 func (s *Session) registerLibrary(mux *http.ServeMux, builtins map[string]string, updates chan<- struct{}) {
+	s.defaultSticker = builtins["Photon Bee"]
 	for name, src := range builtins {
 		s.images = append(s.images, libraryImage{ID: name, Name: name, Src: src})
 	}
@@ -73,6 +74,7 @@ func (s *Session) registerLibrary(mux *http.ServeMux, builtins map[string]string
 		previousImages, previousPinned, previousSticker, previousID :=
 			slices.Clone(s.images), s.pinnedImage, s.watermark.Sticker, s.nextImageID
 		var uploadedPath string
+		uploading := change.Src != ""
 		switch {
 		case change.Src != "" && change.ID == "" && change.Pin == nil:
 			header, encoded, _ := strings.Cut(change.Src, ",")
@@ -105,7 +107,11 @@ func (s *Session) registerLibrary(mux *http.ServeMux, builtins map[string]string
 			return
 		}
 		s.chooseSticker()
-		if err := s.saveConfig(); err != nil {
+		save := s.saveConfig
+		if uploading {
+			save = s.saveLibraryIndex
+		}
+		if err := save(); err != nil {
 			s.images, s.pinnedImage, s.watermark.Sticker, s.nextImageID = previousImages, previousPinned, previousSticker, previousID
 			if uploadedPath != "" {
 				os.Remove(uploadedPath)
@@ -137,11 +143,22 @@ func (s *Session) registerLibrary(mux *http.ServeMux, builtins map[string]string
 			s.watermark.Sticker = ""
 		}
 		s.chooseSticker()
-		if err := s.saveConfig(); err != nil {
+		if err := s.saveLibraryIndex(); err != nil {
 			s.images, s.pinnedImage, s.watermark.Sticker = previousImages, previousPinned, previousSticker
 			writeConfigError(w, err)
 			return
 		}
+		if s.pinnedImage != previousPinned {
+			if err := s.saveConfig(); err != nil {
+				s.images, s.pinnedImage, s.watermark.Sticker = previousImages, previousPinned, previousSticker
+				if rollbackErr := s.saveLibraryIndex(); rollbackErr != nil {
+					fmt.Printf("  [webui] could not restore library index: %v\n", rollbackErr)
+				}
+				writeConfigError(w, err)
+				return
+			}
+		}
+
 		if s.configDir != "" && strings.HasPrefix(id, "custom-") {
 			if err := os.Remove(s.imagePath(id)); err != nil && !os.IsNotExist(err) {
 				fmt.Printf("  [webui] could not remove library file: %v\n", err)
@@ -164,6 +181,10 @@ func (s *Session) chooseSticker() {
 		}
 	}
 	s.pinnedImage = ""
+	if s.defaultSticker != "" {
+		s.pinnedImage = "Photon Bee"
+		s.watermark.Sticker = s.defaultSticker
+	}
 }
 
 func (s *Session) writeLibrary(w http.ResponseWriter) {

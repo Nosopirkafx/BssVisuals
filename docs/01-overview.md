@@ -85,7 +85,8 @@ Buff Panel показывает только выбранные активные
 - WebView2 Runtime используется для ватермарки и панели баффов; точка и временный резервный GDI-рендерер Buff Panel работают независимо от него.
 - Профили находятся в `%APPDATA%\BssVisuals\Profiles`, текущее состояние — в
   `%APPDATA%\BssVisuals\Current.bssv`, профили — в `Profiles\*.bssv`,
-  библиотека — в папке `library`.
+  общая библиотека — в папке `library` с индексом `index.json`. В профиле
+  хранится только ID выбранного изображения.
   Общий инвентарь Crafting Calculator хранится в `CraftingInventory.json`,
   диагностические журналы сканирования — в `CraftingScanLogs` в той же папке.
 - Точные детали поведения — в [04-behavior-spec.md](04-behavior-spec.md), схема

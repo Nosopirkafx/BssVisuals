@@ -71,14 +71,7 @@ func (s *Session) registerProfiles(mux *http.ServeMux, updates chan<- struct{}, 
 		}
 		previous, previousPin := s.watermark, s.pinnedImage
 		s.applyAppearance(config)
-		s.pinnedImage = ""
-		for _, image := range s.images {
-			if image.ID == config.Pinned {
-				s.pinnedImage = image.ID
-				break
-			}
-		}
-		s.watermark.Sticker = ""
+		s.pinnedImage = config.Pinned
 		s.chooseSticker()
 		if err := s.saveConfig(); err != nil {
 			s.watermark, s.pinnedImage = previous, previousPin
