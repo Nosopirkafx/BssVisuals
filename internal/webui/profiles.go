@@ -69,12 +69,13 @@ func (s *Session) registerProfiles(mux *http.ServeMux, updates chan<- struct{}, 
 			http.Error(w, "This file is not a supported BSS Visuals profile.", http.StatusBadRequest)
 			return
 		}
-		previous, previousPin := s.watermark, s.pinnedImage
+		previous, previousPin, previousProfile := s.watermark, s.pinnedImage, s.activeProfile
 		s.applyAppearance(config)
 		s.pinnedImage = config.Pinned
 		s.chooseSticker()
+		s.activeProfile = request.Name
 		if err := s.saveConfig(); err != nil {
-			s.watermark, s.pinnedImage = previous, previousPin
+			s.watermark, s.pinnedImage, s.activeProfile = previous, previousPin, previousProfile
 			writeConfigError(w, err)
 			return
 		}
@@ -138,6 +139,25 @@ func (s *Session) registerProfiles(mux *http.ServeMux, updates chan<- struct{}, 
 			if err != nil {
 				writeConfigError(w, err)
 				return
+			}
+			previousProfile := s.activeProfile
+			switch action {
+			case "create", "save":
+				s.activeProfile = request.Name
+			case "delete":
+				if strings.EqualFold(s.activeProfile, request.Name) {
+					s.activeProfile = ""
+				}
+			case "rename":
+				if strings.EqualFold(s.activeProfile, request.Name) {
+					s.activeProfile = request.NewName
+				}
+			}
+			if previousProfile != s.activeProfile {
+				if err := s.saveConfig(); err != nil {
+					writeConfigError(w, err)
+					return
+				}
 			}
 			w.WriteHeader(http.StatusNoContent)
 		})

@@ -32,6 +32,10 @@ func TestBSSVConfigMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defaultData, err := os.ReadFile(defaultPath)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var config savedConfig
 	if err := json.Unmarshal(data, &config); err != nil {
 		t.Fatal(err)
@@ -69,7 +73,7 @@ func TestBSSVConfigMigration(t *testing.T) {
 	}
 	migrated.Close()
 	for path, want := range map[string][]byte{
-		current: legacyData, defaultPath: data, filepath.Join(profiles, "Farm.bssv"): data,
+		current: legacyData, defaultPath: defaultData, filepath.Join(profiles, "Farm.bssv"): data,
 		filepath.Join(profiles, "Farm (legacy 1).bssv"): legacyData,
 		filepath.Join(profiles, "notes.json"):           []byte(`{"note":"keep"}`),
 		filepath.Join(dir, "Usage.json"):                []byte("{}"), filepath.Join(dir, "CraftingInventory.json"): []byte("{}"),
@@ -117,6 +121,9 @@ func TestSharedLibraryMigration(t *testing.T) {
 		return session
 	}
 	session := start()
+	if name := session.ProfileName(); name != defaultProfileName {
+		t.Fatalf("new profile name = %s", name)
+	}
 	request := func(method, path, body string, want int) {
 		t.Helper()
 		req, err := http.NewRequest(method, session.URL()+path, strings.NewReader(body))
@@ -137,7 +144,13 @@ func TestSharedLibraryMigration(t *testing.T) {
 	}
 	request("PUT", "/api/library", `{"name":"Pixel.png","src":"`+pixel+`"}`, 200)
 	request("PUT", "/api/library", `{"id":"custom-1","pin":true}`, 200)
+	if name := session.ProfileName(); name != currentConfigName {
+		t.Fatalf("changed image profile name = %s", name)
+	}
 	request("POST", "/api/profiles/create", `{"name":"Farm.bssv"}`, 204)
+	if name := session.ProfileName(); name != "Farm.bssv" {
+		t.Fatalf("saved profile name = %s", name)
+	}
 	session.Close()
 	currentPath := filepath.Join(dir, currentConfigName)
 	data, err := os.ReadFile(currentPath)
@@ -165,6 +178,9 @@ func TestSharedLibraryMigration(t *testing.T) {
 	if snapshot := session.LibrarySnapshot(); len(snapshot.Images) != 2 || snapshot.Pinned != "custom-1" || snapshot.Sticker != pixel {
 		t.Fatalf("migration lost library: %+v", snapshot)
 	}
+	if name := session.ProfileName(); name != "Farm.bssv" {
+		t.Fatalf("restarted profile name = %s", name)
+	}
 	checkConfig := func(path string) []byte {
 		t.Helper()
 		data, err := os.ReadFile(path)
@@ -179,12 +195,27 @@ func TestSharedLibraryMigration(t *testing.T) {
 	if !bytes.Equal(current, checkConfig(currentPath)) {
 		t.Fatal("unselected upload rewrote the current config")
 	}
+	if name := session.ProfileName(); name != "Farm.bssv" {
+		t.Fatalf("unselected upload altered profile name = %s", name)
+	}
+	request("PUT", "/api/watermark", `{"glow":true}`, 200)
+	if name := session.ProfileName(); name != currentConfigName {
+		t.Fatalf("edited profile name = %s", name)
+	}
+	request("PUT", "/api/watermark", `{"glow":false}`, 200)
+	if name := session.ProfileName(); name != "Farm.bssv" {
+		t.Fatalf("restored profile name = %s", name)
+	}
+	request("POST", "/api/profiles/rename", `{"name":"Farm.bssv","newName":"Red.bssv"}`, 204)
+	if name := session.ProfileName(); name != "Red.bssv" {
+		t.Fatalf("renamed profile name = %s", name)
+	}
 	request("POST", "/api/profiles/load", `{"name":"Default.bssv"}`, 200)
 	if snapshot := session.LibrarySnapshot(); len(snapshot.Images) != 3 || snapshot.Sticker != photon {
 		t.Fatalf("profile load changed shared library: %+v", snapshot)
 	}
 	request("DELETE", "/api/library?id=custom-1", "", 200)
-	request("POST", "/api/profiles/load", `{"name":"Farm.bssv"}`, 200)
+	request("POST", "/api/profiles/load", `{"name":"Red.bssv"}`, 200)
 	if snapshot := session.LibrarySnapshot(); len(snapshot.Images) != 2 || snapshot.Pinned != "Photon Bee" || snapshot.Sticker != photon {
 		t.Fatalf("missing image fallback: %+v", snapshot)
 	}
@@ -192,6 +223,22 @@ func TestSharedLibraryMigration(t *testing.T) {
 	session = start()
 	if snapshot := session.LibrarySnapshot(); len(snapshot.Images) != 2 || snapshot.Pinned != "Photon Bee" {
 		t.Fatalf("restart lost shared library: %+v", snapshot)
+	}
+	if name := session.ProfileName(); name != currentConfigName {
+		t.Fatalf("unavailable image profile name = %s", name)
+	}
+	request("POST", "/api/profiles/save", `{"name":"Red.bssv"}`, 204)
+	if name := session.ProfileName(); name != "Red.bssv" {
+		t.Fatalf("resaved fallback profile name = %s", name)
+	}
+	request("POST", "/api/profiles/delete", `{"name":"Red.bssv"}`, 204)
+	if name := session.ProfileName(); name != currentConfigName {
+		t.Fatalf("deleted profile name = %s", name)
+	}
+	session.Close()
+	session = start()
+	if name := session.ProfileName(); name != currentConfigName {
+		t.Fatalf("deleted profile name after restart = %s", name)
 	}
 }
 

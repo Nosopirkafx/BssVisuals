@@ -102,7 +102,7 @@ func run() {
 		return inventoryscan.Scan(scanCtx, target, configDir)
 	})
 	nativeWindow := nativeui.NewWindow(hud.Logo(), nativeui.OverviewInfo{
-		InventorySaved: settings.InventorySavedAt, UsageCounts: settings.UsageCounts, RecordFeatureUse: settings.RecordFeatureUse,
+		InventorySaved: settings.InventorySavedAt, ProfileName: settings.ProfileName, UsageCounts: settings.UsageCounts, RecordFeatureUse: settings.RecordFeatureUse,
 		OpenDiscord:    func() bool { return winapi.OpenBrowser("https://discord.gg/ZNEF4YnMJy") },
 		ReadRobloxSync: controller.State, SetRobloxSync: controller.SetEnabled, Exit: settings.RequestExit,
 	}, nativeui.WatermarkConnection{Read: settings.Watermark, ReadLibrary: settings.LibrarySnapshot, URL: settings.URL()})

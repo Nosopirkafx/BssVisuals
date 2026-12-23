@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -63,6 +64,7 @@ type savedConfig struct {
 	Images            []savedImage           `json:"images,omitempty"`
 	Pinned            string                 `json:"pinned"`
 	NextID            int                    `json:"nextImageId,omitempty"`
+	ActiveProfile     string                 `json:"activeProfile,omitempty"`
 }
 
 func (s *Session) loadConfig() error {
@@ -88,6 +90,7 @@ func (s *Session) loadConfig() error {
 		if err := s.saveProfile(filepath.Join(s.profilesDir(), defaultProfileName)); err != nil {
 			return err
 		}
+		s.activeProfile = defaultProfileName
 		return s.saveConfig()
 	}
 	if err != nil {
@@ -104,7 +107,12 @@ func (s *Session) loadConfig() error {
 	s.pinnedImage = config.Pinned
 	s.applyAppearance(config)
 	s.chooseSticker()
-	if migrate || config.Images != nil || config.NextID != 0 || s.pinnedImage != config.Pinned {
+	if migrate {
+		s.activeProfile = defaultProfileName
+	} else if validProfileName(config.ActiveProfile) {
+		s.activeProfile = config.ActiveProfile
+	}
+	if migrate || config.Images != nil || config.NextID != 0 || s.pinnedImage != config.Pinned || s.activeProfile != config.ActiveProfile {
 		return s.saveConfig()
 	}
 	return nil
@@ -241,18 +249,58 @@ func (s *Session) saveConfig() error {
 }
 
 func (s *Session) saveProfile(path string) error {
-	state := s.watermark
-	config := savedConfig{
-		Version: 1, WatermarkPosition: state.WatermarkPosition, BuffPosition: state.BuffPosition, Text: state.Text, Top: state.Top, Bottom: state.Bottom, Scale: state.Scale, Font: state.Font,
-		Opacity: state.Opacity, BuffScale: state.BuffScale, BuffOpacity: state.BuffOpacity,
-		BuffPanel: savedBuffPanel{BuffPanelSettings: state.BuffPanel, Mode: "dynamic"}, BSSStyle: state.BSSStyle, Accent: state.Accent, Glow: state.Glow, Blocks: state.Blocks,
-		Pinned: s.pinnedImage,
+	config := s.snapshotConfig()
+	if path == s.currentPath() {
+		config.ActiveProfile = s.activeProfile
 	}
 	data, err := json.MarshalIndent(config, "", "  ")
 	if err != nil {
 		return err
 	}
 	return writeConfigFile(path, data)
+}
+
+func (s *Session) snapshotConfig() savedConfig {
+	state := s.watermark
+	return savedConfig{
+		Version: 1, WatermarkPosition: state.WatermarkPosition, BuffPosition: state.BuffPosition, Text: state.Text, Top: state.Top, Bottom: state.Bottom, Scale: state.Scale, Font: state.Font,
+		Opacity: state.Opacity, BuffScale: state.BuffScale, BuffOpacity: state.BuffOpacity,
+		BuffPanel: savedBuffPanel{BuffPanelSettings: state.BuffPanel, Mode: "dynamic"}, BSSStyle: state.BSSStyle, Accent: state.Accent, Glow: state.Glow, Blocks: state.Blocks,
+		Pinned: s.pinnedImage,
+	}
+}
+
+// ProfileName возвращает имя сохранённого профиля только при совпадении настроек.
+func (s *Session) ProfileName() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.matchesProfile(s.activeProfile) {
+		return s.activeProfile
+	}
+	return currentConfigName
+}
+
+func (s *Session) matchesProfile(name string) bool {
+	if s.configDir == "" || !validProfileName(name) {
+		return false
+	}
+	path := filepath.Join(s.profilesDir(), name)
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 64<<10 {
+		return false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	config, err := decodeConfig(data)
+	if err != nil {
+		return false
+	}
+	config.ActiveProfile = ""
+	config.Images = nil
+	config.NextID = 0
+	return reflect.DeepEqual(s.snapshotConfig(), config)
 }
 
 func (s *Session) profilesDir() string {

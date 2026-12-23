@@ -19,6 +19,7 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
+	"gioui.org/widget/material"
 	"golang.org/x/exp/shiny/materialdesign/icons"
 	"golang.org/x/image/webp"
 )
@@ -38,6 +39,7 @@ var discordBannerImage = sync.OnceValue(func() paint.ImageOp {
 type OverviewInfo struct {
 	Started          time.Time
 	InventorySaved   func() time.Time
+	ProfileName      func() string
 	UsageCounts      func() map[string]uint64
 	RecordFeatureUse func(string) error
 	OpenDiscord      func() bool
@@ -77,6 +79,7 @@ type overviewState struct {
 	banner                                widget.Image
 	lastRefresh, inventorySaved           time.Time
 	usage                                 map[string]uint64
+	profileName                           string
 }
 
 func newOverviewState() overviewState {
@@ -96,7 +99,8 @@ func newOverviewState() overviewState {
 		},
 		leftArrow: newIcon(icons.NavigationChevronLeft),
 		syncCheck: newIcon(icons.NavigationCheck), syncCross: newIcon(icons.NavigationClose), syncClock: newIcon(icons.ActionSchedule),
-		banner: widget.Image{Src: discordBannerImage(), Fit: widget.Cover, Position: layout.E},
+		banner:      widget.Image{Src: discordBannerImage(), Fit: widget.Cover, Position: layout.E},
+		profileName: "Current.bssv",
 	}
 }
 
@@ -153,6 +157,9 @@ func (s *shell) overview(gtx layout.Context, interactive bool) layout.Dimensions
 			o.lastRefresh = gtx.Now
 			if o.info.InventorySaved != nil {
 				o.inventorySaved = o.info.InventorySaved()
+			}
+			if o.info.ProfileName != nil {
+				o.profileName = o.info.ProfileName()
 			}
 			if o.info.UsageCounts != nil {
 				o.usage = o.info.UsageCounts()
@@ -359,7 +366,7 @@ func (s *shell) currentSetup(gtx layout.Context) layout.Dimensions {
 	if !s.overviewUI.inventorySaved.IsZero() {
 		saved = s.overviewUI.inventorySaved.Local().Format("02 Jan, 15:04")
 	}
-	rows := []struct{ label, value string }{{"Profile", "Current settings"}, {"Hive color", "Not set"}, {"Inventory saved", saved}}
+	rows := []struct{ label, value string }{{"Profile", s.overviewUI.profileName}, {"Hive color", "Not set"}, {"Inventory saved", saved}}
 	return s.overviewCard(gtx, 208, func(gtx layout.Context) layout.Dimensions {
 		children := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.cardHeading(gtx, "Current Setup") }), gap(8)}
 		for _, row := range rows {
@@ -370,7 +377,10 @@ func (s *shell) currentSetup(gtx layout.Context) layout.Dimensions {
 							return s.label(gtx, row.label, 12, font.Normal, black.muted)
 						}),
 						gap(8), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return s.label(gtx, row.value, 13, font.SemiBold, black.text)
+							gtx.Constraints.Max.X = gtx.Constraints.Max.X * 2 / 3
+							label := material.Label(s.theme, 13, row.value)
+							label.Font.Weight, label.Color, label.MaxLines = font.SemiBold, black.text, 1
+							return label.Layout(gtx)
 						}),
 					)
 				})

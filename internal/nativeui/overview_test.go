@@ -61,9 +61,21 @@ func TestOverviewPreviewControls(t *testing.T) {
 	gtx.Constraints = layout.Constraints{Max: image.Pt(992, 2000)}
 	saved := time.Unix(50, 0)
 	o.info.InventorySaved = func() time.Time { return saved }
+	profile := "Farm.bssv"
+	o.info.ProfileName = func() string { return profile }
 	s.overview(gtx, true)
 	if o.inventorySaved != saved {
 		t.Fatal("Overview did not read the inventory save time")
+	}
+	if o.profileName != profile {
+		t.Fatal("Overview did not read the profile name")
+	}
+	profile = "Current.bssv"
+	gtx.Now = gtx.Now.Add(time.Second)
+	ops.Reset()
+	s.overview(gtx, true)
+	if o.profileName != profile {
+		t.Fatal("Overview did not refresh the profile name")
 	}
 }
 
