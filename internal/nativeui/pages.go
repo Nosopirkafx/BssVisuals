@@ -24,6 +24,9 @@ func (s *shell) page(gtx layout.Context) layout.Dimensions {
 
 func (s *shell) pageFor(gtx layout.Context, index, section int, interactive bool) layout.Dimensions {
 	if len(s.sections[index]) > 0 {
+		if s.sections[index][section].id == "visuals/watermark" {
+			return s.watermarkPage(gtx, interactive)
+		}
 		return s.sectionPreview(gtx, &s.sections[index][section])
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,

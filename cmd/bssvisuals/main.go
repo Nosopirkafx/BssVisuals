@@ -127,7 +127,7 @@ func run() {
 			OpenDiscord: func() bool {
 				return winapi.OpenBrowser("https://discord.gg/ZNEF4YnMJy")
 			},
-		})
+		}, nativeui.WatermarkConnection{Read: settings.Watermark, ReadLibrary: settings.LibrarySnapshot, URL: settings.URL()})
 		settings.SetNativeOpener(nativeWindow.Open)
 		settings.SetInventoryScanner(func(ctx context.Context) (map[string]int64, error) {
 			return inventoryscan.Scan(ctx, hwnd, configDir)

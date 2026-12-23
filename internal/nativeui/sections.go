@@ -38,14 +38,14 @@ type sectionLink struct {
 func newSections() [5][]sectionLink {
 	return [5][]sectionLink{
 		1: {
-			{id: "visuals/general", title: "General", icon: newIcon(icons.ActionSettings),
-				cards: []sectionCard{{"Appearance", []string{"Theme", "Font", "HUD style"}}, {"Display", []string{"Accent color", "Watermark glow"}}}},
 			{id: "visuals/watermark", title: "Watermark", icon: newIcon(icons.ImagePhoto),
 				cards: []sectionCard{{"Content", []string{"Image", "Text", "Clock", "Session timer"}}, {"Appearance", []string{"Watermark visibility", "Image library"}}}},
 			{id: "visuals/buffs", title: "Buff Panel", icon: newIcon(icons.ActionTrackChanges),
 				cards: []sectionCard{{"Tracked buffs", []string{"Red Boost", "Focus", "Precision", "Stinger", "Bear Morph"}}, {"Display", []string{"Preset", "Show stacks", "Hide stacks at x10"}}}},
 			{id: "visuals/hud", title: "HUD Editor", icon: newIcon(icons.ActionSettingsOverscan),
 				cards: []sectionCard{{"Watermark", []string{"Position X / Y", "Size", "Opacity"}}, {"Buff Panel", []string{"Position X / Y", "Size", "Opacity"}}}},
+			{id: "visuals/general", title: "Misc", icon: newIcon(icons.ActionSettings),
+				cards: []sectionCard{{"Appearance", []string{"Font", "HUD style"}}, {"Display", []string{"Accent color"}}}},
 		},
 		2: {
 			{id: "tools/crafting", title: "Crafting Calculator", icon: newIcon(icons.ActionBuild),

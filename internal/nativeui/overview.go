@@ -79,7 +79,7 @@ func newOverviewState() overviewState {
 			{id: "visuals/buffs", title: "Buff Panel", description: "Tracked buffs and stacks", tab: 1, icon: newIcon(icons.ActionTrackChanges)},
 			{id: "visuals/hud", title: "HUD Editor", description: "Position, size and opacity", tab: 1, icon: newIcon(icons.ActionSettingsOverscan)},
 			{id: "tools/crafting", title: "Crafting Calculator", description: "Recipes and inventory", tab: 2, icon: newIcon(icons.ActionBuild)},
-			{id: "visuals/general", title: "General", description: "Appearance settings", tab: 1, icon: newIcon(icons.ActionSettings)},
+			{id: "visuals/general", title: "Visuals Misc", description: "Appearance settings", tab: 1, icon: newIcon(icons.ActionSettings)},
 			{id: "config", title: "Profiles", description: "Saved configurations", tab: 3, icon: newIcon(icons.ActionAccountCircle)},
 		},
 		updates: []updateEntry{

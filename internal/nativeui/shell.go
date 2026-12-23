@@ -58,6 +58,7 @@ type shell struct {
 	minimize                   widget.Clickable
 	close                      widget.Clickable
 	overviewUI                 overviewState
+	watermarkUI                watermarkEditor
 	sections                   [5][]sectionLink
 	sectionSelection           [5]int
 	sectionIndicator           [5]tween
@@ -100,10 +101,11 @@ func newShell(logo []byte) *shell {
 		},
 		avatar: newIcon(icons.SocialPersonOutline), minus: newIcon(icons.ContentRemove),
 		cross: newIcon(icons.NavigationClose), arrow: newIcon(icons.NavigationChevronRight),
-		scroll:     layout.List{Axis: layout.Vertical},
-		motion:     defaultMotionChoice(),
-		overviewUI: newOverviewState(),
-		sections:   newSections(),
+		scroll:      layout.List{Axis: layout.Vertical},
+		motion:      defaultMotionChoice(),
+		overviewUI:  newOverviewState(),
+		watermarkUI: newWatermarkEditor(),
+		sections:    newSections(),
 	}
 	s.setFont(defaultFontChoice())
 	if img, err := webp.Decode(bytes.NewReader(logo)); err == nil {
@@ -129,10 +131,17 @@ func (s *shell) update(gtx layout.Context) system.Action {
 	}
 	s.updateOverview(gtx)
 	s.updateSections(gtx)
+	if s.selected == 1 && s.sections[1][s.sectionSelection[1]].id == "visuals/watermark" {
+		s.updateWatermark(gtx)
+	} else {
+		s.watermarkUI.saveText()
+		s.watermarkUI.active = false
+	}
 	if s.minimize.Clicked(gtx) {
 		return system.ActionMinimize
 	}
 	if s.close.Clicked(gtx) {
+		s.watermarkUI.saveText()
 		return system.ActionClose
 	}
 	return 0

@@ -25,10 +25,11 @@ type Window struct {
 	choice     fontChoice
 	motion     motionChoice
 	overview   OverviewInfo
+	watermark  WatermarkConnection
 }
 
-func NewWindow(logo []byte, overview OverviewInfo) *Window {
-	return &Window{logo: logo, choice: defaultFontChoice(), motion: defaultMotionChoice(), overview: overview}
+func NewWindow(logo []byte, overview OverviewInfo, watermark WatermarkConnection) *Window {
+	return &Window{logo: logo, choice: defaultFontChoice(), motion: defaultMotionChoice(), overview: overview, watermark: watermark}
 }
 
 func (w *Window) Open() {
@@ -74,6 +75,13 @@ func (w *Window) run(window *app.Window) {
 		app.MinSize(nativeMinWidth, 480), app.Decorated(false))
 	ui := newShell(w.logo)
 	ui.overviewUI.info = w.overview
+	ui.watermarkUI.connection = w.watermark
+	ui.watermarkUI.chooseFile = func() (string, error) {
+		w.mu.Lock()
+		hwnd := w.hwnd
+		w.mu.Unlock()
+		return winapi.ChooseImageFile(hwnd)
+	}
 	var ops op.Ops
 	for {
 		switch event := window.Event().(type) {

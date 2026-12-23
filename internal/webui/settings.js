@@ -769,7 +769,10 @@ openProfilesFolder.addEventListener("click", async () => {
   }
 });
 window.addEventListener("focus", () => {
-  if (document.getElementById("config-page").hidden) load();
+  if (document.getElementById("config-page").hidden) {
+    load();
+    if (imageLibrary.open) loadLibrary();
+  }
   else refreshProfiles();
 });
 setInterval(() => {

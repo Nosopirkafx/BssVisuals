@@ -27,6 +27,19 @@ type libraryImage struct {
 	Src  string `json:"src"`
 }
 
+// LibrarySnapshot — снимок общей библиотеки для обоих интерфейсов.
+type LibrarySnapshot struct {
+	Images  []libraryImage `json:"images"`
+	Pinned  string         `json:"pinned"`
+	Sticker string         `json:"sticker"`
+}
+
+func (s *Session) LibrarySnapshot() LibrarySnapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return LibrarySnapshot{slices.Clone(s.images), s.pinnedImage, s.watermark.Sticker}
+}
+
 func (s *Session) registerLibrary(mux *http.ServeMux, builtins map[string]string, updates chan<- struct{}) {
 	for name, src := range builtins {
 		s.images = append(s.images, libraryImage{ID: name, Name: name, Src: src})
@@ -155,9 +168,5 @@ func (s *Session) chooseSticker() {
 
 func (s *Session) writeLibrary(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(struct {
-		Images  []libraryImage `json:"images"`
-		Pinned  string         `json:"pinned"`
-		Sticker string         `json:"sticker"`
-	}{s.images, s.pinnedImage, s.watermark.Sticker})
+	json.NewEncoder(w).Encode(LibrarySnapshot{s.images, s.pinnedImage, s.watermark.Sticker})
 }
