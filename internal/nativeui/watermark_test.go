@@ -242,3 +242,42 @@ func TestWatermarkCardsAndRowMotion(t *testing.T) {
 		}
 	}
 }
+
+func TestWatermarkPreviewBlockMotion(t *testing.T) {
+	s := newShell(nil)
+	s.motion.easing = "Linear"
+	e := &s.watermarkUI
+	e.state.Blocks = []string{"text", "session"}
+	var ops op.Ops
+	start := time.Unix(100, 0)
+	gtx := layout.Context{Ops: &ops, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Constraints{Max: image.Pt(400, 200)}, Now: start}
+	frame := func(at time.Duration) int {
+		ops.Reset()
+		gtx.Now = start.Add(at)
+		return s.watermarkSurfaceNatural(gtx).Size.X
+	}
+	full := frame(0)
+	e.state.Blocks = []string{"text"}
+	if width := frame(time.Millisecond); width != full {
+		t.Fatalf("removed block jumped: %d != %d", width, full)
+	}
+	mid := frame(91 * time.Millisecond)
+	end := frame(181 * time.Millisecond)
+	if end >= mid || mid >= full {
+		t.Fatalf("preview width did not collapse smoothly: %d, %d, %d", full, mid, end)
+	}
+	e.state.Blocks = []string{"text", "session"}
+	if width := frame(182 * time.Millisecond); width != end {
+		t.Fatalf("new block jumped: %d != %d", width, end)
+	}
+	restored := frame(362 * time.Millisecond)
+	if restored != full {
+		t.Fatalf("readded block has different width: %d != %d", restored, full)
+	}
+	t.Logf("watermark width: %d -> %d -> %d px (0, 90, 180 ms)", full, mid, end)
+	s.motion.enabled = false
+	e.state.Blocks = []string{"text"}
+	if width := frame(363 * time.Millisecond); width != end {
+		t.Fatalf("animations disabled: %d != %d", width, end)
+	}
+}

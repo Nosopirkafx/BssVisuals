@@ -38,6 +38,7 @@ type watermarkBlock struct {
 	selectBlock, add   widget.Clickable
 	drag               gesture.Drag
 	position, presence tween
+	previewPresence    tween
 	drawnY             float32
 }
 
@@ -74,6 +75,9 @@ type watermarkEditor struct {
 	dragOrigin, dragPointer, dragY                                 float32
 	lastSticker                                                    string
 	sticker                                                        widget.Image
+	previewSticker                                                 widget.Image
+	previewContentOrder                                            []string
+	previewVisibility, previewEmpty                                tween
 	images                                                         []*libraryControl
 	pinned                                                         string
 }

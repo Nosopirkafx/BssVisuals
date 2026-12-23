@@ -465,11 +465,11 @@ func (s *shell) watermarkPreview(gtx layout.Context) layout.Dimensions {
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, max(0, gtx.Constraints.Max.Y)))
 				fillRounded(gtx, gtx.Constraints.Min, 6, black.background)
-				return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					if !e.state.Visible {
-						return s.label(gtx, "Watermark hidden", 12, font.Normal, black.muted)
-					}
+				progress := s.motion.presence(gtx, &e.previewVisibility, e.state.Visible)
+				return previewLayers(gtx, progress, func(gtx layout.Context) layout.Dimensions {
 					return layout.UniformInset(8).Layout(gtx, s.watermarkSurface)
+				}, func(gtx layout.Context) layout.Dimensions {
+					return s.label(gtx, "Watermark hidden", 12, font.Normal, black.muted)
 				})
 			}))
 	})
@@ -528,21 +528,59 @@ func (s *shell) watermarkSurfaceNatural(gtx layout.Context) layout.Dimensions {
 		return layout.Dimensions{Size: size}
 	}, func(gtx layout.Context) layout.Dimensions {
 		return layout.Inset{Left: unit.Dp(10 * floatScale), Right: unit.Dp(10 * floatScale), Top: unit.Dp(5 * floatScale), Bottom: unit.Dp(5 * floatScale)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			children := []layout.FlexChild{}
-			for _, kind := range state.Blocks {
-				if kind == "image" && e.sticker.Src.Size().X == 0 {
+			// Исчезающий блок сохраняет место в прежнем порядке до конца анимации.
+			order := slices.Clone(state.Blocks)
+			if e.sticker.Src.Size().X == 0 {
+				order = slices.DeleteFunc(order, func(kind string) bool { return kind == "image" })
+			} else {
+				e.previewSticker = e.sticker
+			}
+			empty := s.motion.presence(gtx, &e.previewEmpty, len(order) == 0)
+			progress := make(map[string]float32, len(e.blocks))
+			for i := range e.blocks {
+				block := &e.blocks[i]
+				progress[block.kind] = s.motion.presence(gtx, &block.previewPresence, slices.Contains(order, block.kind))
+			}
+			for i := len(e.previewContentOrder) - 1; i >= 0; i-- {
+				kind := e.previewContentOrder[i]
+				if progress[kind] <= 0 || slices.Contains(order, kind) {
 					continue
 				}
-				if len(children) > 0 {
-					children = append(children, gap(5), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return s.watermarkLabel(gtx, "·", 12*unit.Sp(floatScale), separator)
-					}), gap(5))
+				at := len(order)
+				for _, next := range e.previewContentOrder[i+1:] {
+					if index := slices.Index(order, next); index >= 0 {
+						at = index
+						break
+					}
 				}
+				order = slices.Insert(order, at, kind)
+			}
+			e.previewContentOrder = order
+			children := []layout.FlexChild{}
+			var previous float32
+			for _, kind := range order {
+				alpha := progress[kind]
+				if alpha <= 0 {
+					continue
+				}
+				if previous > 0 {
+					dividerAlpha := min(previous, alpha)
+					children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return previewItem(gtx, dividerAlpha, func(gtx layout.Context) layout.Dimensions {
+							return layout.Inset{Left: 5, Right: 5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								return s.watermarkLabel(gtx, "·", 12*unit.Sp(floatScale), separator)
+							})
+						})
+					}))
+				}
+				previous = max(previous, alpha)
 				if kind == "image" {
 					children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						px := gtx.Dp(unit.Dp(24 * floatScale))
-						gtx.Constraints = layout.Exact(image.Pt(px, px))
-						return e.sticker.Layout(gtx)
+						return previewItem(gtx, alpha, func(gtx layout.Context) layout.Dimensions {
+							px := gtx.Dp(unit.Dp(24 * floatScale))
+							gtx.Constraints = layout.Exact(image.Pt(px, px))
+							return e.previewSticker.Layout(gtx)
+						})
 					}))
 					continue
 				}
@@ -552,11 +590,17 @@ func (s *shell) watermarkSurfaceNatural(gtx layout.Context) layout.Dimensions {
 				}
 				value = previewBlockText(kind, value, state.Started, gtx.Now)
 				children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return s.watermarkLabel(gtx, value, 13*unit.Sp(floatScale), fg)
+					return previewItem(gtx, alpha, func(gtx layout.Context) layout.Dimensions {
+						return s.watermarkLabel(gtx, value, 13*unit.Sp(floatScale), fg)
+					})
 				}))
 			}
-			if len(children) == 0 {
-				return s.label(gtx, "No visible blocks", 12, font.Normal, black.muted)
+			if empty > 0 {
+				children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return previewItem(gtx, empty, func(gtx layout.Context) layout.Dimensions {
+						return s.label(gtx, "No visible blocks", 12, font.Normal, black.muted)
+					})
+				}))
 			}
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
 		})
