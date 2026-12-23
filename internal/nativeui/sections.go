@@ -14,7 +14,13 @@ import (
 	"golang.org/x/exp/shiny/materialdesign/icons"
 )
 
-const sectionSidebarWidth = unit.Dp(192)
+const (
+	sectionSidebarWidth = unit.Dp(192)
+	sectionRowHeight    = unit.Dp(34)
+	sectionRowGap       = unit.Dp(4)
+	sectionIconSize     = unit.Dp(16)
+	sectionTextSize     = unit.Sp(12)
+)
 
 type sectionCard struct {
 	title string
@@ -92,25 +98,32 @@ func (s *shell) updateSections(gtx layout.Context) {
 // workspace сохраняет боковое меню неподвижным, а прокрутку применяет
 // только к содержимому страницы справа.
 func (s *shell) workspace(gtx layout.Context, tabIndex, section int, interactive bool, offsetY int) layout.Dimensions {
-	content := func(gtx layout.Context) layout.Dimensions {
-		page := func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: 22, Bottom: 24, Left: 24, Right: 24}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return s.pageFor(gtx, tabIndex, section, interactive)
-			})
-		}
-		if interactive {
-			return s.scroll.Layout(gtx, 1, func(gtx layout.Context, _ int) layout.Dimensions {
-				return page(gtx)
-			})
-		}
-		viewport := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)
-		defer viewport.Pop()
-		gtx.Constraints.Min.Y = 0
-		gtx.Constraints.Max.Y += max(0, offsetY)
-		offset := op.Offset(image.Pt(0, -offsetY)).Push(gtx.Ops)
-		defer offset.Pop()
-		return page(gtx)
+	return s.workspaceLayout(gtx, tabIndex, section, interactive, func(gtx layout.Context) layout.Dimensions {
+		return s.workspaceContent(gtx, tabIndex, section, interactive, offsetY)
+	})
+}
+
+func (s *shell) workspaceContent(gtx layout.Context, tabIndex, section int, interactive bool, offsetY int) layout.Dimensions {
+	page := func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Top: 22, Bottom: 24, Left: 24, Right: 24}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return s.pageFor(gtx, tabIndex, section, interactive)
+		})
 	}
+	if interactive {
+		return s.scroll.Layout(gtx, 1, func(gtx layout.Context, _ int) layout.Dimensions {
+			return page(gtx)
+		})
+	}
+	viewport := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)
+	defer viewport.Pop()
+	gtx.Constraints.Min.Y = 0
+	gtx.Constraints.Max.Y += max(0, offsetY)
+	offset := op.Offset(image.Pt(0, -offsetY)).Push(gtx.Ops)
+	defer offset.Pop()
+	return page(gtx)
+}
+
+func (s *shell) workspaceLayout(gtx layout.Context, tabIndex, section int, interactive bool, content layout.Widget) layout.Dimensions {
 	if len(s.sections[tabIndex]) == 0 {
 		return content(gtx)
 	}
@@ -128,53 +141,81 @@ func (s *shell) sectionSidebar(gtx layout.Context, tabIndex, selected int, inter
 	paint.FillShape(gtx.Ops, black.chrome, clip.Rect{Max: size}.Op())
 	paint.FillShape(gtx.Ops, black.divider, clip.Rect{Min: image.Pt(size.X-1, 0), Max: size}.Op())
 	return layout.Inset{Top: 22, Left: 12, Right: 12, Bottom: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		children := []layout.FlexChild{
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return layout.Inset{Left: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					return s.cardHeading(gtx, s.tabs[tabIndex].name)
 				})
 			}), gap(14),
-		}
-		for i := range s.sections[tabIndex] {
-			item := &s.sections[tabIndex][i]
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return s.sectionButton(gtx, item, i == selected, interactive)
-			}), gap(4))
-		}
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return s.sectionList(gtx, tabIndex, selected, interactive)
+			}),
+		)
 	})
+}
+
+// Рисуем общую плашку до текста и областей клика, чтобы она плавно
+// перемещалась через промежутки между пунктами.
+func (s *shell) sectionList(gtx layout.Context, tabIndex, selected int, interactive bool) layout.Dimensions {
+	items := s.sections[tabIndex]
+	width, rowHeight := gtx.Constraints.Max.X, gtx.Dp(sectionRowHeight)
+	step := rowHeight + gtx.Dp(sectionRowGap)
+	size := image.Pt(width, len(items)*step-gtx.Dp(sectionRowGap))
+	for i := range items {
+		item := &items[i]
+		if interactive {
+			target := float32(0)
+			if item.click.Hovered() || item.click.Pressed() {
+				target = 1
+			}
+			progress := item.hover.set(gtx, target, s.motion.duration(s.motion.hover), s.motion.easing)
+			if progress > 0 {
+				rect := image.Rect(0, i*step, width, i*step+rowHeight)
+				paint.FillShape(gtx.Ops, blendColor(black.chrome, black.hover, progress), clip.UniformRRect(rect, gtx.Dp(6)).Op(gtx.Ops))
+			}
+		}
+	}
+	y := float32(selected * step)
+	indicator := &s.sectionIndicator[tabIndex]
+	if interactive {
+		y = indicator.set(gtx, y, s.motion.duration(s.motion.indicator), s.motion.easing)
+	} else if indicator.initialized {
+		y = indicator.value(gtx.Now)
+	}
+	top := int(y + 0.5)
+	rect := image.Rect(0, top, width, top+rowHeight)
+	border := max(1, gtx.Dp(1))
+	paint.FillShape(gtx.Ops, rgb(0x626262), clip.UniformRRect(rect, gtx.Dp(5)).Op(gtx.Ops))
+	paint.FillShape(gtx.Ops, black.hover, clip.UniformRRect(rect.Inset(border), gtx.Dp(4)).Op(gtx.Ops))
+	stripe := image.Rect(border, top+gtx.Dp(7), border+gtx.Dp(2), top+rowHeight-gtx.Dp(7))
+	paint.FillShape(gtx.Ops, black.accent, clip.UniformRRect(stripe, gtx.Dp(1)).Op(gtx.Ops))
+	for i := range items {
+		offset := op.Offset(image.Pt(0, i*step)).Push(gtx.Ops)
+		row := gtx
+		row.Constraints = layout.Exact(image.Pt(width, rowHeight))
+		s.sectionButton(row, &items[i], i == selected, interactive)
+		offset.Pop()
+	}
+	return layout.Dimensions{Size: size}
 }
 
 func (s *shell) sectionButton(gtx layout.Context, item *sectionLink, selected, interactive bool) layout.Dimensions {
 	draw := func(gtx layout.Context) layout.Dimensions {
 		semantic.Button.Add(gtx.Ops)
 		semantic.SelectedOp(selected).Add(gtx.Ops)
-		size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(34))
-		gtx.Constraints = layout.Exact(size)
-		bg := black.chrome
-		if selected {
-			bg = black.raised
-		} else if interactive {
-			target := float32(0)
-			if item.click.Hovered() || item.click.Pressed() {
-				target = 1
-			}
-			bg = blendColor(black.chrome, black.hover, item.hover.set(gtx, target, s.motion.duration(s.motion.hover), s.motion.easing))
-		}
-		fillRounded(gtx, size, 6, bg)
-		if selected {
-			paint.FillShape(gtx.Ops, black.accent, clip.UniformRRect(image.Rect(0, gtx.Dp(7), gtx.Dp(3), size.Y-gtx.Dp(7)), gtx.Dp(2)).Op(gtx.Ops))
-		}
+		size := gtx.Constraints.Max
 		if interactive && gtx.Focused(&item.click) {
 			focusOutline(gtx, size, 6, black.muted)
 		}
 		return layout.Inset{Left: 8, Right: 5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return fixedIcon(gtx, item.icon, 17, black.text) }), gap(8),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return fixedIcon(gtx, item.icon, sectionIconSize, black.text)
+				}), gap(8),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						gtx.Constraints.Min.Y = 0
-						return s.label(gtx, item.title, 13, font.SemiBold, black.text)
+						return s.label(gtx, item.title, sectionTextSize, font.SemiBold, black.text)
 					})
 				}),
 			)

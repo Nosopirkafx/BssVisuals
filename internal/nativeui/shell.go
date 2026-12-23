@@ -60,6 +60,7 @@ type shell struct {
 	overviewUI                 overviewState
 	sections                   [5][]sectionLink
 	sectionSelection           [5]int
+	sectionIndicator           [5]tween
 	avatar                     *widget.Icon
 	minus                      *widget.Icon
 	cross                      *widget.Icon
@@ -315,6 +316,15 @@ func (s *shell) animatedPage(gtx layout.Context) layout.Dimensions {
 	progress := s.pageFade.set(gtx, 1, s.motion.duration(s.motion.page), s.motion.easing)
 	viewport := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)
 	defer viewport.Pop()
+	if progress < 1 && s.previous == s.selected && len(s.sections[s.selected]) > 0 {
+		return s.workspaceLayout(gtx, s.selected, s.sectionSelection[s.selected], true, func(gtx layout.Context) layout.Dimensions {
+			s.workspaceContent(gtx.Disabled(), s.previous, s.previousSection, false, s.previousOffset)
+			layer := paint.PushOpacity(gtx.Ops, progress)
+			defer layer.Pop()
+			paint.FillShape(gtx.Ops, black.background, clip.Rect{Max: gtx.Constraints.Max}.Op())
+			return s.workspaceContent(gtx, s.selected, s.sectionSelection[s.selected], true, 0)
+		})
+	}
 	if progress < 1 {
 		old := gtx.Disabled()
 		s.workspace(old, s.previous, s.previousSection, false, s.previousOffset)
