@@ -316,7 +316,7 @@ func RunPrecision(target uintptr, settings func() appearance.Watermark, stop <-c
 					rowStackBounds[row] = image.Rect(int(stackX), int(scaledBuffSize(4, scale)), int(stackX+stackWidth), int(scaledBuffSize(22, scale)))
 					valueX = drawW - scaledBuffSize(8, scale)
 				} else {
-					drawPrecisionText(mask, name, scaledBuffSize(29, scale), y, false)
+					drawPrecisionText(mask, name, scaledBuffSize(26, scale), y, false)
 				}
 				drawPrecisionText(mask, value, valueX, y, true)
 				rowIcons[row], rowTimers[row], rowDurations[row] = scaledIcons[i], timers[i], buffDurations[i]

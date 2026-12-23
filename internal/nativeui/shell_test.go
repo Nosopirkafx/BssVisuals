@@ -80,7 +80,7 @@ func TestSectionNavigation(t *testing.T) {
 	s := newShell(nil)
 	s.selectTab(1)
 	gtx := layout.Context{}
-	for _, tabIndex := range []int{1, 2} {
+	for _, tabIndex := range []int{1, 2, 3} {
 		s.selectTab(tabIndex)
 		for i := range s.sections[tabIndex] {
 			s.sections[tabIndex][i].click.Click()
@@ -98,6 +98,10 @@ func TestSectionNavigation(t *testing.T) {
 	if s.sectionSelection[2] != len(s.sections[2])-1 {
 		t.Fatal("Tools did not remember its last section")
 	}
+	s.selectTab(3)
+	if s.sectionSelection[3] != len(s.sections[3])-1 {
+		t.Fatal("Settings did not remember its last section")
+	}
 }
 
 func TestSectionLayout(t *testing.T) {
@@ -106,7 +110,7 @@ func TestSectionLayout(t *testing.T) {
 	for _, width := range []int{900, 1040} {
 		gtx := layout.Context{Ops: &ops, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
 			Constraints: layout.Exact(image.Pt(width, 620-int(headerHeight)))}
-		for _, tabIndex := range []int{1, 2} {
+		for _, tabIndex := range []int{1, 2, 3} {
 			for i := range s.sections[tabIndex] {
 				ops.Reset()
 				s.selectSection(tabIndex, i)

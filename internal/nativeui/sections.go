@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	sectionSidebarWidth = unit.Dp(192)
+	sectionSidebarWidth = unit.Dp(184)
 	sectionRowHeight    = unit.Dp(34)
 	sectionRowGap       = unit.Dp(4)
 	sectionIconSize     = unit.Dp(16)
@@ -56,6 +56,10 @@ func newSections() [5][]sectionLink {
 				cards: []sectionCard{{"Field setup", []string{"Sprinkler detection", "Field position"}}, {"Token collection", []string{"Session status", "Collected tokens"}}}},
 			{title: "Farming Analytics", icon: newIcon(icons.ActionAssessment),
 				cards: []sectionCard{{"Session", []string{"Honey gained", "Peak honey / second", "Elapsed"}}, {"Buff history", []string{"Scorching Star", "Red Boost", "Focus", "Precision"}}}},
+		},
+		3: {
+			{id: "config", title: "Profiles", icon: newIcon(icons.ActionAccountCircle), cards: []sectionCard{{"Saved profiles", []string{"Current profile", "Profile library"}}, {"Actions", []string{"Create", "Save", "Load"}}}},
+			{title: "General", icon: newIcon(icons.ActionSettings), cards: []sectionCard{{"Application", []string{"Appearance"}}, {"Preferences", []string{"General settings"}}}},
 		},
 	}
 }
@@ -136,7 +140,11 @@ func (s *shell) workspaceLayout(gtx layout.Context, tabIndex, section int, inter
 }
 
 func (s *shell) sectionSidebar(gtx layout.Context, tabIndex, selected int, interactive bool) layout.Dimensions {
-	size := image.Pt(gtx.Dp(sectionSidebarWidth), gtx.Constraints.Max.Y)
+	width := s.sectionSidebarPixels
+	if width == 0 {
+		width = gtx.Dp(sectionSidebarWidth)
+	}
+	size := image.Pt(width, gtx.Constraints.Max.Y)
 	gtx.Constraints = layout.Exact(size)
 	paint.FillShape(gtx.Ops, black.chrome, clip.Rect{Max: size}.Op())
 	paint.FillShape(gtx.Ops, black.divider, clip.Rect{Min: image.Pt(size.X-1, 0), Max: size}.Op())

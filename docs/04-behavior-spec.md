@@ -66,7 +66,8 @@
   WebUI возвращает тестер. Закрытие основного окна также завершает тестер и приложение.
 - В нативном Visuals меню слева содержит `Watermark`, `Buff Panel`, `HUD Editor`,
   `Misc`. В нативном Tools — `Crafting Calculator`, `SSA Roller`,
-  `Stump Snail`, `Farming Analytics`. Меню шириной `192 dp` остаётся слева,
+  `Stump Snail`, `Farming Analytics`. В Settings — заглушки `Profiles` и `General`.
+  Правая граница бокового меню выровнена по разделителю после логотипа,
   справа находятся карточки разделов. Первые страницы — Watermark и
   Crafting Calculator. При возврате сохраняется последний выбранный раздел.
   Текст пунктов `12 sp`, иконки `16 dp`. Серая плашка с тонкой рамкой и

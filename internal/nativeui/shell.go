@@ -62,6 +62,7 @@ type shell struct {
 	buffUI                     buffPanelEditor
 	sections                   [5][]sectionLink
 	sectionSelection           [5]int
+	sectionSidebarPixels       int
 	sectionIndicator           [5]tween
 	avatar                     *widget.Icon
 	minus                      *widget.Icon
@@ -214,7 +215,12 @@ func (s *shell) header(gtx layout.Context) layout.Dimensions {
 	paint.FillShape(gtx.Ops, black.divider, clip.Rect{Min: image.Pt(0, size.Y-1), Max: size}.Op())
 	return layout.Inset{Left: 16, Right: 10, Top: 7, Bottom: 7}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.Y = 0
-		children := []layout.FlexChild{layout.Rigid(s.brand), gap(14), layout.Rigid(s.headerDivider), gap(10)}
+		children := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			dims := s.brand(gtx)
+			// Правая граница бокового меню совпадает с разделителем после логотипа.
+			s.sectionSidebarPixels = gtx.Dp(16) + dims.Size.X + gtx.Dp(14) + 1
+			return dims
+		}), gap(14), layout.Rigid(s.headerDivider), gap(10)}
 		children = append(children, layout.Rigid(s.navigation), gap(3))
 		children = append(children,
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
