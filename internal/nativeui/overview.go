@@ -1,12 +1,14 @@
 package nativeui
 
 import (
+	"bytes"
+	_ "embed"
 	"fmt"
 	"image"
 	"image/color"
+	"sync"
 	"time"
 
-	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
@@ -16,7 +18,19 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"golang.org/x/exp/shiny/materialdesign/icons"
+	"golang.org/x/image/webp"
 )
+
+//go:embed discord-banner.webp
+var discordBannerData []byte
+
+var discordBannerImage = sync.OnceValue(func() paint.ImageOp {
+	img, err := webp.Decode(bytes.NewReader(discordBannerData))
+	if err != nil {
+		return paint.ImageOp{}
+	}
+	return paint.NewImageOp(img)
+})
 
 // OverviewInfo передаёт в Gio только доступные данные текущего сеанса.
 type OverviewInfo struct {
@@ -44,7 +58,8 @@ type overviewState struct {
 	updateIndex                           int
 	hudPreview                            bool
 	hudSwitch, previousUpdate, nextUpdate widget.Clickable
-	leftArrow, community                  *widget.Icon
+	leftArrow                             *widget.Icon
+	banner                                widget.Image
 	lastRefresh, inventorySaved           time.Time
 }
 
@@ -61,7 +76,8 @@ func newOverviewState() overviewState {
 			{title: "HUD customization", description: "Fine-tune the size, opacity and position of both overlays.", icon: newIcon(icons.ActionSettingsOverscan), color: rgb(0x38695c)},
 			{title: "Crafting Calculator", description: "Scan your inventory and calculate missing crafting ingredients.", icon: newIcon(icons.ActionBuild), color: rgb(0x826540)},
 		},
-		leftArrow: newIcon(icons.NavigationChevronLeft), community: newIcon(icons.CommunicationForum),
+		leftArrow: newIcon(icons.NavigationChevronLeft),
+		banner:    widget.Image{Src: discordBannerImage(), Fit: widget.Cover, Position: layout.E},
 	}
 }
 
@@ -298,42 +314,33 @@ func (s *shell) discordCard(gtx layout.Context) layout.Dimensions {
 	gtx.Constraints = layout.Exact(size)
 	bounds := clip.UniformRRect(image.Rectangle{Max: size}, gtx.Dp(12)).Push(gtx.Ops)
 	defer bounds.Pop()
-	paint.LinearGradientOp{Stop1: f32.Pt(0, 0), Color1: rgb(0x292d73), Stop2: f32.Pt(float32(size.X), float32(size.Y)), Color2: rgb(0x555bb4)}.Add(gtx.Ops)
-	paint.PaintOp{}.Add(gtx.Ops)
-	// Декоративные круги и значок диалога образуют собственный баннер сообщества.
-	for i := 0; i < 3; i++ {
-		radius := gtx.Dp(unit.Dp(34 + i*19))
-		center := image.Pt(size.X-gtx.Dp(55), size.Y/2)
-		r := image.Rectangle{Min: center.Sub(image.Pt(radius, radius)), Max: center.Add(image.Pt(radius, radius))}
-		paint.FillShape(gtx.Ops, color.NRGBA{R: 175, G: 182, B: 255, A: 16}, clip.Ellipse(r).Op(gtx.Ops))
+	paint.Fill(gtx.Ops, rgb(0x24204b))
+	if s.overviewUI.banner.Src.Size().X > 0 {
+		s.overviewUI.banner.Layout(gtx)
 	}
-	return layout.UniformInset(16).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return s.label(gtx, "BSS Visuals on Discord", 16, font.Bold, black.text)
-					}), gap(6),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return s.label(gtx, "Share setups and follow development.", 12, font.Normal, rgb(0xe4e5ff))
-					}), gap(10),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						semantic.EnabledOp(false).Add(gtx.Ops)
-						gtx.Constraints.Min.X = 0
-						return layout.Background{}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-							fillRounded(gtx, gtx.Constraints.Min, 6, rgb(0xe3e5ff))
-							return layout.Dimensions{Size: gtx.Constraints.Min}
-						}, func(gtx layout.Context) layout.Dimensions {
-							return layout.Inset{Top: 7, Bottom: 7, Left: 11, Right: 11}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-								return s.label(gtx, "Join Discord · Soon", 12, font.SemiBold, rgb(0x343867))
-							})
-						})
-					}),
-				)
+	layout.UniformInset(16).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints.Max.X = int(float32(gtx.Constraints.Max.X) * 0.66)
+		gtx.Constraints.Min.X = 0
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return s.label(gtx, "BSS Visuals on Discord", 16, font.Bold, black.text)
+			}), gap(6),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return s.label(gtx, "Share setups and follow development.", 12, font.Normal, rgb(0xe4e5ff))
 			}), gap(10),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return fixedIcon(gtx, s.overviewUI.community, 58, rgb(0xe3e5ff))
+				semantic.EnabledOp(false).Add(gtx.Ops)
+				gtx.Constraints.Min.X = 0
+				return layout.Background{}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					fillRounded(gtx, gtx.Constraints.Min, 6, rgb(0xe3e5ff))
+					return layout.Dimensions{Size: gtx.Constraints.Min}
+				}, func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Top: 7, Bottom: 7, Left: 11, Right: 11}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return s.label(gtx, "Join Discord · Soon", 12, font.SemiBold, rgb(0x343867))
+					})
+				})
 			}),
 		)
 	})
+	return layout.Dimensions{Size: size}
 }
