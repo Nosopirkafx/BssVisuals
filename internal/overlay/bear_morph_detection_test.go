@@ -17,6 +17,7 @@ func TestBearMorphLiveScreenshots(t *testing.T) {
 	}{
 		{"bear-black-expiring.png", 0, image.Rect(14, 10, 52, 48), 1},
 		{"bear-black-partial.png", 0, image.Rect(19, 11, 57, 49), 24},
+		{"bear-brown-partial.png", 1, image.Rect(27, 20, 65, 58), 27},
 		{"bear-polar-partial.png", 3, image.Rect(10, 5, 48, 43), 19},
 		{"bear-polar-expiring-simulated.png", 3, image.Rect(10, 5, 48, 43), 1},
 		{"bear-mother-short.png", 4, image.Rect(64, 41, 102, 79), 8},

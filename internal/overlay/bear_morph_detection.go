@@ -30,12 +30,13 @@ type bearMorphTemplate struct {
 
 func loadBearMorphTemplates() []bearMorphTemplate {
 	base := decodeBearMorphTemplates(bearMorphTemplateData, bearMorphCount)
-	game := decodeBearMorphTemplates(bearMorphGameTemplateData, 2)
-	if len(base) != bearMorphCount || len(game) != 2 {
+	game := decodeBearMorphTemplates(bearMorphGameTemplateData, 3)
+	if len(base) != bearMorphCount || len(game) != 3 {
 		return nil
 	}
-	// Mother и Science используют игровые образцы в исходном размере 38 px.
-	copy(base[4:], game)
+	// Mother, Science и Brown используют игровые образцы в исходном размере 38 px.
+	copy(base[4:], game[:2])
+	base[1] = game[2]
 	return base
 }
 
