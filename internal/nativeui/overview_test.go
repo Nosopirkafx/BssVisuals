@@ -1,0 +1,67 @@
+package nativeui
+
+import (
+	"image"
+	"testing"
+	"time"
+
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
+)
+
+func TestOverviewLayout(t *testing.T) {
+	s := newShell(nil)
+	var ops op.Ops
+	for _, width := range []int{900, 1040} {
+		for i := range s.overviewUI.updates {
+			ops.Reset()
+			s.overviewUI.updateIndex = i
+			gtx := layout.Context{
+				Ops: &ops, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+				Constraints: layout.Constraints{Max: image.Pt(width-48, 2000)},
+			}
+			dims := s.page(gtx)
+			t.Logf("Overview at %d dp, update %d: %v dp", width, i+1, dims.Size)
+			if dims.Size.X > width-48 || dims.Size.Y > 620-int(headerHeight)-46 {
+				t.Logf("HUD: %v", s.hudControl(gtx, false).Size)
+				gtx.Constraints.Max.X = int(float32(width-60) * 0.58)
+				t.Logf("Quick: %v, Update: %v", s.quickAccess(gtx, false).Size, s.updateLog(gtx, false).Size)
+				gtx.Constraints.Max.X = int(float32(width-60) * 0.42)
+				t.Logf("Setup: %v, Discord: %v", s.currentSetup(gtx).Size, s.discordCard(gtx).Size)
+				t.Fatalf("Overview does not fit the default height: %v", dims.Size)
+			}
+		}
+	}
+}
+
+func TestOverviewPreviewControls(t *testing.T) {
+	s := newShell(nil)
+	o := &s.overviewUI
+	gtx := layout.Context{}
+	o.hudSwitch.Click()
+	s.update(gtx)
+	if !o.hudPreview {
+		t.Fatal("HUD preview switch did not toggle")
+	}
+	o.previousUpdate.Click()
+	s.update(gtx)
+	if o.updateIndex != len(o.updates)-1 {
+		t.Fatal("previous update must wrap")
+	}
+	o.nextUpdate.Click()
+	s.update(gtx)
+	if o.updateIndex != 0 {
+		t.Fatal("next update must wrap")
+	}
+	var ops op.Ops
+	gtx.Ops = &ops
+	gtx.Now = time.Unix(100, 0)
+	gtx.Constraints = layout.Constraints{Max: image.Pt(992, 2000)}
+	saved := time.Unix(50, 0)
+	o.info.InventorySaved = func() time.Time { return saved }
+	s.overview(gtx, true)
+	if o.inventorySaved != saved {
+		t.Fatal("Overview did not read the inventory save time")
+	}
+}

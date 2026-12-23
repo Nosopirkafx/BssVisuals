@@ -57,7 +57,7 @@ type shell struct {
 	selected                   int
 	minimize                   widget.Clickable
 	close                      widget.Clickable
-	shortcuts                  [3]widget.Clickable
+	overviewUI                 overviewState
 	avatar                     *widget.Icon
 	minus                      *widget.Icon
 	cross                      *widget.Icon
@@ -96,8 +96,9 @@ func newShell(logo []byte) *shell {
 		},
 		avatar: newIcon(icons.SocialPersonOutline), minus: newIcon(icons.ContentRemove),
 		cross: newIcon(icons.NavigationClose), arrow: newIcon(icons.NavigationChevronRight),
-		scroll: layout.List{Axis: layout.Vertical},
-		motion: defaultMotionChoice(),
+		scroll:     layout.List{Axis: layout.Vertical},
+		motion:     defaultMotionChoice(),
+		overviewUI: newOverviewState(),
 	}
 	s.setFont(defaultFontChoice())
 	if img, err := webp.Decode(bytes.NewReader(logo)); err == nil {
@@ -127,11 +128,7 @@ func (s *shell) update(gtx layout.Context) system.Action {
 			s.selectTab(i)
 		}
 	}
-	for i := range s.shortcuts {
-		if s.shortcuts[i].Clicked(gtx) {
-			s.selectTab(i + 1)
-		}
-	}
+	s.updateOverview(gtx)
 	if s.minimize.Clicked(gtx) {
 		return system.ActionMinimize
 	}

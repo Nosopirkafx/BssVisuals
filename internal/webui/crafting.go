@@ -21,6 +21,16 @@ func (s *Session) SetInventoryScanner(scanner InventoryScanner) {
 	s.inventoryScanner = scanner
 }
 
+// InventorySavedAt возвращает время сохранения библиотеки для Overview.
+func (s *Session) InventorySavedAt() time.Time {
+	if s.configDir != "" {
+		if info, err := os.Stat(filepath.Join(s.configDir, "CraftingInventory.json")); err == nil && info.Mode().IsRegular() {
+			return info.ModTime()
+		}
+	}
+	return time.Time{}
+}
+
 func (s *Session) registerCrafting(mux *http.ServeMux, openFolder func(string) bool) {
 	mux.HandleFunc("POST /api/crafting/scan", s.scanCraftingInventory)
 	mux.HandleFunc("POST /api/crafting/open-scan-logs", func(w http.ResponseWriter, r *http.Request) {

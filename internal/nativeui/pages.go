@@ -4,11 +4,9 @@ import (
 	"image"
 
 	"gioui.org/font"
-	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
-	"gioui.org/widget"
 )
 
 type feature struct {
@@ -44,70 +42,16 @@ func (s *shell) pageFor(gtx layout.Context, index int, interactive bool) layout.
 			case 0:
 				return s.overview(gtx, interactive)
 			case 1:
-				return s.featurePanel(gtx, "HUD", visualFeatures, nil)
+				return s.featurePanel(gtx, "HUD", visualFeatures)
 			case 2:
-				return s.featurePanel(gtx, "Tools", toolFeatures, nil)
+				return s.featurePanel(gtx, "Tools", toolFeatures)
 			case 3:
-				return s.featurePanel(gtx, "Settings", settingFeatures, nil)
+				return s.featurePanel(gtx, "Settings", settingFeatures)
 			default:
 				return s.panel(gtx, func(gtx layout.Context) layout.Dimensions {
 					return s.label(gtx, "Coming soon", 14, font.Medium, black.muted)
 				})
 			}
-		}),
-	)
-}
-
-func (s *shell) overview(gtx layout.Context, interactive bool) layout.Dimensions {
-	var shortcuts [3]*widget.Clickable
-	if interactive {
-		for i := range shortcuts {
-			shortcuts[i] = &s.shortcuts[i]
-		}
-	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return s.panel(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-								return s.label(gtx, "Native UI", 17, font.SemiBold, black.text)
-							}), gap(4),
-							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-								return s.label(gtx, "Settings are available in WebUI during the transition.", 13, font.Normal, black.muted)
-							}),
-						)
-					}), gap(16),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return layout.Background{}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-							fillRounded(gtx, gtx.Constraints.Min, 5, black.raised)
-							return layout.Dimensions{Size: gtx.Constraints.Min}
-						}, func(gtx layout.Context) layout.Dimensions {
-							return layout.Inset{Top: 6, Bottom: 6, Left: 10, Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-								return s.label(gtx, "BETA", 11, font.Medium, black.muted)
-							})
-						})
-					}),
-				)
-			})
-		}), gap(12),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Gap: gtx.Dp(12)}.Layout(gtx,
-				layout.Flexed(0.56, func(gtx layout.Context) layout.Dimensions {
-					return s.featurePanel(gtx, "Visuals", visualFeatures, shortcuts[0])
-				}),
-				layout.Flexed(0.44, func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return s.featurePanel(gtx, "Tools", toolFeatures, shortcuts[1])
-						}), gap(12),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return s.featurePanel(gtx, "Settings", settingFeatures, shortcuts[2])
-						}),
-					)
-				}),
-			)
 		}),
 	)
 }
@@ -125,29 +69,11 @@ func (s *shell) panel(gtx layout.Context, content layout.Widget) layout.Dimensio
 	})
 }
 
-func (s *shell) featurePanel(gtx layout.Context, title string, features []feature, shortcut *widget.Clickable) layout.Dimensions {
+func (s *shell) featurePanel(gtx layout.Context, title string, features []feature) layout.Dimensions {
 	return s.panel(gtx, func(gtx layout.Context) layout.Dimensions {
 		children := []layout.FlexChild{
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				heading := func(gtx layout.Context) layout.Dimensions {
-					return s.label(gtx, title, 16, font.SemiBold, black.text)
-				}
-				if shortcut == nil {
-					return heading(gtx)
-				}
-				return shortcut.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					semantic.Button.Add(gtx.Ops)
-					fg := black.muted
-					if shortcut.Hovered() || gtx.Focused(shortcut) {
-						fg = black.text
-					}
-					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Flexed(1, heading),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return fixedIcon(gtx, s.arrow, 17, fg)
-						}),
-					)
-				})
+				return s.cardHeading(gtx, title)
 			}), gap(10),
 		}
 		for _, feature := range features {

@@ -55,10 +55,11 @@ func TestShellNavigation(t *testing.T) {
 			t.Fatalf("tab %s did not activate", s.tabs[i].name)
 		}
 	}
-	for i := range s.shortcuts {
+	for i := range s.overviewUI.shortcuts {
+		shortcut := &s.overviewUI.shortcuts[i]
 		s.selectTab(0)
-		s.shortcuts[i].Click()
-		if action := s.update(gtx); action != 0 || s.selected != i+1 {
+		shortcut.click.Click()
+		if action := s.update(gtx); action != 0 || s.selected != shortcut.tab {
 			t.Fatalf("Overview shortcut %d did not activate its tab", i)
 		}
 	}

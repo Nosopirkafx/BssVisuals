@@ -24,10 +24,11 @@ type Window struct {
 	logo       []byte
 	choice     fontChoice
 	motion     motionChoice
+	overview   OverviewInfo
 }
 
-func NewWindow(logo []byte) *Window {
-	return &Window{logo: logo, choice: defaultFontChoice(), motion: defaultMotionChoice()}
+func NewWindow(logo []byte, overview OverviewInfo) *Window {
+	return &Window{logo: logo, choice: defaultFontChoice(), motion: defaultMotionChoice(), overview: overview}
 }
 
 func (w *Window) Open() {
@@ -72,6 +73,7 @@ func (w *Window) run(window *app.Window) {
 	window.Option(app.Title("BSS Visuals · Native UI (Beta)"), app.Size(1040, 620),
 		app.MinSize(nativeMinWidth, 480), app.Decorated(false))
 	ui := newShell(w.logo)
+	ui.overviewUI.info = w.overview
 	var ops op.Ops
 	for {
 		switch event := window.Event().(type) {
