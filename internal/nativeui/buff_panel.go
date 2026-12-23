@@ -104,7 +104,7 @@ func (s *shell) buffPanelPage(gtx layout.Context, interactive bool) layout.Dimen
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return watermarkColumns(gtx,
 				func(gtx layout.Context) layout.Dimensions {
-					return s.watermarkFixedPanel(gtx, 88, func(gtx layout.Context) layout.Dimensions {
+					return s.watermarkFixedPanel(gtx, 66, func(gtx layout.Context) layout.Dimensions {
 						return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 							gtx.Constraints.Min.X = gtx.Constraints.Max.X
 							return s.watermarkToggle(gtx, "Show buff panel", p.Enabled, &e.enabled, &e.controlMotion[0])
@@ -113,7 +113,7 @@ func (s *shell) buffPanelPage(gtx layout.Context, interactive bool) layout.Dimen
 				},
 				disabledEditor(p.Enabled, func(gtx layout.Context) layout.Dimensions {
 					images := hivePresetImages()
-					return s.watermarkFixedPanel(gtx, 88, func(gtx layout.Context) layout.Dimensions {
+					return s.watermarkFixedPanel(gtx, 66, func(gtx layout.Context) layout.Dimensions {
 						return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(6)}.Layout(gtx,
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 								return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -162,7 +162,7 @@ var hivePresetImages = sync.OnceValue(func() [3]widget.Image {
 
 func (s *shell) buffPresetButton(gtx layout.Context, button *widget.Clickable, label string, bee widget.Image, selected bool, fg color.NRGBA) layout.Dimensions {
 	draw := func(gtx layout.Context) layout.Dimensions {
-		gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, gtx.Dp(50)))
+		gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, gtx.Dp(32)))
 		border, bg := black.border, black.raised
 		if selected {
 			border = fg
@@ -173,12 +173,12 @@ func (s *shell) buffPresetButton(gtx layout.Context, button *widget.Clickable, l
 		fillRounded(gtx, gtx.Constraints.Min, 9, border)
 		paint.FillShape(gtx.Ops, bg, clip.UniformRRect(image.Rectangle{Max: gtx.Constraints.Min}.Inset(1), gtx.Dp(8)).Op(gtx.Ops))
 		return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(35), gtx.Dp(25)))
+					gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(22), gtx.Dp(22)))
 					return bee.Layout(gtx)
 				}), gap(2),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.label(gtx, label, 11, font.SemiBold, fg) }))
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.label(gtx, label, 10.5, font.SemiBold, fg) }))
 		})
 	}
 	if button == nil {
