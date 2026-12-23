@@ -15,7 +15,7 @@ type motionChoice struct {
 }
 
 func defaultMotionChoice() motionChoice {
-	return motionChoice{true, 180 * time.Millisecond, 220 * time.Millisecond, 120 * time.Millisecond, "Ease out"}
+	return motionChoice{true, 120 * time.Millisecond, 180 * time.Millisecond, 120 * time.Millisecond, "Ease out"}
 }
 
 func (c motionChoice) duration(d time.Duration) time.Duration {

@@ -29,27 +29,27 @@ func TestMotionFrames(t *testing.T) {
 	if target <= 0 || s.indicatorX.value(gtx.Now) != 0 || s.pageFade.value(gtx.Now) != 0 {
 		t.Fatal("transition must begin at the previous tab and page")
 	}
-	frame(91 * time.Millisecond)
+	frame(61 * time.Millisecond)
 	mid := s.indicatorX.value(gtx.Now)
 	if mid != target/2 {
-		t.Fatalf("indicator at 90 ms: %.1f px, expected %.1f px", mid, target/2)
+		t.Fatalf("indicator at 60 ms: %.1f px, expected %.1f px", mid, target/2)
 	}
-	if fade := s.pageFade.value(gtx.Now); fade < 0.40 || fade > 0.42 {
-		t.Fatalf("page opacity at 90 ms: %.3f", fade)
+	if fade := s.pageFade.value(gtx.Now); fade < 0.33 || fade > 0.34 {
+		t.Fatalf("page opacity at 60 ms: %.3f", fade)
 	}
-	t.Logf("indicator midpoint %.1f / %.1f px at 90 ms, page fade %.3f", mid, target, s.pageFade.value(gtx.Now))
+	t.Logf("indicator midpoint %.1f / %.1f px at 60 ms, page fade %.3f", mid, target, s.pageFade.value(gtx.Now))
 	s.selectTab(1)
-	frame(91 * time.Millisecond)
+	frame(61 * time.Millisecond)
 	if s.indicatorX.value(gtx.Now) != mid {
 		t.Fatal("rapid tab switch must start at the current indicator position")
 	}
-	frame(311 * time.Millisecond)
+	frame(241 * time.Millisecond)
 	if s.indicatorX.value(gtx.Now) != s.indicatorX.target || s.pageFade.value(gtx.Now) != 1 {
 		t.Fatal("transition must finish at the destination")
 	}
 	s.motion.enabled = false
 	s.selectTab(4)
-	frame(312 * time.Millisecond)
+	frame(242 * time.Millisecond)
 	if s.indicatorX.value(gtx.Now) != s.indicatorX.target || s.pageFade.value(gtx.Now) != 1 {
 		t.Fatal("disabled animations must finish immediately")
 	}
