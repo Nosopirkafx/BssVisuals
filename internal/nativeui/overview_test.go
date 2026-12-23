@@ -28,7 +28,7 @@ func TestOverviewLayout(t *testing.T) {
 				gtx.Constraints.Max.X = int(float32(width-60) * 0.58)
 				t.Logf("Quick: %v, Update: %v", s.quickAccess(gtx, false).Size, s.updateLog(gtx, false).Size)
 				gtx.Constraints.Max.X = int(float32(width-60) * 0.42)
-				t.Logf("Setup: %v, Discord: %v", s.currentSetup(gtx).Size, s.discordCard(gtx).Size)
+				t.Logf("Setup: %v, Discord: %v", s.currentSetup(gtx).Size, s.discordCard(gtx, false).Size)
 				t.Fatalf("Overview does not fit the default height: %v", dims.Size)
 			}
 		}
@@ -116,5 +116,24 @@ func TestHUDPreviewAnimation(t *testing.T) {
 	frame(182 * time.Millisecond)
 	if got := s.overviewUI.hudMotion.value(gtx.Now); got != 1 {
 		t.Fatalf("disabled motion must snap, got %v", got)
+	}
+}
+
+func TestDiscordJoinButton(t *testing.T) {
+	s := newShell(nil)
+	calls := 0
+	s.overviewUI.info.OpenDiscord = func() bool {
+		calls++
+		return calls > 1
+	}
+	s.overviewUI.discordJoin.Click()
+	s.update(layout.Context{})
+	if calls != 1 || !s.overviewUI.discordOpenFailed {
+		t.Fatal("Discord action did not report failure")
+	}
+	s.overviewUI.discordJoin.Click()
+	s.update(layout.Context{})
+	if calls != 2 || s.overviewUI.discordOpenFailed {
+		t.Fatal("Discord action did not retry")
 	}
 }

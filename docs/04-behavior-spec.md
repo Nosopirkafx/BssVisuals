@@ -65,7 +65,8 @@ foreground. Это ожидаемо: видимость привязана к ф
   - `Update Log` — три локальные карточки о Native UI, HUD customization и Crafting
     Calculator, с переключением стрелками в обе стороны.
   - `BSS Visuals on Discord` — баннер сообщества с пользовательской иллюстрацией
-    (`internal/nativeui/discord-banner.webp`) и будущей кнопкой `Join Discord`.
+    (`internal/nativeui/discord-banner.webp`) и кнопкой `Join Discord`, открывающей
+    ссылку `https://discord.gg/ZNEF4YnMJy` в браузере по умолчанию.
   Свернуть и закрыть окно можно кнопками в шапке; переместить — через логотип или
   свободное место в шапке. Повторное нажатие `Native UI (Beta)` использует уже
   открытое окно. Закрытие окна оставляет WebUI и приложение работающими.

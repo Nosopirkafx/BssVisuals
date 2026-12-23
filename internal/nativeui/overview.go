@@ -39,6 +39,7 @@ type OverviewInfo struct {
 	InventorySaved   func() time.Time
 	UsageCounts      func() map[string]uint64
 	RecordFeatureUse func(string) error
+	OpenDiscord      func() bool
 }
 
 type overviewShortcut struct {
@@ -63,6 +64,8 @@ type overviewState struct {
 	hudPreview                            bool
 	hudMotion                             tween
 	hudSwitch, previousUpdate, nextUpdate widget.Clickable
+	discordJoin                           widget.Clickable
+	discordOpenFailed                     bool
 	leftArrow                             *widget.Icon
 	banner                                widget.Image
 	lastRefresh, inventorySaved           time.Time
@@ -106,6 +109,9 @@ func (s *shell) updateOverview(gtx layout.Context) {
 	if o.nextUpdate.Clicked(gtx) {
 		o.updateIndex = (o.updateIndex + 1) % len(o.updates)
 	}
+	if o.discordJoin.Clicked(gtx) && o.info.OpenDiscord != nil {
+		o.discordOpenFailed = !o.info.OpenDiscord()
+	}
 }
 
 func (s *shell) recordFeatureUse(id string) {
@@ -143,7 +149,7 @@ func (s *shell) overview(gtx layout.Context, interactive bool) layout.Dimensions
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Gap: gtx.Dp(12)}.Layout(gtx,
 				layout.Flexed(0.58, func(gtx layout.Context) layout.Dimensions { return s.updateLog(gtx, interactive) }),
-				layout.Flexed(0.42, s.discordCard),
+				layout.Flexed(0.42, func(gtx layout.Context) layout.Dimensions { return s.discordCard(gtx, interactive) }),
 			)
 		}),
 	)
@@ -348,14 +354,15 @@ func (s *shell) updateLog(gtx layout.Context, interactive bool) layout.Dimension
 	})
 }
 
-func (s *shell) discordCard(gtx layout.Context) layout.Dimensions {
+func (s *shell) discordCard(gtx layout.Context, interactive bool) layout.Dimensions {
+	o := &s.overviewUI
 	size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(146))
 	gtx.Constraints = layout.Exact(size)
 	bounds := clip.UniformRRect(image.Rectangle{Max: size}, gtx.Dp(12)).Push(gtx.Ops)
 	defer bounds.Pop()
 	paint.Fill(gtx.Ops, rgb(0x24204b))
-	if s.overviewUI.banner.Src.Size().X > 0 {
-		s.overviewUI.banner.Layout(gtx)
+	if o.banner.Src.Size().X > 0 {
+		o.banner.Layout(gtx)
 	}
 	layout.UniformInset(16).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Max.X = int(float32(gtx.Constraints.Max.X) * 0.66)
@@ -365,19 +372,34 @@ func (s *shell) discordCard(gtx layout.Context) layout.Dimensions {
 				return s.label(gtx, "BSS Visuals on Discord", 16, font.Bold, black.text)
 			}), gap(6),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return s.label(gtx, "Share setups and follow development.", 12, font.Normal, rgb(0xe4e5ff))
+				description := "Share setups and follow development."
+				if o.discordOpenFailed {
+					description = "Could not open Discord. Try again."
+				}
+				return s.label(gtx, description, 12, font.Normal, rgb(0xe4e5ff))
 			}), gap(10),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				semantic.EnabledOp(false).Add(gtx.Ops)
 				gtx.Constraints.Min.X = 0
-				return layout.Background{}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					fillRounded(gtx, gtx.Constraints.Min, 6, rgb(0xe3e5ff))
-					return layout.Dimensions{Size: gtx.Constraints.Min}
-				}, func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Top: 7, Bottom: 7, Left: 11, Right: 11}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						return s.label(gtx, "Join Discord · Soon", 12, font.SemiBold, rgb(0x343867))
+				draw := func(gtx layout.Context) layout.Dimensions {
+					semantic.Button.Add(gtx.Ops)
+					return layout.Background{}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						bg := rgb(0xe3e5ff)
+						if interactive && o.discordJoin.Hovered() {
+							bg = rgb(0xd0d5ff)
+						}
+						fillRounded(gtx, gtx.Constraints.Min, 6, bg)
+						return layout.Dimensions{Size: gtx.Constraints.Min}
+					}, func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Top: 7, Bottom: 7, Left: 11, Right: 11}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							return s.label(gtx, "Join Discord", 12, font.SemiBold, rgb(0x343867))
+						})
 					})
-				})
+				}
+				if interactive && o.info.OpenDiscord != nil {
+					return o.discordJoin.Layout(gtx, draw)
+				}
+				semantic.EnabledOp(false).Add(gtx.Ops)
+				return draw(gtx)
 			}),
 		)
 	})

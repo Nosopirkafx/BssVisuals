@@ -124,6 +124,9 @@ func run() {
 			InventorySaved:   settings.InventorySavedAt,
 			UsageCounts:      settings.UsageCounts,
 			RecordFeatureUse: settings.RecordFeatureUse,
+			OpenDiscord: func() bool {
+				return winapi.OpenBrowser("https://discord.gg/ZNEF4YnMJy")
+			},
 		})
 		settings.SetNativeOpener(nativeWindow.Open)
 		settings.SetInventoryScanner(func(ctx context.Context) (map[string]int64, error) {
