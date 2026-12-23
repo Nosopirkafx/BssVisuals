@@ -33,11 +33,12 @@ import (
 const watermarkRowHeight = 38
 
 type watermarkBlock struct {
-	kind, title      string
-	icon             *widget.Icon
-	selectBlock, add widget.Clickable
-	drag             gesture.Drag
-	startY           float32
+	kind, title        string
+	icon               *widget.Icon
+	selectBlock, add   widget.Clickable
+	drag               gesture.Drag
+	position, presence tween
+	drawnY             float32
 }
 
 type libraryControl struct {
@@ -62,11 +63,15 @@ type watermarkEditor struct {
 	blocks                                                         []watermarkBlock
 	visible, glow, add, up, down, remove, library, upload, refresh widget.Clickable
 	visibleMotion, glowMotion                                      tween
+	pickerMotion                                                   tween
+	rowsInitialized                                                bool
 	text                                                           widget.Editor
 	textDirty                                                      bool
 	textDue                                                        time.Time
 	libraryRefresh                                                 time.Time
 	dragTarget                                                     int
+	dragKind                                                       string
+	dragOrigin, dragPointer, dragY                                 float32
 	lastSticker                                                    string
 	sticker                                                        widget.Image
 	images                                                         []*libraryControl
@@ -99,6 +104,10 @@ func (e *watermarkEditor) block(kind string) *watermarkBlock {
 func (e *watermarkEditor) sync() {
 	if e.connection.Read != nil {
 		state := e.connection.Read()
+		if e.dragKind != "" && !slices.Equal(state.Blocks, e.state.Blocks) {
+			e.dragKind = ""
+			e.dragTarget = -1
+		}
 		if !e.textDirty && e.text.Text() != state.Text {
 			e.text.SetText(state.Text)
 		}
@@ -168,6 +177,32 @@ func (e *watermarkEditor) move(from, to int) {
 	if e.change(map[string]any{"blocks": blocks}) {
 		e.selected = kind
 	}
+}
+
+func (e *watermarkEditor) finishDrag(gtx layout.Context, commit bool) {
+	if e.dragKind == "" {
+		return
+	}
+	b := e.block(e.dragKind)
+	if b != nil {
+		// При отпускании анимация продолжается от положения под курсором.
+		b.position.set(gtx, e.dragY, 0, "Linear")
+		if commit {
+			e.move(slices.Index(e.state.Blocks, e.dragKind), e.dragTarget)
+		}
+	}
+	e.dragKind = ""
+	e.dragTarget = -1
+}
+
+func (e *watermarkEditor) previewOrder() []string {
+	order := e.state.Blocks
+	from := slices.Index(order, e.dragKind)
+	if from < 0 || e.dragTarget < 0 || e.dragTarget >= len(order) || from == e.dragTarget {
+		return order
+	}
+	order = slices.Delete(slices.Clone(order), from, from+1)
+	return slices.Insert(order, e.dragTarget, e.dragKind)
 }
 
 func (e *watermarkEditor) saveText() {
@@ -301,7 +336,9 @@ func (s *shell) updateWatermark(gtx layout.Context) {
 		e.change(map[string]any{"glow": !e.state.Glow})
 	}
 	if e.add.Clicked(gtx) {
-		e.picker = !e.picker
+		if len(e.state.Blocks) < len(e.blocks) {
+			e.picker = !e.picker
+		}
 	}
 	for i := range e.blocks {
 		b := &e.blocks[i]
@@ -331,16 +368,27 @@ func (s *shell) updateWatermark(gtx layout.Context) {
 			}
 			switch ev.Kind {
 			case pointer.Press:
-				b.startY = ev.Position.Y
+				e.picker = false
+				e.dragKind = b.kind
+				e.dragOrigin = b.drawnY
+				e.dragY = b.drawnY
+				e.dragPointer = ev.Position.Y
 				e.selected = b.kind
 				e.dragTarget = from
 			case pointer.Drag:
-				e.dragTarget = max(0, min(len(e.state.Blocks)-1, from+int(math.Round(float64((ev.Position.Y-b.startY)/float32(gtx.Dp(watermarkRowHeight)))))))
+				if e.dragKind == b.kind {
+					step := float32(gtx.Dp(watermarkRowHeight))
+					e.dragY = max(0, min(float32(len(e.state.Blocks)-1)*step, e.dragOrigin+ev.Position.Y-e.dragPointer))
+					e.dragTarget = max(0, min(len(e.state.Blocks)-1, int(math.Round(float64(e.dragY/step)))))
+				}
 			case pointer.Release:
-				e.move(from, e.dragTarget)
-				e.dragTarget = -1
+				if e.dragKind == b.kind {
+					e.finishDrag(gtx, true)
+				}
 			case pointer.Cancel:
-				e.dragTarget = -1
+				if e.dragKind == b.kind {
+					e.finishDrag(gtx, false)
+				}
 			}
 		}
 	}

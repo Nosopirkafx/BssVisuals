@@ -22,6 +22,18 @@ import (
 	"gioui.org/widget/material"
 )
 
+const (
+	watermarkBuilderHeight    = unit.Dp(308)
+	watermarkPreviewHeight    = unit.Dp(124)
+	watermarkPropertiesHeight = watermarkBuilderHeight - watermarkPreviewHeight - 12
+)
+
+func (s *shell) watermarkFixedPanel(gtx layout.Context, height unit.Dp, content layout.Widget) layout.Dimensions {
+	gtx.Constraints.Min.Y = gtx.Dp(height)
+	gtx.Constraints.Max.Y = gtx.Constraints.Min.Y
+	return s.panel(gtx, content)
+}
+
 func (s *shell) watermarkPage(gtx layout.Context, interactive bool) layout.Dimensions {
 	if !interactive {
 		gtx = gtx.Disabled()
@@ -32,15 +44,17 @@ func (s *shell) watermarkPage(gtx layout.Context, interactive bool) layout.Dimen
 			return s.label(gtx, "Watermark", 24, font.Bold, black.text)
 		}), gap(14),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return s.panel(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(12)}.Layout(gtx,
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					return s.watermarkFixedPanel(gtx, 52, func(gtx layout.Context) layout.Dimensions {
 						return s.watermarkToggle(gtx, "Show watermark", e.state.Visible, &e.visible, &e.visibleMotion)
-					}), gap(20),
-					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					})
+				}),
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					return s.watermarkFixedPanel(gtx, 52, func(gtx layout.Context) layout.Dimensions {
 						return s.watermarkToggle(gtx, "Glow", e.state.Glow, &e.glow, &e.glowMotion)
-					}))
-			})
+					})
+				}))
 		}), gap(12),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Gap: gtx.Dp(12)}.Layout(gtx,
@@ -111,37 +125,162 @@ func (s *shell) watermarkButton(gtx layout.Context, button *widget.Clickable, la
 
 func (s *shell) watermarkBuilder(gtx layout.Context) layout.Dimensions {
 	e := &s.watermarkUI
-	return s.panel(gtx, func(gtx layout.Context) layout.Dimensions {
-		children := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.cardHeading(gtx, "Builder") }), gap(10)}
-		for i, kind := range e.state.Blocks {
-			b := e.block(kind)
-			if b == nil {
-				continue
-			}
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.watermarkBlockRow(gtx, b, i) }), layout.Rigid(s.rule))
-		}
-		if len(e.state.Blocks) == 0 {
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return s.label(gtx, "No blocks", 13, font.Normal, black.muted)
-			}))
-		}
-		children = append(children, gap(10), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return s.watermarkButton(gtx, &e.add, "+ Add block", len(e.state.Blocks) < len(e.blocks))
-		}))
-		if e.picker {
-			for i := range e.blocks {
-				b := &e.blocks[i]
-				if slices.Contains(e.state.Blocks, b.kind) {
-					continue
+	return s.watermarkFixedPanel(gtx, watermarkBuilderHeight, func(gtx layout.Context) layout.Dimensions {
+		size := gtx.Constraints.Max
+		gtx.Constraints = layout.Exact(size)
+		layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.cardHeading(gtx, "Builder") }), gap(10),
+			layout.Rigid(s.watermarkRows), layout.Flexed(1, layout.Spacer{}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				label := "+ Add block  ▾"
+				if e.picker {
+					label = "+ Add block  ▴"
 				}
-				children = append(children, gap(4), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.watermarkButton(gtx, &b.add, b.title, true) }))
-			}
-		}
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+				return s.watermarkButton(gtx, &e.add, label, len(e.state.Blocks) < len(e.blocks))
+			}))
+		s.watermarkBlockPicker(gtx)
+		return layout.Dimensions{Size: size}
 	})
 }
 
-func (s *shell) watermarkBlockRow(gtx layout.Context, b *watermarkBlock, index int) layout.Dimensions {
+func (s *shell) watermarkRows(gtx layout.Context) layout.Dimensions {
+	e := &s.watermarkUI
+	step := gtx.Dp(watermarkRowHeight)
+	size := image.Pt(gtx.Constraints.Max.X, len(e.blocks)*step)
+	order := e.previewOrder()
+	positionDuration := s.motion.duration(s.motion.indicator)
+	fadeDuration := s.motion.duration(s.motion.page)
+	var floating *watermarkBlock
+	// Сначала исчезающие строки, затем текущие, а захваченная строка поверх всех.
+	for i := range e.blocks {
+		b := &e.blocks[i]
+		if slices.Contains(order, b.kind) || !b.presence.initialized {
+			continue
+		}
+		alpha := b.presence.set(gtx, 0, fadeDuration, s.motion.easing)
+		if alpha > 0 {
+			s.paintWatermarkRow(gtx, b, b.position.value(gtx.Now), alpha, false, false, size.X)
+		}
+	}
+	for index, kind := range order {
+		b := e.block(kind)
+		if b == nil {
+			continue
+		}
+		target := float32(index * step)
+		if !b.presence.initialized || b.presence.target == 0 {
+			if e.rowsInitialized {
+				b.position.set(gtx, max(0, target-float32(gtx.Dp(8))), 0, s.motion.easing)
+				b.presence.set(gtx, 0, 0, s.motion.easing)
+			} else {
+				b.presence.set(gtx, 1, 0, s.motion.easing)
+			}
+		}
+		alpha := b.presence.set(gtx, 1, fadeDuration, s.motion.easing)
+		if e.dragKind == kind {
+			floating = b
+			continue
+		}
+		y := b.position.set(gtx, target, positionDuration, s.motion.easing)
+		b.drawnY = y
+		s.paintWatermarkRow(gtx, b, y, alpha, false, e.dragKind == "" && !e.picker, size.X)
+	}
+	e.rowsInitialized = true
+	if floating != nil {
+		s.paintWatermarkRow(gtx, floating, e.dragY, 1, true, false, size.X)
+		// Оставляем область gesture в исходных координатах на всё время захвата,
+		// поэтому Position остаётся стабильной при движении нарисованной строки.
+		if gtx.Source.Enabled() {
+			offset := op.Offset(image.Pt(0, int(e.dragOrigin+.5))).Push(gtx.Ops)
+			area := clip.Rect{Max: image.Pt(gtx.Dp(24), step-1)}.Push(gtx.Ops)
+			floating.drag.Add(gtx.Ops)
+			pointer.CursorGrabbing.Add(gtx.Ops)
+			area.Pop()
+			offset.Pop()
+			area = clip.Rect(image.Rect(0, int(e.dragY+.5), size.X, int(e.dragY+.5)+step-1)).Push(gtx.Ops)
+			pointer.CursorGrabbing.Add(gtx.Ops)
+			area.Pop()
+		}
+	} else if len(order) == 0 {
+		s.label(gtx, "No blocks", 13, font.Normal, black.muted)
+	}
+	return layout.Dimensions{Size: size}
+}
+
+func (s *shell) paintWatermarkRow(gtx layout.Context, b *watermarkBlock, y, alpha float32, held, interactive bool, width int) {
+	if alpha <= 0 {
+		return
+	}
+	offset := op.Offset(image.Pt(0, int(y+.5))).Push(gtx.Ops)
+	defer offset.Pop()
+	opacity := paint.PushOpacity(gtx.Ops, alpha)
+	defer opacity.Pop()
+	if !interactive {
+		gtx = gtx.Disabled()
+	}
+	gtx.Constraints = layout.Exact(image.Pt(width, gtx.Dp(watermarkRowHeight)-1))
+	s.watermarkBlockRow(gtx, b, held)
+	if !held {
+		line := image.Rect(0, gtx.Constraints.Max.Y, width, gtx.Constraints.Max.Y+1)
+		paint.FillShape(gtx.Ops, black.divider, clip.Rect(line).Op())
+	}
+}
+
+func (s *shell) watermarkBlockPicker(gtx layout.Context) {
+	e := &s.watermarkUI
+	var missing []*watermarkBlock
+	for i := range e.blocks {
+		b := &e.blocks[i]
+		if !slices.Contains(e.state.Blocks, b.kind) {
+			missing = append(missing, b)
+		}
+	}
+	target := float32(0)
+	if e.picker && len(missing) > 0 {
+		target = 1
+	}
+	progress := e.pickerMotion.set(gtx, target, s.motion.duration(s.motion.hover), s.motion.easing)
+	if progress <= 0 || len(missing) == 0 {
+		return
+	}
+	rowHeight := gtx.Dp(31)
+	width := gtx.Constraints.Max.X
+	height := len(missing)*rowHeight + gtx.Dp(8)
+	y := gtx.Constraints.Max.Y - gtx.Dp(36) - height + int((1-progress)*float32(gtx.Dp(8)))
+	offset := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
+	defer offset.Pop()
+	opacity := paint.PushOpacity(gtx.Ops, progress)
+	defer opacity.Pop()
+	fillRounded(gtx, image.Pt(width, height), 6, rgb(0x565656))
+	paint.FillShape(gtx.Ops, black.raised, clip.UniformRRect(image.Rect(1, 1, width-1, height-1), gtx.Dp(5)).Op(gtx.Ops))
+	for i, b := range missing {
+		rowOffset := op.Offset(image.Pt(gtx.Dp(4), gtx.Dp(4)+i*rowHeight)).Push(gtx.Ops)
+		row := gtx
+		row.Constraints = layout.Exact(image.Pt(width-gtx.Dp(8), rowHeight))
+		if !e.picker {
+			row = row.Disabled()
+		}
+		b.add.Layout(row, func(gtx layout.Context) layout.Dimensions {
+			if b.add.Hovered() || b.add.Pressed() {
+				fillRounded(gtx, gtx.Constraints.Min, 4, black.hover)
+			}
+			return layout.Inset{Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return fixedIcon(gtx, b.icon, 16, rgb(0xe4c376)) }), gap(8),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						gtx.Constraints.Min.Y = gtx.Dp(31)
+						return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							gtx.Constraints.Min.Y = 0
+							return s.label(gtx, b.title, 12, font.Medium, black.text)
+						})
+					}))
+			})
+		})
+		rowOffset.Pop()
+	}
+}
+
+func (s *shell) watermarkBlockRow(gtx layout.Context, b *watermarkBlock, held bool) layout.Dimensions {
 	e := &s.watermarkUI
 	gtx.Constraints.Min.Y = gtx.Dp(watermarkRowHeight - 1)
 	gtx.Constraints.Max.Y = gtx.Constraints.Min.Y
@@ -149,10 +288,12 @@ func (s *shell) watermarkBlockRow(gtx layout.Context, b *watermarkBlock, index i
 	if e.selected == b.kind || b.selectBlock.Hovered() {
 		bg = black.hover
 	}
-	if e.dragTarget == index {
-		bg = rgb(0x4c4230)
+	if held {
+		fillRounded(gtx, gtx.Constraints.Min, 6, rgb(0xc9a65a))
+		paint.FillShape(gtx.Ops, rgb(0x383128), clip.UniformRRect(image.Rectangle{Max: gtx.Constraints.Min}.Inset(1), gtx.Dp(5)).Op(gtx.Ops))
+	} else {
+		fillRounded(gtx, gtx.Constraints.Min, 5, bg)
 	}
-	fillRounded(gtx, gtx.Constraints.Min, 5, bg)
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			size := image.Pt(gtx.Dp(24), gtx.Dp(watermarkRowHeight-1))
@@ -201,7 +342,7 @@ func (s *shell) watermarkBlockRow(gtx layout.Context, b *watermarkBlock, index i
 
 func (s *shell) watermarkProperties(gtx layout.Context) layout.Dimensions {
 	e := &s.watermarkUI
-	return s.panel(gtx, func(gtx layout.Context) layout.Dimensions {
+	return s.watermarkFixedPanel(gtx, watermarkPropertiesHeight, func(gtx layout.Context) layout.Dimensions {
 		children := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.cardHeading(gtx, "Properties") }), gap(10)}
 		b := e.block(e.selected)
 		if b == nil {
@@ -225,7 +366,7 @@ func (s *shell) watermarkProperties(gtx layout.Context) layout.Dimensions {
 			}), gap(12))
 		}
 		index := slices.Index(e.state.Blocks, b.kind)
-		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		children = append(children, layout.Flexed(1, layout.Spacer{}.Layout), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.watermarkButton(gtx, &e.up, "↑", index > 0) }), gap(6),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -301,11 +442,11 @@ func (s *shell) watermarkLibraryPanel(gtx layout.Context) layout.Dimensions {
 
 func (s *shell) watermarkPreview(gtx layout.Context) layout.Dimensions {
 	e := &s.watermarkUI
-	return s.panel(gtx, func(gtx layout.Context) layout.Dimensions {
+	return s.watermarkFixedPanel(gtx, watermarkPreviewHeight, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.cardHeading(gtx, "Preview") }), gap(10),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, gtx.Dp(82)))
+				gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, max(0, gtx.Constraints.Max.Y)))
 				fillRounded(gtx, gtx.Constraints.Min, 6, black.background)
 				return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					if !e.state.Visible {

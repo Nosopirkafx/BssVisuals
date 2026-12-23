@@ -2,6 +2,7 @@ package nativeui
 
 import (
 	"encoding/base64"
+	"fmt"
 	"image"
 	"os"
 	"path/filepath"
@@ -75,7 +76,14 @@ func TestWatermarkBuilderSharedSettings(t *testing.T) {
 	// Модальный picker может ждать пользователя сколько угодно, но update
 	// обязан вернуть управление и принять события других вкладок.
 	allowChoice := make(chan struct{})
-	e.chooseFile = func() (string, error) { <-allowChoice; return path, nil }
+	e.chooseFile = func() (string, error) {
+		select {
+		case <-allowChoice:
+			return path, nil
+		case <-time.After(2 * time.Second):
+			return "", fmt.Errorf("test dialog was blocked")
+		}
+	}
 	invalidated := make(chan struct{}, 1)
 	e.invalidate = func() { invalidated <- struct{}{} }
 	e.upload.Click()
@@ -124,11 +132,39 @@ func TestWatermarkBuilderSharedSettings(t *testing.T) {
 	frame()
 	router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(244, 303)})
 	frame()
+	if e.dragKind != "image" || e.dragTarget != 1 || e.dragY != 38 {
+		t.Fatalf("drag visual: %s target=%d y=%v", e.dragKind, e.dragTarget, e.dragY)
+	}
+	// При движении над уже переставленной строкой координатная система жеста
+	// остаётся прежней, включая смену направления.
+	router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(244, 275)})
+	frame()
+	if e.dragTarget != 0 || e.dragY != 10 {
+		t.Fatalf("drag reversal: target=%d y=%v", e.dragTarget, e.dragY)
+	}
+	router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(244, 303)})
+	frame()
 	router.Queue(pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: f32.Pt(244, 303)})
 	frame()
 	if !slices.Equal(session.Watermark().Blocks, []string{"text", "image"}) {
 		t.Fatalf("drag did not reorder: %v", session.Watermark().Blocks)
 	}
+	click := func(x, y float32) {
+		router.Queue(pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(x, y)})
+		frame()
+		router.Queue(pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: f32.Pt(x, y)})
+		frame()
+	}
+	click(400, 474)
+	if !e.picker {
+		t.Fatal("Add block dropdown did not open")
+	}
+	click(300, 435)
+	if !slices.Equal(session.Watermark().Blocks, []string{"text", "image", "clock"}) || e.picker {
+		t.Fatal("dropdown option did not add block and close")
+	}
+	e.remove.Click()
+	frame()
 	select {
 	case <-updates:
 	default:
@@ -143,5 +179,58 @@ func TestWatermarkBuilderSharedSettings(t *testing.T) {
 	got := reopened.Watermark()
 	if got.Text != "Native test" || !got.Glow || !got.Visible || !slices.Equal(got.Blocks, []string{"text", "image"}) {
 		t.Fatalf("reopened state: %+v", got)
+	}
+}
+
+func TestWatermarkCardsAndRowMotion(t *testing.T) {
+	s := newShell(nil)
+	e := &s.watermarkUI
+	e.state.Blocks = []string{"image", "text", "session", "clock"}
+	s.motion.easing = "Linear"
+	var ops op.Ops
+	start := time.Unix(100, 0)
+	gtx := layout.Context{Ops: &ops, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Now: start, Constraints: layout.Constraints{Max: image.Pt(380, 1000)}}
+	frame := func(at time.Duration) { ops.Reset(); gtx.Now = start.Add(at); s.watermarkBuilder(gtx) }
+	frame(0)
+	e.dragKind = "image"
+	e.dragTarget = 2
+	e.dragY = 76
+	frame(time.Millisecond)
+	frame(61 * time.Millisecond)
+	if y := e.block("text").drawnY; y != 19 {
+		t.Fatalf("neighbor midpoint y=%v want 19", y)
+	}
+	if y := e.block("session").drawnY; y != 57 {
+		t.Fatalf("second neighbor midpoint y=%v want 57", y)
+	}
+	if !slices.Equal(e.state.Blocks, []string{"image", "text", "session", "clock"}) {
+		t.Fatal("drag preview changes persisted order before release")
+	}
+	e.dragKind = ""
+	e.dragTarget = -1
+	e.state.Blocks = []string{"text", "session", "image"}
+	frame(121 * time.Millisecond)
+	frame(211 * time.Millisecond)
+	if alpha := e.block("clock").presence.value(gtx.Now); alpha != .5 {
+		t.Fatalf("remove opacity=%v want .5", alpha)
+	}
+	frame(301 * time.Millisecond)
+	e.state.Blocks = append(e.state.Blocks, "clock")
+	frame(302 * time.Millisecond)
+	frame(392 * time.Millisecond)
+	if alpha := e.block("clock").presence.value(gtx.Now); alpha != .5 {
+		t.Fatalf("add opacity=%v want .5", alpha)
+	}
+	for _, kind := range []string{"image", "text", "session", "clock", ""} {
+		e.selected = kind
+		for _, card := range []struct {
+			want   int
+			layout layout.Widget
+		}{{308, s.watermarkBuilder}, {124, s.watermarkPreview}, {172, s.watermarkProperties}} {
+			ops.Reset()
+			if got := card.layout(gtx).Size.Y; got != card.want {
+				t.Fatalf("%q height=%d want %d", kind, got, card.want)
+			}
+		}
 	}
 }
