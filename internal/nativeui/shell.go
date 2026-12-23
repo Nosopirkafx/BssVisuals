@@ -10,6 +10,7 @@ import (
 	"gioui.org/io/semantic"
 	"gioui.org/io/system"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/text"
@@ -46,22 +47,29 @@ type tab struct {
 	name  string
 	icon  *widget.Icon
 	click widget.Clickable
+	hover tween
 }
 
 type shell struct {
-	theme     *material.Theme
-	logo      widget.Image
-	tabs      []tab
-	selected  int
-	minimize  widget.Clickable
-	close     widget.Clickable
-	shortcuts [3]widget.Clickable
-	avatar    *widget.Icon
-	minus     *widget.Icon
-	cross     *widget.Icon
-	arrow     *widget.Icon
-	scroll    layout.List
-	navWeight font.Weight
+	theme                      *material.Theme
+	logo                       widget.Image
+	tabs                       []tab
+	selected                   int
+	minimize                   widget.Clickable
+	close                      widget.Clickable
+	shortcuts                  [3]widget.Clickable
+	avatar                     *widget.Icon
+	minus                      *widget.Icon
+	cross                      *widget.Icon
+	arrow                      *widget.Icon
+	scroll                     layout.List
+	navWeight                  font.Weight
+	motion                     motionChoice
+	indicatorX, indicatorWidth tween
+	previous                   int
+	previousOffset             int
+	pageFade                   tween
+	pageChanged                bool
 }
 
 func newIcon(data []byte) *widget.Icon {
@@ -89,6 +97,7 @@ func newShell(logo []byte) *shell {
 		avatar: newIcon(icons.SocialPersonOutline), minus: newIcon(icons.ContentRemove),
 		cross: newIcon(icons.NavigationClose), arrow: newIcon(icons.NavigationChevronRight),
 		scroll: layout.List{Axis: layout.Vertical},
+		motion: defaultMotionChoice(),
 	}
 	s.setFont(defaultFontChoice())
 	if img, err := webp.Decode(bytes.NewReader(logo)); err == nil {
@@ -104,6 +113,9 @@ func (s *shell) setFont(choice fontChoice) {
 
 func (s *shell) selectTab(index int) {
 	if s.selected != index {
+		s.previous = s.selected
+		s.previousOffset = s.scroll.Position.Offset
+		s.pageChanged = true
 		s.selected = index
 		s.scroll.Position = layout.Position{}
 	}
@@ -134,9 +146,7 @@ func (s *shell) layout(gtx layout.Context) layout.Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(s.header),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			return s.scroll.Layout(gtx, 1, func(gtx layout.Context, _ int) layout.Dimensions {
-				return layout.Inset{Top: 22, Bottom: 24, Left: 24, Right: 24}.Layout(gtx, s.page)
-			})
+			return s.animatedPage(gtx)
 		}),
 	)
 }
@@ -177,11 +187,7 @@ func (s *shell) header(gtx layout.Context) layout.Dimensions {
 	return layout.Inset{Left: 16, Right: 10, Top: 7, Bottom: 7}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.Y = 0
 		children := []layout.FlexChild{layout.Rigid(s.brand), gap(14), layout.Rigid(s.headerDivider), gap(10)}
-		for i := range s.tabs {
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return s.navItem(gtx, i)
-			}), gap(3))
-		}
+		children = append(children, layout.Rigid(s.navigation), gap(3))
 		children = append(children,
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				return moveArea(gtx, gtx.Constraints.Min.X, gtx.Dp(headerHeight-14))
@@ -230,35 +236,104 @@ func (s *shell) headerDivider(gtx layout.Context) layout.Dimensions {
 	return layout.Dimensions{Size: size}
 }
 
-func (s *shell) navItem(gtx layout.Context, index int) layout.Dimensions {
+func (s *shell) navContent(gtx layout.Context, index int, fg color.NRGBA) layout.Dimensions {
 	tab := &s.tabs[index]
-	fg, bg := black.text, black.chrome
-	if tab.click.Hovered() || tab.click.Pressed() {
-		bg = black.hover
+	return layout.Inset{Top: navPaddingY, Bottom: navPaddingY, Left: 11, Right: 11}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return fixedIcon(gtx, tab.icon, navIconSize, fg)
+			}), gap(6),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return s.label(gtx, tab.name, navTextSize, s.navWeight, fg)
+			}),
+		)
+	})
+}
+
+// Плашка рисуется между фоном наведения и текстом навигации.
+// Тёмный текст ограничен её текущими границами во время движения.
+func (s *shell) navigation(gtx layout.Context) layout.Dimensions {
+	type item struct {
+		rect   image.Rectangle
+		normal op.CallOp
 	}
-	if index == s.selected {
-		fg, bg = black.onAccent, black.accent
+	items := make([]item, len(s.tabs))
+	var size image.Point
+	for i := range s.tabs {
+		record := op.Record(gtx.Ops)
+		dims := s.navContent(gtx, i, black.text)
+		call := record.Stop()
+		if i > 0 {
+			size.X += gtx.Dp(3)
+		}
+		items[i] = item{rect: image.Rectangle{Min: image.Pt(size.X, 0), Max: image.Pt(size.X+dims.Size.X, dims.Size.Y)}, normal: call}
+		size.X += dims.Size.X
+		size.Y = max(size.Y, dims.Size.Y)
 	}
-	return tab.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		semantic.Button.Add(gtx.Ops)
-		return layout.Background{}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			fillRounded(gtx, gtx.Constraints.Min, 7, bg)
+	for i, item := range items {
+		tab := &s.tabs[i]
+		target := float32(0)
+		if tab.click.Hovered() || tab.click.Pressed() {
+			target = 1
+		}
+		progress := tab.hover.set(gtx, target, s.motion.duration(s.motion.hover), s.motion.easing)
+		if progress > 0 {
+			paint.FillShape(gtx.Ops, blendColor(black.chrome, black.hover, progress), clip.UniformRRect(item.rect, gtx.Dp(7)).Op(gtx.Ops))
+		}
+	}
+	target := items[s.selected].rect
+	x := s.indicatorX.set(gtx, float32(target.Min.X), s.motion.duration(s.motion.indicator), s.motion.easing)
+	width := s.indicatorWidth.set(gtx, float32(target.Dx()), s.motion.duration(s.motion.indicator), s.motion.easing)
+	pill := image.Rect(int(x+0.5), 0, int(x+width+0.5), target.Dy())
+	paint.FillShape(gtx.Ops, black.accent, clip.UniformRRect(pill, gtx.Dp(7)).Op(gtx.Ops))
+	for i, item := range items {
+		tab := &s.tabs[i]
+		offset := op.Offset(item.rect.Min).Push(gtx.Ops)
+		tab.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			semantic.Button.Add(gtx.Ops)
+			item.normal.Add(gtx.Ops)
 			if gtx.Focused(&tab.click) {
-				focusOutline(gtx, gtx.Constraints.Min, 7, fg)
+				focusOutline(gtx, item.rect.Size(), 7, black.muted)
 			}
-			return layout.Dimensions{Size: gtx.Constraints.Min}
-		}, func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: navPaddingY, Bottom: navPaddingY, Left: 11, Right: 11}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return fixedIcon(gtx, tab.icon, navIconSize, fg)
-					}), gap(6),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return s.label(gtx, tab.name, navTextSize, s.navWeight, fg)
-					}),
-				)
-			})
+			return layout.Dimensions{Size: item.rect.Size()}
 		})
+		offset.Pop()
+	}
+	pillClip := clip.UniformRRect(pill, gtx.Dp(7)).Push(gtx.Ops)
+	for i, item := range items {
+		if item.rect.Overlaps(pill) {
+			offset := op.Offset(item.rect.Min).Push(gtx.Ops)
+			s.navContent(gtx, i, black.onAccent)
+			offset.Pop()
+		}
+	}
+	pillClip.Pop()
+	return layout.Dimensions{Size: size}
+}
+
+func (s *shell) animatedPage(gtx layout.Context) layout.Dimensions {
+	if s.pageChanged {
+		s.pageFade = tween{initialized: true}
+		s.pageChanged = false
+	}
+	progress := s.pageFade.set(gtx, 1, s.motion.duration(s.motion.page), s.motion.easing)
+	viewport := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)
+	defer viewport.Pop()
+	if progress < 1 {
+		old := gtx.Disabled()
+		old.Constraints.Min = image.Point{}
+		old.Constraints.Max.Y += max(0, s.previousOffset)
+		offset := op.Offset(image.Pt(0, -s.previousOffset)).Push(gtx.Ops)
+		layout.Inset{Top: 22, Bottom: 24, Left: 24, Right: 24}.Layout(old, func(gtx layout.Context) layout.Dimensions {
+			return s.pageFor(gtx, s.previous, false)
+		})
+		offset.Pop()
+		layer := paint.PushOpacity(gtx.Ops, progress)
+		defer layer.Pop()
+		paint.FillShape(gtx.Ops, black.background, clip.Rect{Max: gtx.Constraints.Max}.Op())
+	}
+	return s.scroll.Layout(gtx, 1, func(gtx layout.Context, _ int) layout.Dimensions {
+		return layout.Inset{Top: 22, Bottom: 24, Left: 24, Right: 24}.Layout(gtx, s.page)
 	})
 }
 

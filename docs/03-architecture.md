@@ -304,7 +304,7 @@ Buff:   x = client.X + buffPosition.X * client.W / 1919
 | Main | `app.Main()`, платформенный цикл Gio |
 | `run` goroutine | splash, поиск/фокус Roblox, запуск горутин и ожидание выхода |
 | Native UI goroutine | цикл событий основного окна Gio, запускается по `POST /api/native/open` |
-| Debug Panel goroutine | выбор шрифта для основного окна Gio; передача состояния под mutex и запрос перерисовки через `Invalidate()` |
+| Debug Panel goroutine | выбор шрифта и параметров анимаций для основного окна Gio; передача состояния под mutex и запрос перерисовки через `Invalidate()` |
 | HUD goroutine | COM STA, WebView2, `w.Run()`, message loop |
 | HUD track goroutine | позиция, фокус, click-through, уведомления Windows |
 | Buff detection loop | снимок верхней части окна раз в 200 мс, анализ и таймеры |

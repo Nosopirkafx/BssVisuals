@@ -89,7 +89,7 @@ func TestNavigationFitsMinWidth(t *testing.T) {
 			// Полная ширина неподвижных элементов шапки с отступами и разделителями.
 			width := s.brand(gtx).Size.X + s.profile(gtx).Size.X + 26 + 14 + 10 + 2 + 6 + 12 + 6 + 2*34
 			for i := range s.tabs {
-				dims := s.navItem(gtx, i)
+				dims := s.navContent(gtx, i, black.text)
 				width += dims.Size.X + 3
 				if dims.Size.Y < int(navIconSize+2*navPaddingY) || dims.Size.Y > int(headerHeight)-14 {
 					t.Fatalf("%s %s tab height = %d", family.name, weight.name, dims.Size.Y)

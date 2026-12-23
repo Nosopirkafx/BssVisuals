@@ -23,10 +23,11 @@ type Window struct {
 	paired     bool
 	logo       []byte
 	choice     fontChoice
+	motion     motionChoice
 }
 
 func NewWindow(logo []byte) *Window {
-	return &Window{logo: logo, choice: defaultFontChoice()}
+	return &Window{logo: logo, choice: defaultFontChoice(), motion: defaultMotionChoice()}
 }
 
 func (w *Window) Open() {
@@ -83,8 +84,10 @@ func (w *Window) run(window *app.Window) {
 			gtx := app.NewContext(&ops, event)
 			w.mu.Lock()
 			choice := w.choice
+			motion := w.motion
 			w.mu.Unlock()
 			ui.setFont(choice)
+			ui.motion = motion
 			action := ui.update(gtx)
 			ui.layout(gtx)
 			event.Frame(&ops)
@@ -114,9 +117,9 @@ func (w *Window) runTester(window *app.Window) {
 		w.tester = nil
 		w.mu.Unlock()
 	}()
-	window.Option(app.Title("BSS Visuals · Debug Panel"), app.Size(360, 430), app.MinSize(340, 400))
+	window.Option(app.Title("BSS Visuals · Debug Panel"), app.Size(380, 780), app.MinSize(340, 400))
 	w.mu.Lock()
-	debug := newDebugPanel(w.choice)
+	debug := newDebugPanel(w.choice, w.motion)
 	w.mu.Unlock()
 	var ops op.Ops
 	for {
@@ -128,11 +131,12 @@ func (w *Window) runTester(window *app.Window) {
 			w.mu.Unlock()
 		case app.FrameEvent:
 			gtx := app.NewContext(&ops, event)
-			choice := debug.layout(gtx)
+			choice, motion := debug.layout(gtx)
 			event.Frame(&ops)
 			w.mu.Lock()
-			changed := choice != w.choice
+			changed := choice != w.choice || motion != w.motion
 			w.choice = choice
+			w.motion = motion
 			main := w.main
 			w.mu.Unlock()
 			if changed && main != nil {

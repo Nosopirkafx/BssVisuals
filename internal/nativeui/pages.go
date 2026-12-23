@@ -31,14 +31,18 @@ var settingFeatures = []feature{
 }
 
 func (s *shell) page(gtx layout.Context) layout.Dimensions {
+	return s.pageFor(gtx, s.selected, true)
+}
+
+func (s *shell) pageFor(gtx layout.Context, index int, interactive bool) layout.Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return s.label(gtx, s.tabs[s.selected].name, 24, font.Bold, black.text)
+			return s.label(gtx, s.tabs[index].name, 24, font.Bold, black.text)
 		}), gap(16),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			switch s.selected {
+			switch index {
 			case 0:
-				return s.overview(gtx)
+				return s.overview(gtx, interactive)
 			case 1:
 				return s.featurePanel(gtx, "HUD", visualFeatures, nil)
 			case 2:
@@ -54,7 +58,13 @@ func (s *shell) page(gtx layout.Context) layout.Dimensions {
 	)
 }
 
-func (s *shell) overview(gtx layout.Context) layout.Dimensions {
+func (s *shell) overview(gtx layout.Context, interactive bool) layout.Dimensions {
+	var shortcuts [3]*widget.Clickable
+	if interactive {
+		for i := range shortcuts {
+			shortcuts[i] = &s.shortcuts[i]
+		}
+	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return s.panel(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -85,15 +95,15 @@ func (s *shell) overview(gtx layout.Context) layout.Dimensions {
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Gap: gtx.Dp(12)}.Layout(gtx,
 				layout.Flexed(0.56, func(gtx layout.Context) layout.Dimensions {
-					return s.featurePanel(gtx, "Visuals", visualFeatures, &s.shortcuts[0])
+					return s.featurePanel(gtx, "Visuals", visualFeatures, shortcuts[0])
 				}),
 				layout.Flexed(0.44, func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return s.featurePanel(gtx, "Tools", toolFeatures, &s.shortcuts[1])
+							return s.featurePanel(gtx, "Tools", toolFeatures, shortcuts[1])
 						}), gap(12),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return s.featurePanel(gtx, "Settings", settingFeatures, &s.shortcuts[2])
+							return s.featurePanel(gtx, "Settings", settingFeatures, shortcuts[2])
 						}),
 					)
 				}),
