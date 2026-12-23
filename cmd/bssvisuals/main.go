@@ -116,9 +116,10 @@ func run() {
 		Target: hwnd, Top: int32(*hudTop), WindowUpdates: hudUpdates,
 		OnReady: func() { close(hudReady) },
 	}
+	var nativeWindow *nativeui.Window
 	if settings != nil {
 		defer settings.Close()
-		nativeWindow := nativeui.NewWindow(hud.Logo())
+		nativeWindow = nativeui.NewWindow(hud.Logo())
 		settings.SetNativeOpener(nativeWindow.Open)
 		settings.SetInventoryScanner(func(ctx context.Context) (map[string]int64, error) {
 			return inventoryscan.Scan(ctx, hwnd, configDir)
@@ -156,6 +157,7 @@ func run() {
 		if !winapi.OpenBrowser(settings.URL()) {
 			fmt.Println("  [webui] open the address in your browser")
 		}
+		nativeWindow.Open()
 	}
 	winapi.FreeConsole.Call()
 	select {

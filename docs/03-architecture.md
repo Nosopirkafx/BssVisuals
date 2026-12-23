@@ -8,7 +8,7 @@ cmd/bssvisuals/main.go
   ├─ splash.Printer                     (баннер, шаги, Ready)
   ├─ roblox.Find / Focus / ClientRect   (WinAPI)
   ├─ webui.Start                        (локальный WebUI + профили)
-  │     └─ nativeui.Window.Open         (интерфейс Gio по запросу)
+  │     └─ nativeui.Window.Open         (интерфейс Gio при запуске и по запросу)
   ├─ winapi.StartTray                   (значок Photon Bee)
   ├─ go indicator.Run(...)              (нативное layered-окно: точка)
   ├─ go hud.Run(...)                    (WebView2: Watermark HUD)
@@ -66,8 +66,9 @@ WebUI хранит текущее состояние и сообщает об и
     если WebUI создал сессию настроек.
 13. `go indicator.Run(...)` и `go hud.Run(...)` создают точку и ватермарку.
 14. `watchRoblox(hwnd)` — горутина, которая каждые 500 мс проверяет `IsWindow`.
-15. Открывается локальная страница настроек; после её запуска консоль
-    отсоединяется. Выход доступен из WebUI, трея или при закрытии Roblox.
+15. Открывается локальная страница настроек, затем вызывается `nativeui.Window.Open`
+    для того же экземпляра окна, который зарегистрирован в WebUI.
+    Консоль отсоединяется. Выход доступен из WebUI, трея или при закрытии Roblox.
 
 Порядок важен: точка запускается до HUD, поэтому появляется раньше, пока WebView2
 инициализируется.
@@ -303,7 +304,7 @@ Buff:   x = client.X + buffPosition.X * client.W / 1919
 |---|---|
 | Main | `app.Main()`, платформенный цикл Gio |
 | `run` goroutine | splash, поиск/фокус Roblox, запуск горутин и ожидание выхода |
-| Native UI goroutine | цикл событий основного окна Gio, запускается по `POST /api/native/open` |
+| Native UI goroutine | цикл событий основного окна Gio, запускается вместе с WebUI или по `POST /api/native/open` |
 | Debug Panel goroutine | выбор шрифта и параметров анимаций для основного окна Gio; передача состояния под mutex и запрос перерисовки через `Invalidate()` |
 | HUD goroutine | COM STA, WebView2, `w.Run()`, message loop |
 | HUD track goroutine | позиция, фокус, click-through, уведомления Windows |
