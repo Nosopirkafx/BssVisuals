@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"time"
 
+	"gioui.org/f32"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -99,9 +100,9 @@ func previewItem(gtx layout.Context, progress float32, draw layout.Widget) layou
 	size := image.Pt(int(float32(dims.Size.X)*progress+.5), int(float32(dims.Size.Y)*progress+.5))
 	region := clip.Rect{Max: size}.Push(gtx.Ops)
 	opacity := paint.PushOpacity(gtx.Ops, progress)
-	offset := op.Offset(image.Pt((size.X-dims.Size.X)/2, (size.Y-dims.Size.Y)/2)).Push(gtx.Ops)
+	scale := op.Affine(f32.Affine2D{}.Scale(f32.Point{}, f32.Pt(progress, progress))).Push(gtx.Ops)
 	call.Add(gtx.Ops)
-	offset.Pop()
+	scale.Pop()
 	opacity.Pop()
 	region.Pop()
 	return layout.Dimensions{Size: size}
