@@ -53,7 +53,7 @@ func TestHUDScaleOpacity(t *testing.T) {
 	if resp := request(http.MethodPut, "/api/watermark", `{"opacity":0,"buffScale":137,"buffOpacity":45,"watermarkPosition":{"custom":true,"x":834,"y":150,"centerX":true}}`); resp.StatusCode != http.StatusOK {
 		t.Fatalf("valid size and opacity rejected: %d", resp.StatusCode)
 	}
-	data, err := os.ReadFile(filepath.Join(configDir, "Current.json"))
+	data, err := os.ReadFile(filepath.Join(configDir, "Current.bssv"))
 	if err != nil {
 		t.Fatal(err)
 	}

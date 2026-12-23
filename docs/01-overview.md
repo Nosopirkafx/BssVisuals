@@ -88,7 +88,8 @@ Buff Panel показывает только выбранные активные
 - WebView2 Runtime нужен для ватермарки; нативная панель баффов и точка не
   зависят от WebView2.
 - Профили находятся в `%APPDATA%\BssVisuals\Profiles`, текущее состояние — в
-  `%APPDATA%\BssVisuals\Current.json`, библиотека — в папке `library`.
+  `%APPDATA%\BssVisuals\Current.bssv`, профили — в `Profiles\*.bssv`,
+  библиотека — в папке `library`.
   Общий инвентарь Crafting Calculator хранится в `CraftingInventory.json`,
   диагностические журналы сканирования — в `CraftingScanLogs` в той же папке.
 - Точные детали поведения — в [04-behavior-spec.md](04-behavior-spec.md), схема

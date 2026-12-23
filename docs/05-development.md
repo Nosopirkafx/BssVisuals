@@ -9,7 +9,7 @@ internal/splash/splash.go              баннер/шаги/Ready
 internal/splash/banner.txt             ASCII BSS
 internal/roblox/roblox.go              Find/Focus/ClientRect/PID
 internal/webui/server.go               локальная страница, API и состояние
-internal/webui/config.go               Current.json, профили и библиотека
+internal/webui/config.go               Current.bssv, профили и библиотека
 internal/webui/settings.js             WebUI и HUD editor
 internal/nativeui/window_windows.go    обнаружение окна Gio и цикл событий
 internal/nativeui/shell.go              тема Black, шапка и навигация Gio

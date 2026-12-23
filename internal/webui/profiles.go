@@ -161,7 +161,7 @@ func readProfileRequest(w http.ResponseWriter, r *http.Request) (profileRequest,
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&request) != nil || decoder.Decode(new(any)) != io.EOF || !validProfileName(request.Name) {
-		http.Error(w, "Choose a valid JSON profile name.", http.StatusBadRequest)
+		http.Error(w, "Choose a valid BSSV profile name.", http.StatusBadRequest)
 		return request, false
 	}
 	return request, true
@@ -170,7 +170,7 @@ func readProfileRequest(w http.ResponseWriter, r *http.Request) (profileRequest,
 func validProfileName(name string) bool {
 	ext := filepath.Ext(name)
 	base := strings.TrimSuffix(name, ext)
-	if !strings.EqualFold(ext, ".json") || base == "" || len(name) > 120 ||
+	if !strings.EqualFold(ext, profileExtension) || base == "" || len(name) > 120 ||
 		strings.TrimSpace(base) != base || strings.HasPrefix(base, ".") || strings.HasSuffix(base, ".") ||
 		strings.ContainsAny(base, `<>:"/\|?*`) || strings.IndexFunc(base, unicode.IsControl) >= 0 {
 		return false

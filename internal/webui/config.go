@@ -15,6 +15,12 @@ import (
 	"bssvisuals/internal/appearance"
 )
 
+const (
+	profileExtension   = ".bssv"
+	currentConfigName  = "Current" + profileExtension
+	defaultProfileName = "Default" + profileExtension
+)
+
 // PrepareConfigDir создаёт папки данных даже при запуске без открытой игры.
 func PrepareConfigDir(dir string) error {
 	if err := os.MkdirAll(filepath.Join(dir, "library"), 0700); err != nil {
@@ -66,13 +72,16 @@ func (s *Session) loadConfig() error {
 	if err := PrepareConfigDir(s.configDir); err != nil {
 		return err
 	}
+	if err := s.migrateLegacyConfigs(); err != nil {
+		return err
+	}
 	data, err := os.ReadFile(s.currentPath())
 	migrate := errors.Is(err, os.ErrNotExist)
 	if migrate {
-		data, err = os.ReadFile(filepath.Join(s.profilesDir(), "Default.json"))
+		data, err = os.ReadFile(filepath.Join(s.profilesDir(), defaultProfileName))
 	}
 	if errors.Is(err, os.ErrNotExist) {
-		if err := s.saveProfile(filepath.Join(s.profilesDir(), "Default.json")); err != nil {
+		if err := s.saveProfile(filepath.Join(s.profilesDir(), defaultProfileName)); err != nil {
 			return err
 		}
 		return s.saveConfig()
@@ -205,7 +214,76 @@ func (s *Session) profilesDir() string {
 }
 
 func (s *Session) currentPath() string {
-	return filepath.Join(s.configDir, "Current.json")
+	return filepath.Join(s.configDir, currentConfigName)
+}
+
+// migrateLegacyConfigs переносит только читаемые конфиги версии 1.
+// При совпадении имён сохранённые профили получают отдельное имя.
+func (s *Session) migrateLegacyConfigs() error {
+	current := filepath.Join(s.configDir, "Current.json")
+	if _, err := os.Lstat(s.currentPath()); errors.Is(err, os.ErrNotExist) {
+		if info, err := os.Lstat(current); err == nil && info.Mode().IsRegular() {
+			data, err := os.ReadFile(current)
+			if err != nil {
+				return err
+			}
+			if _, err := decodeConfig(data); err != nil {
+				return err
+			}
+			if err := os.Rename(current, s.currentPath()); err != nil {
+				return err
+			}
+		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+
+	folder := s.profilesDir()
+	files, err := os.ReadDir(folder)
+	if err != nil {
+		return err
+	}
+	for _, file := range files {
+		name := file.Name()
+		ext := filepath.Ext(name)
+		if !file.Type().IsRegular() || !strings.EqualFold(ext, ".json") {
+			continue
+		}
+		base := strings.TrimSuffix(name, ext)
+		if !validProfileName(base + profileExtension) {
+			continue
+		}
+		source := filepath.Join(folder, name)
+		data, err := os.ReadFile(source)
+		if err != nil {
+			return err
+		}
+		if _, err := decodeConfig(data); err != nil {
+			// В папке могут находиться другие JSON-файлы.
+			continue
+		}
+		destination := filepath.Join(folder, base+profileExtension)
+		for suffix := 1; ; suffix++ {
+			_, err := os.Lstat(destination)
+			if errors.Is(err, os.ErrNotExist) {
+				break
+			}
+			if err != nil {
+				return err
+			}
+			legacyName := fmt.Sprintf("%s (legacy %d)%s", base, suffix, profileExtension)
+			if !validProfileName(legacyName) {
+				legacyName = fmt.Sprintf("Legacy profile %d%s", suffix, profileExtension)
+			}
+			destination = filepath.Join(folder, legacyName)
+		}
+		if err := os.Rename(source, destination); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Session) imagePath(id string) string {

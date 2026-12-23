@@ -825,7 +825,7 @@ async function refreshProfiles() {
 
 function profileName(value) {
   const name = value.trim();
-  return /\.json$/i.test(name) ? name : name + ".json";
+  return /\.bssv$/i.test(name) ? name : name + ".bssv";
 }
 
 function editProfileName(name, row) {
@@ -833,7 +833,7 @@ function editProfileName(name, row) {
   const form = document.createElement("form");
   form.className = "profile-edit";
   const input = document.createElement("input");
-  input.value = name.replace(/\.json$/i, "");
+  input.value = name.replace(/\.bssv$/i, "");
   input.maxLength = 100;
   input.required = true;
   input.setAttribute("aria-label", "Rename " + name);

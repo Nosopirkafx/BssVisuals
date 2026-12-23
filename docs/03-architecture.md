@@ -351,7 +351,7 @@ internal/splash/banner.txt             ASCII BSS
 internal/roblox/roblox.go              Find/Focus/ClientRect/PID
 internal/webui/server.go               локальная страница, API и состояние
 internal/webui/crafting.go             каталог, иконки и API расчёта крафта
-internal/webui/config.go               Current.json, профили и каталог изображений
+internal/webui/config.go               Current.bssv, профили и каталог изображений
 internal/webui/settings.js             WebUI-настройки и HUD editor
 internal/webui/crafting.js             интерфейс калькулятора и пример инвентаря
 internal/webui/crafting.css             оформление вкладки Crafting Calculator

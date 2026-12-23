@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -10,6 +11,96 @@ import (
 	"testing"
 	"time"
 )
+
+func TestBSSVConfigMigration(t *testing.T) {
+	dir := t.TempDir()
+	start := func() *Session {
+		t.Helper()
+		s, err := Start("", nil, 100, nil, nil, dir, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(s.Close)
+		return s
+	}
+	session := start()
+	session.Close()
+	current := filepath.Join(dir, "Current.bssv")
+	profiles := filepath.Join(dir, "Profiles")
+	defaultPath := filepath.Join(profiles, "Default.bssv")
+	data, err := os.ReadFile(current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config savedConfig
+	if err := json.Unmarshal(data, &config); err != nil {
+		t.Fatal(err)
+	}
+	config.Text = "Legacy current"
+	legacyData, err := json.Marshal(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(current, filepath.Join(dir, "Current.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Current.json"), legacyData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(defaultPath, filepath.Join(profiles, "Default.json")); err != nil {
+		t.Fatal(err)
+	}
+	// Два одноимённых профиля должны сохраниться с разными именами.
+	for name, content := range map[string][]byte{
+		"Farm.bssv": data, "Farm.json": legacyData, "notes.json": []byte(`{"note":"keep"}`),
+	} {
+		if err := os.WriteFile(filepath.Join(profiles, name), content, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"Usage.json", "CraftingInventory.json"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("{}"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	migrated := start()
+	if migrated.Watermark().Text != "Legacy current" {
+		t.Fatal("legacy Current.json was not loaded")
+	}
+	migrated.Close()
+	for path, want := range map[string][]byte{
+		current: legacyData, defaultPath: data, filepath.Join(profiles, "Farm.bssv"): data,
+		filepath.Join(profiles, "Farm (legacy 1).bssv"): legacyData,
+		filepath.Join(profiles, "notes.json"):           []byte(`{"note":"keep"}`),
+		filepath.Join(dir, "Usage.json"):                []byte("{}"), filepath.Join(dir, "CraftingInventory.json"): []byte("{}"),
+	} {
+		got, err := os.ReadFile(path)
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("unexpected migrated data in %s: %v", filepath.Base(path), err)
+		}
+	}
+	for _, path := range []string{filepath.Join(dir, "Current.json"), filepath.Join(profiles, "Default.json"), filepath.Join(profiles, "Farm.json")} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("legacy config was not renamed: %s (%v)", path, err)
+		}
+	}
+	restarted := start()
+	if restarted.Watermark().Text != "Legacy current" {
+		t.Fatal("BSSV current was not restored")
+	}
+	restarted.Close()
+	// Старый EXE мог снова создать Current.json; текущий BSSV имеет приоритет.
+	legacyCurrent := filepath.Join(dir, "Current.json")
+	if err := os.WriteFile(legacyCurrent, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := start().Watermark().Text; got != "Legacy current" {
+		t.Fatalf("legacy duplicate replaced current BSSV: %s", got)
+	}
+	if got, err := os.ReadFile(legacyCurrent); err != nil || !bytes.Equal(got, data) {
+		t.Fatal("legacy duplicate was modified")
+	}
+}
 
 func TestFeatureUsage(t *testing.T) {
 	dir := t.TempDir()
@@ -130,7 +221,7 @@ func TestWatermarkSession(t *testing.T) {
 	default:
 		t.Fatal("native UI opener was not invoked")
 	}
-	if code, body := request("GET", "/api/profiles", "", ""); code != 200 || !strings.Contains(body, "Default.json") {
+	if code, body := request("GET", "/api/profiles", "", ""); code != 200 || !strings.Contains(body, "Default.bssv") {
 		t.Fatalf("first profile not listed: HTTP %d %s", code, body)
 	}
 	if code, _ := request("POST", "/api/profiles/open", session.URL(), "{}"); code != 204 {
@@ -139,7 +230,7 @@ func TestWatermarkSession(t *testing.T) {
 	if got := <-opened; got != profilesDir {
 		t.Fatalf("opened wrong folder: %s", got)
 	}
-	initial, err := os.ReadFile(filepath.Join(profilesDir, "Default.json"))
+	initial, err := os.ReadFile(filepath.Join(profilesDir, "Default.bssv"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,40 +249,40 @@ func TestWatermarkSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	alternatePath := filepath.Join(profilesDir, "Other.json")
+	alternatePath := filepath.Join(profilesDir, "Other.bssv")
 	if err := os.WriteFile(alternatePath, alternateData, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if code, _ := request("POST", "/api/profiles/load", session.URL(), `{"name":"../Other.json"}`); code != 400 {
+	if code, _ := request("POST", "/api/profiles/load", session.URL(), `{"name":"../Other.bssv"}`); code != 400 {
 		t.Fatalf("out-of-folder profile accepted: HTTP %d", code)
 	}
-	if code, _ := request("POST", "/api/profiles/load", session.URL(), `{"name":"Other.json"}`); code != 200 ||
+	if code, _ := request("POST", "/api/profiles/load", session.URL(), `{"name":"Other.bssv"}`); code != 200 ||
 		session.Watermark().Text != "Other profile" || strings.Join(session.Watermark().Blocks, ",") != "clock,text" {
 		t.Fatalf("profile not loaded: HTTP %d", code)
 	}
 	if panel := session.Watermark().BuffPanel; !panel.Enabled || !panel.RedBoost || !panel.Precision || !panel.ShowStacks || !panel.BearMorph || panel.Focus || panel.Stinger {
 		t.Fatalf("old Checklist selection not preserved: %+v", panel)
 	}
-	if code, _ := request("POST", "/api/profiles/create", session.URL(), `{"name":"Farm.json"}`); code != 204 {
+	if code, _ := request("POST", "/api/profiles/create", session.URL(), `{"name":"Farm.bssv"}`); code != 204 {
 		t.Fatalf("create profile: HTTP %d", code)
 	}
-	if code, _ := request("POST", "/api/profiles/create", session.URL(), `{"name":"Farm.json"}`); code != 409 {
+	if code, _ := request("POST", "/api/profiles/create", session.URL(), `{"name":"Farm.bssv"}`); code != 409 {
 		t.Fatalf("duplicate profile accepted: HTTP %d", code)
 	}
-	if code, _ := request("POST", "/api/profiles/rename", session.URL(), `{"name":"Farm.json","newName":"Other.json"}`); code != 409 {
+	if code, _ := request("POST", "/api/profiles/rename", session.URL(), `{"name":"Farm.bssv","newName":"Other.bssv"}`); code != 409 {
 		t.Fatalf("rename overwrote a profile: HTTP %d", code)
 	}
-	if code, _ := request("POST", "/api/profiles/rename", session.URL(), `{"name":"Default.json","newName":"Starter.json"}`); code != 204 {
+	if code, _ := request("POST", "/api/profiles/rename", session.URL(), `{"name":"Default.bssv","newName":"Starter.bssv"}`); code != 204 {
 		t.Fatalf("rename default profile: HTTP %d", code)
 	}
-	if code, _ := request("POST", "/api/profiles/save", session.URL(), `{"name":"Starter.json"}`); code != 204 {
+	if code, _ := request("POST", "/api/profiles/save", session.URL(), `{"name":"Starter.bssv"}`); code != 204 {
 		t.Fatalf("save renamed profile: HTTP %d", code)
 	}
-	renamed, err := os.ReadFile(filepath.Join(profilesDir, "Starter.json"))
+	renamed, err := os.ReadFile(filepath.Join(profilesDir, "Starter.bssv"))
 	if err != nil || !strings.Contains(string(renamed), "Other profile") {
 		t.Fatalf("saved profile has wrong data: %v", err)
 	}
-	if code, _ := request("POST", "/api/profiles/delete", session.URL(), `{"name":"Starter.json"}`); code != 204 {
+	if code, _ := request("POST", "/api/profiles/delete", session.URL(), `{"name":"Starter.bssv"}`); code != 204 {
 		t.Fatalf("delete renamed profile: HTTP %d", code)
 	}
 	if !session.Watermark().Visible {
@@ -286,7 +377,7 @@ func TestWatermarkSession(t *testing.T) {
 	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"buffPanel":{"enabled":true,"showStacks":true,"hideMaxStacks":true,"focus":true,"precision":true,"stinger":true,"bearMorph":true}}`); code != 200 {
 		t.Fatalf("White preset rejected: HTTP %d", code)
 	}
-	if code, _ := request("POST", "/api/profiles/save", session.URL(), `{"name":"Farm.json"}`); code != 204 {
+	if code, _ := request("POST", "/api/profiles/save", session.URL(), `{"name":"Farm.bssv"}`); code != 204 {
 		t.Fatalf("save stack display profile: HTTP %d", code)
 	}
 	if code, _ := request("PUT", "/api/watermark", session.URL(), `{"visible":false,"glow":true,"bottom":true,"scale":117,"bssStyle":true}`); code != 200 {
@@ -315,14 +406,14 @@ func TestWatermarkSession(t *testing.T) {
 	if code, _ := request("PUT", "/api/watermark", restarted.URL(), `{"buffPanel":{"enabled":true,"showStacks":false,"hideMaxStacks":false,"focus":true,"precision":true,"stinger":false,"bearMorph":false}}`); code != 200 || restarted.Watermark().BuffPanel.ShowStacks || restarted.Watermark().BuffPanel.HideMaxStacks || restarted.Watermark().BuffPanel.Stinger || restarted.Watermark().BuffPanel.BearMorph {
 		t.Fatalf("could not disable stack display: HTTP %d", code)
 	}
-	if code, _ := request("POST", "/api/profiles/load", restarted.URL(), `{"name":"Farm.json"}`); code != 200 || !restarted.Watermark().BuffPanel.ShowStacks || !restarted.Watermark().BuffPanel.HideMaxStacks || !restarted.Watermark().BuffPanel.Stinger || !restarted.Watermark().BuffPanel.BearMorph {
+	if code, _ := request("POST", "/api/profiles/load", restarted.URL(), `{"name":"Farm.bssv"}`); code != 200 || !restarted.Watermark().BuffPanel.ShowStacks || !restarted.Watermark().BuffPanel.HideMaxStacks || !restarted.Watermark().BuffPanel.Stinger || !restarted.Watermark().BuffPanel.BearMorph {
 		t.Fatalf("could not restore stack display profile: HTTP %d", code)
 	}
-	profile, err := os.ReadFile(filepath.Join(configDir, "Current.json"))
+	profile, err := os.ReadFile(filepath.Join(configDir, "Current.bssv"))
 	if err != nil || strings.Contains(string(profile), "data:image") || strings.Contains(string(profile), "visible") || strings.Contains(string(profile), "checklist") || !strings.Contains(string(profile), `"mode": "dynamic"`) {
 		t.Fatalf("invalid file separation: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(profilesDir, "Default.json")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(profilesDir, "Default.bssv")); !os.IsNotExist(err) {
 		t.Fatalf("default profile recreated after restart: %v", err)
 	}
 }
