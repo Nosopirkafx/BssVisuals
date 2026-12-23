@@ -34,6 +34,12 @@ func (s *shell) watermarkFixedPanel(gtx layout.Context, height unit.Dp, content 
 	return s.panel(gtx, content)
 }
 
+// Одинаковая сетка для переключателей и редактора под ними.
+func watermarkColumns(gtx layout.Context, left, right layout.Widget) layout.Dimensions {
+	return layout.Flex{Gap: gtx.Dp(12)}.Layout(gtx,
+		layout.Flexed(0.47, left), layout.Flexed(0.53, right))
+}
+
 func (s *shell) watermarkPage(gtx layout.Context, interactive bool) layout.Dimensions {
 	if !interactive {
 		gtx = gtx.Disabled()
@@ -44,24 +50,24 @@ func (s *shell) watermarkPage(gtx layout.Context, interactive bool) layout.Dimen
 			return s.label(gtx, "Watermark", 24, font.Bold, black.text)
 		}), gap(14),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(12)}.Layout(gtx,
-				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			return watermarkColumns(gtx,
+				func(gtx layout.Context) layout.Dimensions {
 					return s.watermarkFixedPanel(gtx, 52, func(gtx layout.Context) layout.Dimensions {
 						return s.watermarkToggle(gtx, "Show watermark", e.state.Visible, &e.visible, &e.visibleMotion)
 					})
-				}),
-				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				},
+				func(gtx layout.Context) layout.Dimensions {
 					return s.watermarkFixedPanel(gtx, 52, func(gtx layout.Context) layout.Dimensions {
 						return s.watermarkToggle(gtx, "Glow", e.state.Glow, &e.glow, &e.glowMotion)
 					})
-				}))
+				})
 		}), gap(12),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Gap: gtx.Dp(12)}.Layout(gtx,
-				layout.Flexed(0.47, s.watermarkBuilder),
-				layout.Flexed(0.53, func(gtx layout.Context) layout.Dimensions {
+			return watermarkColumns(gtx,
+				s.watermarkBuilder,
+				func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(s.watermarkPreview), gap(12), layout.Rigid(s.watermarkProperties))
-				}))
+				})
 		}), gap(12),
 		layout.Rigid(s.watermarkLibraryPanel),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
