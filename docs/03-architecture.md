@@ -30,7 +30,7 @@ WebUI API → crafting.Calculate / активная игровая сессия 
 | `internal/console` | Старые функции настройки консоли (в обычном запуске больше не используются) |
 | `internal/roblox` | Поиск окна Roblox, фокус/restore, клиентский прямоугольник, PID |
 | `internal/webui` | Локальный HTTP UI/API, состояние, конфиги, профили и библиотека изображений |
-| `internal/nativeui` | Основное окно Gio и Debug Panel в том же процессе, отдельные циклы событий, верхняя навигация и предварительные экраны |
+| `internal/nativeui` | Основное окно Gio и Debug Panel в том же процессе, отдельные циклы событий, верхняя навигация, Overview, редакторы Watermark, Buff Panel, HUD Editor и предварительные экраны |
 
 Overview получает начало сеанса из настроек WebUI и время последнего сохранения
 инвентаря через `Session.InventorySavedAt`. Пока Overview видим, данные
@@ -60,6 +60,17 @@ Properties, переключатели и нативный предпросмо�
 `internal/nativeui/buff_panel.go` реализует рабочую страницу Buff Panel Gio. Она
 читает `Session.Watermark` и записывает `buffPanel` через действующий
 `PUT /api/watermark`; предпросмотр использует встроенные иконки и пример таймеров.
+
+`internal/nativeui/hud_editor*.go` реализует страницу `Visuals → HUD Editor` Gio.
+Геометрия и проверка позиций повторяют WebUI: эталонная сцена `1919×1079`,
+защищённые зоны из `appearance.HUDZones`, привязка к центру в пределах `14 px`,
+размер ватермарки измеряется по её нативному предпросмотру, а Buff Panel — по
+`BuffPanelWidth`, `BuffRowHeight`, `BuffPanelBaseScale` и видимым строкам.
+Координаты и параметры размера/непрозрачности сохраняются через общий
+`PUT /api/watermark`, поэтому WebUI и Gio читают и изменяют одни настройки.
+Предпросмотр сцены рисует схему игрового интерфейса, красные зоны, оси,
+ватермарку с текущими параметрами и пример строк Buff Panel. Перетаскивание,
+поля X/Y и слайдеры фиксируют изменения при отпускании, Enter или потере фокуса.
 | `internal/crafting` | Встроенные рецепты, иконки и рекурсивный расчёт материалов |
 | `internal/inventoryscan` | Захват видимого окна Roblox и распознавание материалов каталога |
 | `internal/appearance` | Настройки ватермарки/Buff Panel, размеры, темы, шрифты, координаты и защищённые зоны |
@@ -361,6 +372,7 @@ internal/crafting/catalog.go            каталог, пример инвен�
 internal/crafting/recipes.json          встроенные рецепты
 internal/crafting/icons/*.webp          встроенные иконки ингредиентов
 internal/appearance/*.go               модель HUD, размеры, темы и защищённые зоны
+internal/nativeui/*.go                 Gio UI: Watermark, Buff Panel, HUD Editor, Overview
 internal/hud/hud.go                    WebView2 lifecycle, Watermark renderer, track
 internal/hud/hud.html                  разметка HUD и передача кадров
 internal/hud/stickers/*.webp           3 стикера (embed)
