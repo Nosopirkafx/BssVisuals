@@ -234,13 +234,17 @@
   по правилам фокуса.
 - Предпросмотр использует тот же выбранный стикер, что и HUD. Если стикер
   недоступен, оба показывают текстовую плашку. Шрифт Inter встроен в приложение.
-- В `Visuals → General` доступны встроенные Inter, Roboto, Nunito,
-  Space Grotesk, Cormorant Garamond и JetBrains Mono, а также системные
-  Segoe UI и Arial. Выбор применяется к WebUI и ватермарке.
-- В `Visuals → General → HUD style` доступны `Color` и `BSS Style`. Стиль сохраняется в профиле.
-  `BSS Style` использует светлое оформление ватермарки и Buff Panel. WebUI остаётся тёмным.
-- Honey, Mint, Lilac, Sky, Rose и Peach меняют акцент WebUI, Watermark и цвет точки в режиме `Color`.
-  Цвет обводки и свечения зависит от темы при включённом `Glow`.
+- В `Visuals → Misc → General` Gio (и `Visuals → General` WebUI) доступны
+  встроенные Inter, Roboto, Nunito, Space Grotesk, Cormorant Garamond и
+  JetBrains Mono, а также системные Segoe UI и Arial. Выбор применяется к
+  WebUI и ватермарке.
+- В `Misc → General → HUD style` доступны `Color` и `BSS Style`. Стиль
+  сохраняется в профиле. `BSS Style` использует светлое оформление ватермарки и
+  Buff Panel; WebUI остаётся тёмным. При `BSS Style` выбор акцентной темы
+  недоступен.
+- Honey, Mint, Lilac, Sky, Rose и Peach меняют акцент WebUI, Watermark, кнопок
+  `Misc → General` и цвет точки в режиме `Color`. Цвет обводки и свечения
+  зависит от темы при включённом `Glow`.
 - Предпросмотр в редакторе показывает компактную плашку без её позиции
   относительно игрового окна.
 - `Glow` добавляет слабую внутреннюю подсветку и внешнее свечение цветом темы.
