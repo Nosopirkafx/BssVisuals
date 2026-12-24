@@ -226,14 +226,18 @@ func (s *shell) hudOverlayOutline(gtx layout.Context, point hudPoint, size hudOv
 	if rect.Dx() <= 0 || rect.Dy() <= 0 {
 		return
 	}
-	rect = rect.Inset(-gtx.Dp(3))
-	width := gtx.Dp(2)
+	gap := max(1, gtx.Dp(1))
+	width := max(1, gtx.Dp(1))
+	radius := gtx.Dp(3)
 	fg := black.accent
 	if invalid {
+		gap = max(1, gtx.Dp(3))
+		width = max(1, gtx.Dp(3))
+		radius = gtx.Dp(4)
 		fg = hudSceneInvalid
-		width = gtx.Dp(3)
 	}
-	path := clip.UniformRRect(rect, gtx.Dp(4))
+	rect = rect.Inset(-gap)
+	path := clip.UniformRRect(rect, radius)
 	paint.FillShape(gtx.Ops, fg, clip.Stroke{Path: path.Path(gtx.Ops), Width: float32(width)}.Op())
 }
 
@@ -307,6 +311,9 @@ func (s *shell) drawHUDBuffPreview(gtx layout.Context, origin image.Point, state
 	if len(rows) == 0 {
 		return
 	}
+	if opacity <= 0 {
+		return
+	}
 	rectW := max(1, int(math.Round(float64(float32(size.W)*sx))))
 	rectH := max(1, int(math.Round(float64(float32(size.H)*sy))))
 	rowH := max(1, rectH/len(rows))
@@ -329,6 +336,10 @@ func (s *shell) drawHUDBuffPreview(gtx layout.Context, origin image.Point, state
 	defer panelClip.Pop()
 
 	padX := max(1, int(math.Round(float64(10*factor*sx))))
+	iconPad := max(1, int(math.Round(float64(8*factor*sx))))
+	iconGap := max(1, int(math.Round(float64(4*factor*sx))))
+	iconSize := max(1, int(math.Round(float64(14*factor*sx))))
+	textX := origin.X + iconPad + iconSize + iconGap
 	fontPX := max(1, 13*factor*sx)
 	dividerHeight := max(1, int(math.Round(float64(factor*sy))))
 	for i, row := range rows {
@@ -336,7 +347,8 @@ func (s *shell) drawHUDBuffPreview(gtx layout.Context, origin image.Point, state
 		if i > 0 {
 			paint.FillShape(gtx.Ops, divider, clip.Rect(image.Rect(origin.X, top, origin.X+rectW, top+dividerHeight)).Op())
 		}
-		x := origin.X + padX
+		s.drawHUDBuffIcon(gtx, row.icon, iconSize, image.Pt(origin.X+iconPad, top+(rowH-iconSize)/2))
+		x := textX
 		nameCall, nameSize := s.recordHudPixelLabel(gtx, row.label, fontPX, font.Normal, textColor)
 		if nameSize.X > 0 {
 			addHudLabel(gtx, nameCall, image.Pt(x, top+(rowH-nameSize.Y)/2))
@@ -361,4 +373,15 @@ func (s *shell) drawHUDBuffPreview(gtx layout.Context, origin image.Point, state
 			addHudLabel(gtx, dashCall, image.Pt(origin.X+rectW-padX-dashSize.X, top+(rowH-dashSize.Y)/2))
 		}
 	}
+}
+
+func (s *shell) drawHUDBuffIcon(gtx layout.Context, index, size int, at image.Point) {
+	if size <= 0 || index < 0 || index >= len(s.buffUI.icons) || s.buffUI.icons[index].Src.Size().X == 0 {
+		return
+	}
+	iconContext := gtx
+	iconContext.Constraints = layout.Exact(image.Pt(size, size))
+	offset := op.Offset(at).Push(gtx.Ops)
+	s.buffUI.icons[index].Layout(iconContext)
+	offset.Pop()
 }

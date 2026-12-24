@@ -37,6 +37,18 @@ func TestHUDGeometry(t *testing.T) {
 	if got := hudBuffOverlaySize(all, 100); got.H != 33*appearance.BuffCount {
 		t.Fatalf("full buff selection size = %+v", got)
 	}
+	if len(hudVisibleBuffRows(none)) != 1 || hudVisibleBuffRows(none)[0].icon != 2 {
+		t.Fatalf("empty buff selection rows = %+v", hudVisibleBuffRows(none))
+	}
+	rows := hudVisibleBuffRows(all)
+	if len(rows) != appearance.BuffCount {
+		t.Fatalf("full buff selection rows = %+v", rows)
+	}
+	for i, want := range []int{0, 1, 2, 3, 5} {
+		if rows[i].icon != want {
+			t.Fatalf("buff row %d icon = %d, want %d", i, rows[i].icon, want)
+		}
+	}
 
 	state := appearance.Watermark{Top: appearance.DefaultWatermarkTop}
 	if got := resolvedHUDPosition(hudOverlayWatermark, state, size); got != (hudPoint{X: 874, Y: 100}) {

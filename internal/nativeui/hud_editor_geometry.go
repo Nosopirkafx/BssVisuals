@@ -33,14 +33,15 @@ type hudOverlaySize struct {
 type hudBuffRow struct {
 	label  string
 	stacks int
+	icon   int
 }
 
 var hudBuffRows = [hudBuffPreviewRowCount]hudBuffRow{
-	{label: "Red Boost", stacks: 5},
-	{label: "Focus", stacks: 10},
-	{label: "Precision", stacks: 7},
-	{label: "Stinger"},
-	{label: "Bear Morph"},
+	{label: "Red Boost", stacks: 5, icon: 0},
+	{label: "Focus", stacks: 10, icon: 1},
+	{label: "Precision", stacks: 7, icon: 2},
+	{label: "Stinger", icon: 3},
+	{label: "Bear Morph", icon: 5},
 }
 
 func hudVisibleBuffRows(selection [appearance.BuffCount]bool) []hudBuffRow {
