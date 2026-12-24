@@ -494,6 +494,13 @@ func (s *shell) watermarkSurface(gtx layout.Context) layout.Dimensions {
 
 func (s *shell) watermarkSurfaceNatural(gtx layout.Context) layout.Dimensions {
 	e := &s.watermarkUI
+	return s.watermarkSurfaceWith(gtx, e.state.Scale, e.state.Opacity, true)
+}
+
+// watermarkSurfaceWith рисует плашку с заданными масштабом и прозрачностью.
+// Редактор HUD использует предпросмотр без подписи-заглушки при нулевой прозрачности.
+func (s *shell) watermarkSurfaceWith(gtx layout.Context, scale, opacityPercent int, placeholder bool) layout.Dimensions {
+	e := &s.watermarkUI
 	state := e.state
 	fg, bg, border := rgb(appearance.AccentRGB(state.Accent)), rgb(0x0f1014), rgb(0x252629)
 	separator := rgb(0x929297)
@@ -504,12 +511,12 @@ func (s *shell) watermarkSurfaceNatural(gtx layout.Context) layout.Dimensions {
 	if state.BSSStyle {
 		fg, bg, border, separator = rgb(0x233844), rgb(0xebf6f8), rgb(0xc3d4d7), rgb(0x526977)
 	}
-	floatScale := float32(state.Scale) / 100
+	floatScale := float32(scale) / 100
 	if floatScale <= 0 {
 		floatScale = 1
 	}
-	alpha := float32(state.Opacity) / 100
-	if alpha == 0 {
+	alpha := float32(opacityPercent) / 100
+	if alpha == 0 && placeholder {
 		return s.label(gtx, "Opacity 0%", 12, font.Normal, black.muted)
 	}
 	opacity := paint.PushOpacity(gtx.Ops, alpha)

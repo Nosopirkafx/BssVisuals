@@ -1,0 +1,294 @@
+package nativeui
+
+import (
+	"image"
+	"strconv"
+	"testing"
+	"time"
+
+	"bssvisuals/internal/appearance"
+	"bssvisuals/internal/webui"
+	"gioui.org/f32"
+	"gioui.org/io/input"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
+)
+
+func TestHUDGeometry(t *testing.T) {
+	size := hudOverlaySize{W: 172, H: 38}
+	if hudAllowedPosition(100, 300, size) {
+		t.Fatal("inventory zone should reject overlay")
+	}
+	if !hudAllowedPosition(900, 300, size) {
+		t.Fatal("free scene area should allow overlay")
+	}
+	if hudAllowedPosition(-1, 0, size) || hudAllowedPosition(appearance.HUDWidth-171, 0, size) {
+		t.Fatal("bounds should reject overlay")
+	}
+
+	none := [appearance.BuffCount]bool{}
+	if got := hudBuffOverlaySize(none, 100); got != (hudOverlaySize{W: 189, H: 33}) {
+		t.Fatalf("empty buff selection size = %+v", got)
+	}
+	all := [appearance.BuffCount]bool{true, true, true, true, true}
+	if got := hudBuffOverlaySize(all, 100); got.H != 33*appearance.BuffCount {
+		t.Fatalf("full buff selection size = %+v", got)
+	}
+
+	state := appearance.Watermark{Top: appearance.DefaultWatermarkTop}
+	if got := resolvedHUDPosition(hudOverlayWatermark, state, size); got != (hudPoint{X: 873, Y: 100}) {
+		t.Fatalf("default watermark position = %+v", got)
+	}
+	if got := resolvedHUDPosition(hudOverlayBuff, state, size); got != (hudPoint{X: 959, Y: 539}) {
+		t.Fatalf("default buff position = %+v", got)
+	}
+	state.WatermarkPosition = appearance.HUDPosition{Custom: true, X: 100, Y: 300}
+	if got := resolvedHUDPosition(hudOverlayWatermark, state, size); got == (hudPoint{X: 100, Y: 300}) || !hudAllowedPosition(got.X, got.Y, size) {
+		t.Fatalf("invalid custom position did not resolve outside zones: %+v", got)
+	}
+
+	centerX := (int32(appearance.HUDWidth) - size.W) / 2
+	centerY := (int32(appearance.HUDHeight) - size.H) / 2
+	snapped := hudDraggedPoint(hudPoint{X: centerX - 20, Y: centerY - 20}, 14, 20, appearance.HUDWidth, appearance.HUDHeight, size)
+	if snapped != (hudPoint{X: centerX, Y: centerY}) {
+		t.Fatalf("center snap = %+v, want (%d, %d)", snapped, centerX, centerY)
+	}
+	unsnapped := hudDraggedPoint(hudPoint{X: centerX - 20, Y: centerY - 20}, 35, 20, appearance.HUDWidth, appearance.HUDHeight, size)
+	if unsnapped != (hudPoint{X: centerX + 15, Y: centerY}) {
+		t.Fatalf("drag outside snap = %+v", unsnapped)
+	}
+}
+
+func hudAllowedTestPoint(size hudOverlaySize, avoid ...hudPoint) hudPoint {
+	for y := int32(0); y+size.H <= appearance.HUDHeight; y += 17 {
+		for x := int32(0); x+size.W <= appearance.HUDWidth; x += 19 {
+			point := hudPoint{X: x, Y: y}
+			if !hudAllowedPosition(x, y, size) {
+				continue
+			}
+			skip := false
+			for _, other := range avoid {
+				if point == other {
+					skip = true
+					break
+				}
+			}
+			if !skip {
+				return point
+			}
+		}
+	}
+	return hudPoint{}
+}
+
+func TestHUDEditorSharedSettings(t *testing.T) {
+	dir := t.TempDir()
+	settings, err := webui.Start("", nil, 100, nil, nil, dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer settings.Close()
+	s := newShell(nil)
+	s.watermarkUI.connection = WatermarkConnection{Read: settings.Watermark, URL: settings.URL()}
+	s.openFeature(1, "visuals/hud")
+	e := &s.hudUI
+
+	var ops op.Ops
+	var router input.Router
+	now := time.Unix(100, 0)
+	frame := func() {
+		ops.Reset()
+		gtx := layout.Context{
+			Ops: &ops, Source: router.Source(), Now: now,
+			Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
+			Constraints: layout.Exact(image.Pt(1040, 620)),
+		}
+		s.update(gtx)
+		s.layout(gtx)
+		router.Frame(&ops)
+		now = now.Add(16 * time.Millisecond)
+	}
+	frame()
+	frame()
+	if e.watermarkSize.W <= 0 || e.sceneWidth <= 0 {
+		t.Fatalf("scene was not measured: watermark=%+v scene=%vx%v", e.watermarkSize, e.sceneWidth, e.sceneHeight)
+	}
+	wmPoint := resolvedHUDPosition(hudOverlayWatermark, settings.Watermark(), e.sizeFor(hudOverlayWatermark))
+	if e.watermarkX.Text() != strconv.Itoa(int(wmPoint.X)) || e.watermarkY.Text() != strconv.Itoa(int(wmPoint.Y)) {
+		t.Fatalf("watermark fields = %q,%q want %d,%d", e.watermarkX.Text(), e.watermarkY.Text(), wmPoint.X, wmPoint.Y)
+	}
+
+	wmSize := e.sizeFor(hudOverlayWatermark)
+	centerX := (int32(appearance.HUDWidth) - wmSize.W) / 2
+	wmTarget := hudAllowedTestPoint(wmSize, wmPoint, hudPoint{X: centerX, Y: wmPoint.Y})
+	e.watermarkX.SetText(strconv.Itoa(int(wmTarget.X)))
+	e.watermarkY.SetText(strconv.Itoa(int(wmTarget.Y)))
+	s.commitHUDCoordinates(hudOverlayWatermark, e.fields())
+	saved := settings.Watermark().WatermarkPosition
+	wantCenterX := wmTarget.X == centerX
+	if !saved.Custom || saved.X != wmTarget.X || saved.Y != wmTarget.Y || saved.CenterX != wantCenterX {
+		t.Fatalf("saved watermark position = %+v, want %+v", saved, wmTarget)
+	}
+	beforeInvalid := settings.Watermark().WatermarkPosition
+	if s.saveHUDPosition(hudOverlayWatermark, hudPoint{X: 100, Y: 300}) {
+		t.Fatal("position inside protected zone was saved")
+	}
+	if settings.Watermark().WatermarkPosition != beforeInvalid || !e.invalid || e.status != hudPlacementInvalid {
+		t.Fatalf("invalid save changed state or status: %+v %q", settings.Watermark().WatermarkPosition, e.status)
+	}
+
+	bfSize := e.sizeFor(hudOverlayBuff)
+	bfTarget := hudAllowedTestPoint(bfSize, resolvedHUDPosition(hudOverlayBuff, settings.Watermark(), bfSize))
+	if !s.saveHUDPosition(hudOverlayBuff, bfTarget) {
+		t.Fatalf("valid buff position failed: %s", e.status)
+	}
+	savedBuff := settings.Watermark().BuffPosition
+	if !savedBuff.Custom || savedBuff.X != bfTarget.X || savedBuff.Y != bfTarget.Y {
+		t.Fatalf("saved buff position = %+v, want %+v", savedBuff, bfTarget)
+	}
+
+	e.watermarkScale.value.Value = (130 - hudScaleMin) / float32(hudScaleMax-hudScaleMin)
+	e.watermarkScale.interacting = true
+	e.watermarkScale.dirty = true
+	gtx := layout.Context{}
+	s.update(gtx)
+	if got := settings.Watermark().Scale; got != 130 {
+		t.Fatalf("slider scale = %d, want 130", got)
+	}
+	if e.watermarkScale.dirty || e.watermarkScale.interacting {
+		t.Fatal("slider interaction did not finish")
+	}
+	e.buffOpacity.value.Value = 0.4
+	e.buffOpacity.interacting = true
+	e.buffOpacity.dirty = true
+	s.update(gtx)
+	if got := settings.Watermark().BuffOpacity; got != 40 {
+		t.Fatalf("slider opacity = %d, want 40", got)
+	}
+	expected := settings.Watermark()
+	settings.Close()
+	reopened, err := webui.Start("", nil, 100, nil, nil, dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	if got := reopened.Watermark(); got.Scale != expected.Scale || got.BuffOpacity != expected.BuffOpacity ||
+		got.WatermarkPosition != expected.WatermarkPosition ||
+		got.BuffPosition != expected.BuffPosition {
+		t.Fatalf("reopened HUD settings = %+v, want %+v", got, expected)
+	}
+}
+
+func TestHUDEditorLayout(t *testing.T) {
+	for _, size := range []image.Point{{X: 900, Y: 480}, {X: 1040, Y: 620}} {
+		s := newShell(nil)
+		s.openFeature(1, "visuals/hud")
+		var ops op.Ops
+		gtx := layout.Context{
+			Ops: &ops, Now: time.Unix(100, 0),
+			Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
+			Constraints: layout.Exact(size),
+		}
+		s.update(gtx)
+		if got := s.layout(gtx).Size; got != size {
+			t.Fatalf("HUD editor window %v = %v", size, got)
+		}
+		if s.hudUI.sceneWidth <= 0 || s.hudUI.watermarkSize.W <= 0 {
+			t.Fatalf("HUD editor scene not rendered at %v: %v %+v", size, s.hudUI.sceneWidth, s.hudUI.watermarkSize)
+		}
+	}
+}
+
+func TestHUDOverlayDrag(t *testing.T) {
+	dir := t.TempDir()
+	settings, err := webui.Start("", nil, 100, nil, nil, dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer settings.Close()
+	s := newShell(nil)
+	s.watermarkUI.connection = WatermarkConnection{Read: settings.Watermark, URL: settings.URL()}
+	s.openFeature(1, "visuals/hud")
+	var ops op.Ops
+	var router input.Router
+	frame := func() {
+		ops.Reset()
+		ctx := layout.Context{
+			Ops: &ops, Source: router.Source(), Now: time.Now(),
+			Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
+			Constraints: layout.Exact(image.Pt(416, 234)),
+		}
+		s.updateHUDEditor(ctx)
+		s.hudScene(ctx)
+		router.Frame(&ops)
+	}
+	frame()
+	frame()
+	e := &s.hudUI
+	origin := e.displayPoint(hudOverlayWatermark)
+	size := e.sizeFor(hudOverlayWatermark)
+	sx, sy := 416.0/float32(appearance.HUDWidth), 234.0/float32(appearance.HUDHeight)
+	start := f32.Pt(float32(origin.X+size.W/2)*sx, float32(origin.Y+size.H/2)*sy)
+	end := f32.Pt(start.X+30, start.Y+20)
+	want := hudDraggedPoint(origin, 30, 20, 416, 234, size)
+	if !hudAllowedPosition(want.X, want.Y, size) {
+		t.Fatalf("test drag target is not allowed: %+v", want)
+	}
+
+	router.Queue(pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: start})
+	frame()
+	if e.dragKey != hudOverlayWatermark {
+		t.Fatalf("drag did not start: %q", e.dragKey)
+	}
+	router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: end})
+	frame()
+	if e.dragPoint != want || e.status != hudPlacementRelease {
+		t.Fatalf("drag point = %+v status %q, want %+v", e.dragPoint, e.status, want)
+	}
+	router.Queue(pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: end})
+	frame()
+	saved := settings.Watermark().WatermarkPosition
+	if !saved.Custom || saved.X != want.X || saved.Y != want.Y || e.status != hudPlacementSaved {
+		t.Fatalf("drag save = %+v status %q, want %+v", saved, e.status, want)
+	}
+}
+
+func TestHUDSliderPointer(t *testing.T) {
+	dir := t.TempDir()
+	settings, err := webui.Start("", nil, 100, nil, nil, dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer settings.Close()
+	s := newShell(nil)
+	s.watermarkUI.connection = WatermarkConnection{Read: settings.Watermark, URL: settings.URL()}
+	s.openFeature(1, "visuals/hud")
+	slider := &s.hudUI.watermarkScale
+	var ops op.Ops
+	var router input.Router
+	frame := func() {
+		ops.Reset()
+		ctx := layout.Context{
+			Ops: &ops, Source: router.Source(), Now: time.Now(),
+			Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
+			Constraints: layout.Exact(image.Pt(320, 64)),
+		}
+		s.updateHUDSlider(ctx, slider, "scale", settings.Watermark().Scale, hudScaleMin, hudScaleMax)
+		s.hudSliderControl(ctx, "Size", "1.00×", &slider.value)
+		router.Frame(&ops)
+	}
+	frame()
+	router.Queue(pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(96, 24)})
+	frame()
+	if settings.Watermark().Scale != 100 {
+		t.Fatalf("scale saved while dragging: %d", settings.Watermark().Scale)
+	}
+	router.Queue(pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: f32.Pt(96, 24)})
+	frame()
+	frame()
+	if got := settings.Watermark().Scale; got == 100 || got < hudScaleMin || got > hudScaleMax {
+		t.Fatalf("pointer slider scale = %d", got)
+	}
+}

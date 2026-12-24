@@ -60,6 +60,7 @@ type shell struct {
 	overviewUI                 overviewState
 	watermarkUI                watermarkEditor
 	buffUI                     buffPanelEditor
+	hudUI                      hudEditor
 	sections                   [5][]sectionLink
 	sectionSelection           [5]int
 	sectionSidebarPixels       int
@@ -109,6 +110,7 @@ func newShell(logo []byte) *shell {
 		motion:      defaultMotionChoice(),
 		overviewUI:  newOverviewState(),
 		watermarkUI: newWatermarkEditor(),
+		hudUI:       newHUDEditor(),
 		sections:    newSections(),
 	}
 	s.setFont(defaultFontChoice())
@@ -146,6 +148,11 @@ func (s *shell) update(gtx layout.Context) system.Action {
 	}
 	if s.selected == 1 && s.sections[1][s.sectionSelection[1]].id == "visuals/buffs" {
 		s.updateBuffPanel(gtx)
+	}
+	if s.selected == 1 && s.sections[1][s.sectionSelection[1]].id == "visuals/hud" {
+		s.updateHUDEditor(gtx)
+	} else {
+		s.finishHUDEditor(gtx)
 	}
 	if s.minimize.Clicked(gtx) {
 		return system.ActionMinimize
