@@ -3,6 +3,8 @@ package nativeui
 import (
 	"fmt"
 	"image"
+	"image/color"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -58,6 +60,8 @@ type hudEditor struct {
 	watermarkTab, buffTab widget.Clickable
 	watermarkIcon         *widget.Icon
 	buffIcon              *widget.Icon
+	selectorMotion        [2]tween
+	selectorHover         [2]tween
 
 	watermarkScale   hudSlider
 	watermarkOpacity hudSlider
@@ -141,6 +145,13 @@ func (e *hudEditor) ensureSelection() {
 		}
 	}
 	e.selected = ""
+}
+
+func hudOverlayIndex(key string) int {
+	if key == hudOverlayBuff {
+		return 1
+	}
+	return 0
 }
 
 func (e *hudEditor) sizeFor(key string) hudOverlaySize {
@@ -489,8 +500,9 @@ func (s *shell) hudElementSelector(gtx layout.Context) layout.Dimensions {
 			if key == hudOverlayBuff {
 				button, label, icon = &e.buffTab, "Buff Panel", e.buffIcon
 			}
+			index := hudOverlayIndex(key)
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return s.hudElementButton(gtx, button, label, icon, e.selected == key, e.overlayEnabled(key))
+				return s.hudElementButton(gtx, button, label, icon, e.selected == key, e.overlayEnabled(key), &e.selectorMotion[index], &e.selectorHover[index])
 			}))
 		}
 		children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -500,7 +512,7 @@ func (s *shell) hudElementSelector(gtx layout.Context) layout.Dimensions {
 	})
 }
 
-func (s *shell) hudElementButton(gtx layout.Context, button *widget.Clickable, label string, icon *widget.Icon, selected, enabled bool) layout.Dimensions {
+func (s *shell) hudElementButton(gtx layout.Context, button *widget.Clickable, label string, icon *widget.Icon, selected, enabled bool, selectionMotion, hoverMotion *tween) layout.Dimensions {
 	if !enabled {
 		gtx = gtx.Disabled()
 	}
@@ -509,18 +521,31 @@ func (s *shell) hudElementButton(gtx layout.Context, button *widget.Clickable, l
 		semantic.LabelOp(label).Add(gtx.Ops)
 		semantic.SelectedOp(selected).Add(gtx.Ops)
 		semantic.EnabledOp(enabled).Add(gtx.Ops)
-		fg, iconFg, border, bg := black.text, black.text, black.border, black.raised
+		selection, hover := float32(0), float32(0)
+		if !enabled {
+			selectionMotion.set(gtx, 0, s.motion.duration(s.motion.indicator), s.motion.easing)
+			hoverMotion.set(gtx, 0, s.motion.duration(s.motion.hover), s.motion.easing)
+		} else {
+			if selected {
+				selection = 1
+			}
+			if button.Hovered() || button.Pressed() {
+				hover = 1
+			}
+			selection = selectionMotion.set(gtx, selection, s.motion.duration(s.motion.indicator), s.motion.easing)
+			hover = hoverMotion.set(gtx, hover, s.motion.duration(s.motion.hover), s.motion.easing)
+		}
+		fg := blendColor(black.muted, black.text, selection)
+		iconFg := fg
+		border := blendColor(blendColor(black.border, black.muted, 0.35), hudSelectorAccent, selection)
+		bg := blendColor(blendColor(black.raised, black.hover, hover), blendColor(black.raised, hudSelectorAccent, 0.14), selection)
 		if !enabled {
 			fg, iconFg = black.muted, black.muted
 			border = blendColor(black.border, black.background, 0.35)
 			bg = blendColor(black.raised, black.background, 0.45)
-		} else if selected {
-			fg, iconFg = hudSelectorAccent, hudSelectorAccent
-			border = hudSelectorAccent
-			bg = blendColor(black.raised, hudSelectorAccent, 0.14)
-		} else if button.Hovered() || button.Pressed() {
-			border = blendColor(black.border, black.muted, 0.35)
-			bg = black.hover
+		} else {
+			fg = blendColor(black.text, hudSelectorAccent, selection)
+			iconFg = fg
 		}
 		return layout.Background{}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			size := gtx.Constraints.Min
@@ -683,11 +708,56 @@ func (s *shell) hudSliderControl(gtx layout.Context, name, value string, slider 
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, gtx.Dp(20))
 			gtx.Constraints.Max.Y = gtx.Constraints.Min.Y
-			style := material.Slider(s.theme, slider)
-			style.Color = black.text
-			style.FingerSize = unit.Dp(20)
-			return style.Layout(gtx)
+			return s.hudSlider(gtx, slider, black.text, 20)
 		}))
+}
+
+func (s *shell) hudSlider(gtx layout.Context, value *widget.Float, fg color.NRGBA, fingerSize unit.Dp) layout.Dimensions {
+	const (
+		trackHeight unit.Dp = 2
+		thumbWidth  unit.Dp = 8
+		thumbHeight unit.Dp = 16
+		thumbRadius unit.Dp = 2
+		pointerPad  unit.Dp = 6
+	)
+	sizeMain := max(gtx.Constraints.Max.X, gtx.Dp(1))
+	sizeCross := gtx.Constraints.Max.Y
+	if sizeCross <= 0 {
+		sizeCross = gtx.Dp(fingerSize)
+	}
+	track := max(1, gtx.Dp(trackHeight))
+	thumbW := max(1, gtx.Dp(thumbWidth))
+	thumbH := min(sizeCross, max(gtx.Dp(thumbHeight), 1))
+	radius := min(gtx.Dp(thumbRadius), min(thumbW, thumbH)/2)
+
+	centerY := sizeCross / 2
+	offset := op.Offset(image.Pt(thumbW/2, 0)).Push(gtx.Ops)
+	rec := gtx
+	rec.Constraints = layout.Exact(image.Pt(max(1, sizeMain-thumbW), sizeCross))
+	value.Layout(rec, layout.Horizontal, pointerPad)
+	offset.Pop()
+
+	// Дорожка и бегунок рисуются вручную, при этом widget.Float сохраняет
+	// обработку нажатия, перетаскивания и клавиатуры.
+	progress := max(0, min(1, value.Value))
+	trackStart := thumbW / 2
+	trackEnd := max(trackStart, sizeMain-thumbW+thumbW/2)
+	thumbX := trackStart + int(math.Round(float64(float32(trackEnd-trackStart)*progress)))
+	inactive := color.NRGBA{R: fg.R, G: fg.G, B: fg.B, A: 0x40}
+	if !gtx.Enabled() {
+		inactive.A = 0x20
+	}
+	paint.FillShape(gtx.Ops, inactive, clip.UniformRRect(
+		image.Rect(thumbX, centerY-track/2, trackEnd, centerY-track/2+track),
+		max(0, track/2),
+	).Op(gtx.Ops))
+	paint.FillShape(gtx.Ops, fg, clip.UniformRRect(
+		image.Rect(trackStart, centerY-track/2, thumbX, centerY-track/2+track),
+		max(0, track/2),
+	).Op(gtx.Ops))
+	thumb := image.Rect(thumbX-thumbW/2, centerY-thumbH/2, thumbX-thumbW/2+thumbW, centerY-thumbH/2+thumbH)
+	paint.FillShape(gtx.Ops, fg, clip.UniformRRect(thumb, radius).Op(gtx.Ops))
+	return layout.Dimensions{Size: image.Pt(sizeMain, sizeCross)}
 }
 
 func (s *shell) hudPreviewCard(gtx layout.Context) layout.Dimensions {

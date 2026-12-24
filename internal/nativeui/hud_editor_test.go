@@ -110,6 +110,48 @@ func TestHUDColumnWidths(t *testing.T) {
 	}
 }
 
+func TestHUDSelectorMotion(t *testing.T) {
+	s := newShell(nil)
+	s.motion.easing = "Linear"
+	e := &s.hudUI
+	e.state = appearance.Watermark{
+		Visible:   true,
+		BuffPanel: appearance.BuffPanelSettings{Enabled: true},
+	}
+	var ops op.Ops
+	start := time.Unix(100, 0)
+	gtx := layout.Context{
+		Ops: &ops, Now: start, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+		Constraints: layout.Exact(image.Pt(808, 120)),
+	}
+	frame := func(at time.Duration) (float32, float32) {
+		ops.Reset()
+		gtx.Now = start.Add(at)
+		s.hudElementSelector(gtx)
+		return e.selectorMotion[0].value(gtx.Now), e.selectorMotion[1].value(gtx.Now)
+	}
+	frame(0)
+	e.selected = hudOverlayBuff
+	if wm, buff := frame(time.Millisecond); wm != 1 || buff != 0 {
+		t.Fatalf("selector highlight jumped: %v, %v", wm, buff)
+	}
+	if wm, buff := frame(61 * time.Millisecond); wm != .5 || buff != .5 {
+		t.Fatalf("selector highlight midpoint: %v, %v", wm, buff)
+	}
+	e.selected = hudOverlayWatermark
+	if wm, buff := frame(61 * time.Millisecond); wm != .5 || buff != .5 {
+		t.Fatalf("rapid selector switch jumped: %v, %v", wm, buff)
+	}
+	if wm, buff := frame(181 * time.Millisecond); wm != 1 || buff != 0 {
+		t.Fatalf("selector highlight did not settle: %v, %v", wm, buff)
+	}
+	s.motion.enabled = false
+	e.selected = hudOverlayBuff
+	if wm, buff := frame(182 * time.Millisecond); wm != 0 || buff != 1 {
+		t.Fatalf("selector animations disabled: %v, %v", wm, buff)
+	}
+}
+
 func TestHUDEditorSelector(t *testing.T) {
 	dir := t.TempDir()
 	settings, err := webui.Start("", nil, 100, nil, nil, dir, nil)
