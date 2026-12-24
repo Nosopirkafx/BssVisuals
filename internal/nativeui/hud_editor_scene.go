@@ -1,10 +1,14 @@
 package nativeui
 
 import (
+	"bytes"
+	_ "embed"
 	"fmt"
 	"image"
 	"image/color"
+	"image/png"
 	"math"
+	"sync"
 
 	"bssvisuals/internal/appearance"
 	"gioui.org/f32"
@@ -21,13 +25,22 @@ import (
 
 var (
 	hudSceneBackground = rgb(0x19171b)
-	hudSceneShape      = rgb(0x54515a)
-	hudSceneLabel      = rgb(0xd3cfd7)
 	hudSceneZoneFill   = color.NRGBA{R: 0xeb, G: 0x43, B: 0x48, A: 0x47}
 	hudSceneZoneBorder = color.NRGBA{R: 0xfc, G: 0x6e, B: 0x70, A: 0x75}
 	hudSceneAxis       = color.NRGBA{R: 0xde, G: 0xd9, B: 0xce, A: 0xa6}
 	hudSceneInvalid    = rgb(0xff806f)
 )
+
+//go:embed hud_reference.png
+var hudReferencePNG []byte
+
+var hudReferenceImage = sync.OnceValue(func() paint.ImageOp {
+	img, err := png.Decode(bytes.NewReader(hudReferencePNG))
+	if err != nil {
+		return paint.ImageOp{}
+	}
+	return paint.NewImageOp(img)
+})
 
 func hudSceneRect(sx, sy, x, y, w, h float32) image.Rectangle {
 	return image.Rect(
@@ -36,32 +49,6 @@ func hudSceneRect(sx, sy, x, y, w, h float32) image.Rectangle {
 		int(math.Round(float64((x+w)*sx))),
 		int(math.Round(float64((y+h)*sy))),
 	)
-}
-
-func fillHudSceneRRect(gtx layout.Context, sx, sy, x, y, w, h, rx float32, fg color.NRGBA) {
-	rect := hudSceneRect(sx, sy, x, y, w, h)
-	if rect.Dx() <= 0 || rect.Dy() <= 0 {
-		return
-	}
-	radius := int(math.Round(float64(rx * min(sx, sy))))
-	radius = max(0, min(radius, min(rect.Dx(), rect.Dy())/2))
-	paint.FillShape(gtx.Ops, fg, clip.UniformRRect(rect, radius).Op(gtx.Ops))
-}
-
-func fillHudSceneCircle(gtx layout.Context, sx, sy, cx, cy, radius float32, fg color.NRGBA) {
-	centerX := float64(cx * sx)
-	centerY := float64(cy * sy)
-	r := float64(radius * min(sx, sy))
-	if r <= 0 {
-		return
-	}
-	rect := image.Rect(
-		int(math.Round(centerX-r)),
-		int(math.Round(centerY-r)),
-		int(math.Round(centerX+r)),
-		int(math.Round(centerY+r)),
-	)
-	paint.FillShape(gtx.Ops, fg, clip.Ellipse(rect).Op(gtx.Ops))
 }
 
 func (s *shell) recordHudPixelLabel(gtx layout.Context, value string, px float32, weight font.Weight, fg color.NRGBA) (op.CallOp, image.Point) {
@@ -89,14 +76,6 @@ func addHudLabel(gtx layout.Context, call op.CallOp, at image.Point) {
 	offset.Pop()
 }
 
-func (s *shell) paintHudSceneCenteredLabel(gtx layout.Context, value string, center image.Point, px float32, weight font.Weight, fg color.NRGBA) {
-	call, size := s.recordHudPixelLabel(gtx, value, px, weight, fg)
-	if size.X <= 0 || size.Y <= 0 {
-		return
-	}
-	addHudLabel(gtx, call, image.Pt(center.X-size.X/2, center.Y-size.Y/2))
-}
-
 func (s *shell) hudScene(gtx layout.Context) layout.Dimensions {
 	e := &s.hudUI
 	width := gtx.Constraints.Max.X
@@ -121,7 +100,7 @@ func (s *shell) hudScene(gtx layout.Context) layout.Dimensions {
 	sceneClip := rounded.Push(gtx.Ops)
 	defer sceneClip.Pop()
 
-	s.drawHudSceneSchematic(gtx, sx, sy)
+	s.drawHudSceneBackground(gtx, width, height)
 	s.drawHudSceneZones(gtx, sx, sy)
 	s.drawHudSceneAxes(gtx, width, height)
 	if gtx.Source.Enabled() {
@@ -242,72 +221,19 @@ func (s *shell) hudOverlayOutline(gtx layout.Context, point hudPoint, size hudOv
 	paint.FillShape(gtx.Ops, fg, clip.Stroke{Path: path.Path(gtx.Ops), Width: float32(width)}.Op())
 }
 
-func (s *shell) drawHudSceneSchematic(gtx layout.Context, sx, sy float32) {
-	fillHudSceneCircle(gtx, sx, sy, 38, 34, 22, hudSceneShape)
-	fillHudSceneRRect(gtx, sx, sy, 68, 12, 96, 44, 22, hudSceneShape)
-	fillHudSceneRRect(gtx, sx, sy, 660, 22, 294, 36, 7, hudSceneShape)
-	fillHudSceneRRect(gtx, sx, sy, 960, 22, 294, 36, 7, hudSceneShape)
-	fillHudSceneCircle(gtx, sx, sy, 1845, 124, 17, hudSceneShape)
-	fillHudSceneCircle(gtx, sx, sy, 27, 1051, 14, hudSceneShape)
-
-	drawClipped := func(rect image.Rectangle, draw func()) {
-		stack := clip.Rect(rect).Push(gtx.Ops)
-		draw()
-		stack.Pop()
+func (s *shell) drawHudSceneBackground(gtx layout.Context, width, height int) {
+	img := hudReferenceImage()
+	if img.Size().X <= 0 || img.Size().Y <= 0 {
+		return
 	}
-	drawClipped(hudSceneRect(sx, sy, 0, 58, 380, 38), func() {
-		for x := float32(0); x < 380; x += 38 {
-			fillHudSceneRRect(gtx, sx, sy, x, 58, 34, 34, 4, hudSceneShape)
-		}
-	})
-	drawClipped(hudSceneRect(sx, sy, 4, 101, 326, 56), func() {
-		for x := float32(4); x < 330; x += 56 {
-			fillHudSceneRRect(gtx, sx, sy, x, 101, 46, 50, 12, hudSceneShape)
-		}
-	})
-	drawClipped(hudSceneRect(sx, sy, 0, 168, 322, 804), func() {
-		for y := float32(168); y < 972; y += 90 {
-			fillHudSceneRRect(gtx, sx, sy, 0, y, 322, 82, 5, hudSceneShape)
-		}
-	})
-	drawClipped(hudSceneRect(sx, sy, 702, 936, 400, 40), func() {
-		for x := float32(702); x < 1102; x += 40 {
-			fillHudSceneCircle(gtx, sx, sy, x+18, 955, 17, hudSceneShape)
-		}
-	})
-	drawClipped(hudSceneRect(sx, sy, 698, 977, 525, 72), func() {
-		for x := float32(698); x < 1223; x += 75 {
-			fillHudSceneRRect(gtx, sx, sy, x, 977, 69, 69, 13, hudSceneShape)
-		}
-	})
-	drawClipped(hudSceneRect(sx, sy, 1222, 955, 62, 31), func() {
-		for x := float32(1222); x < 1284; x += 31 {
-			fillHudSceneCircle(gtx, sx, sy, x+14, 969, 13, hudSceneShape)
-		}
-	})
-	drawClipped(hudSceneRect(sx, sy, 1222, 986, 124, 92), func() {
-		for y := float32(986); y < 1078; y += 31 {
-			for x := float32(1222); x < 1346; x += 31 {
-				fillHudSceneCircle(gtx, sx, sy, x+14, y+14, 13, hudSceneShape)
-			}
-		}
-	})
-
-	labelPX := 24 * sx
-	for _, label := range []struct {
-		text string
-		x, y float32
-	}{
-		{text: "Honey", x: 807, y: 40},
-		{text: "Pollen", x: 1107, y: 40},
-		{text: "Inventory", x: 161, y: 562},
-	} {
-		center := image.Pt(
-			int(math.Round(float64(label.x*sx))),
-			int(math.Round(float64(label.y*sy))),
-		)
-		s.paintHudSceneCenteredLabel(gtx, label.text, center, labelPX, font.Normal, hudSceneLabel)
-	}
+	img.Filter = paint.FilterLinear
+	scale := op.Affine(f32.Affine2D{}.Scale(
+		f32.Point{},
+		f32.Pt(float32(width)/float32(appearance.HUDWidth), float32(height)/float32(appearance.HUDHeight)),
+	)).Push(gtx.Ops)
+	defer scale.Pop()
+	img.Add(gtx.Ops)
+	paint.PaintOp{}.Add(gtx.Ops)
 }
 
 func (s *shell) drawHudSceneZones(gtx layout.Context, sx, sy float32) {

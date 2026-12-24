@@ -10,9 +10,9 @@ func TestHUDPlacementAvoidsProtectedAreas(t *testing.T) {
 		wantX, wantY int32
 	}{
 		{"safe preset", HUDPosition{}, 172, 90, 959, 539, 959, 539},
-		{"top intersects buff row", HUDPosition{}, 200, 38, 850, 90, 850, 99},
-		{"bottom intersects hotbar", HUDPosition{}, 200, 38, 850, 891, 850, 883},
-		{"custom extends above screen", HUDPosition{Custom: true, X: 1800, Y: 200}, 200, 38, 0, 0, 1719, 200},
+		{"top intersects buff row", HUDPosition{}, 200, 38, 850, 90, 850, 97},
+		{"bottom intersects hotbar", HUDPosition{}, 200, 38, 850, 900, 850, 892},
+		{"custom extends above screen", HUDPosition{Custom: true, X: 1800, Y: 200}, 200, 38, 0, 0, 1720, 200},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			x, y, ok := HUDPlacement(test.position, HUDWidth, HUDHeight, test.w, test.h, test.x, test.y)

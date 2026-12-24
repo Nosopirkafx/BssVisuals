@@ -16,6 +16,12 @@ import (
 	"gioui.org/unit"
 )
 
+func TestHUDReferenceImage(t *testing.T) {
+	if got := hudReferenceImage().Size(); got != image.Pt(appearance.HUDWidth, appearance.HUDHeight) {
+		t.Fatalf("reference image size = %v, want %dx%d", got, appearance.HUDWidth, appearance.HUDHeight)
+	}
+}
+
 func TestHUDGeometry(t *testing.T) {
 	size := hudOverlaySize{W: 172, H: 38}
 	if hudAllowedPosition(100, 300, size) {
@@ -38,10 +44,10 @@ func TestHUDGeometry(t *testing.T) {
 	}
 
 	state := appearance.Watermark{Top: appearance.DefaultWatermarkTop}
-	if got := resolvedHUDPosition(hudOverlayWatermark, state, size); got != (hudPoint{X: 873, Y: 100}) {
+	if got := resolvedHUDPosition(hudOverlayWatermark, state, size); got != (hudPoint{X: 874, Y: 100}) {
 		t.Fatalf("default watermark position = %+v", got)
 	}
-	if got := resolvedHUDPosition(hudOverlayBuff, state, size); got != (hudPoint{X: 959, Y: 539}) {
+	if got := resolvedHUDPosition(hudOverlayBuff, state, size); got != (hudPoint{X: 960, Y: 540}) {
 		t.Fatalf("default buff position = %+v", got)
 	}
 	state.WatermarkPosition = appearance.HUDPosition{Custom: true, X: 100, Y: 300}

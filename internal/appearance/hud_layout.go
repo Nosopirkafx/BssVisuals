@@ -1,8 +1,8 @@
 package appearance
 
 const (
-	HUDWidth           = 1919
-	HUDHeight          = 1079
+	HUDWidth           = 1920
+	HUDHeight          = 1080
 	BuffPanelWidth     = 172 // Исходная геометрия панели до применения базового масштаба.
 	BuffRowHeight      = 30
 	BuffPanelBaseScale = 110
@@ -22,13 +22,14 @@ type HUDZone struct {
 	Bottom int32 `json:"bottom"`
 }
 
-// HUDZones — защищённые области на снимке клиента 1919×1079.
+// HUDZones — защищённые области на снимке клиента 1920×1080.
 var HUDZones = [...]HUDZone{
-	{658, 19, 1259, 57},
-	{0, 57, HUDWidth, 99},
-	{0, 99, 659, 140},
-	{0, 140, 346, 899},
-	{677, 921, 1352, HUDHeight},
+	{0, 0, 168, 57},
+	{659, 21, 1254, 57},
+	{0, 57, HUDWidth, 97},
+	{0, 97, 333, 169},
+	{0, 169, 323, 973},
+	{692, 930, 1352, HUDHeight},
 }
 
 func (p HUDPosition) Valid() bool {

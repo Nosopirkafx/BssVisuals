@@ -519,7 +519,7 @@ func (s *shell) hudPreviewCard(gtx layout.Context) layout.Dimensions {
 						return s.cardHeading(gtx, "HUD editor")
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return s.label(gtx, "1919 × 1079 reference", 12, font.Normal, black.muted)
+						return s.label(gtx, "1920 × 1080 reference", 12, font.Normal, black.muted)
 					}))
 			}), gap(10),
 			layout.Rigid(s.hudScene), gap(10),
