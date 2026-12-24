@@ -1,14 +1,10 @@
 package nativeui
 
 import (
-	"bytes"
-	_ "embed"
 	"fmt"
 	"image"
 	"image/color"
-	"image/png"
 	"math"
-	"sync"
 
 	"bssvisuals/internal/appearance"
 	"gioui.org/f32"
@@ -25,22 +21,12 @@ import (
 
 var (
 	hudSceneBackground = rgb(0x19171b)
+	hudSceneShape      = rgb(0x54515a)
 	hudSceneZoneFill   = color.NRGBA{R: 0xeb, G: 0x43, B: 0x48, A: 0x3d}
 	hudSceneZoneBorder = color.NRGBA{R: 0xfc, G: 0x6e, B: 0x70, A: 0xc4}
 	hudSceneAxis       = color.NRGBA{R: 0xde, G: 0xd9, B: 0xce, A: 0xa6}
 	hudSceneInvalid    = rgb(0xff806f)
 )
-
-//go:embed hud_reference.png
-var hudReferencePNG []byte
-
-var hudReferenceImage = sync.OnceValue(func() paint.ImageOp {
-	img, err := png.Decode(bytes.NewReader(hudReferencePNG))
-	if err != nil {
-		return paint.ImageOp{}
-	}
-	return paint.NewImageOp(img)
-})
 
 func hudSceneRect(sx, sy, x, y, w, h float32) image.Rectangle {
 	return image.Rect(
@@ -49,6 +35,32 @@ func hudSceneRect(sx, sy, x, y, w, h float32) image.Rectangle {
 		int(math.Round(float64((x+w)*sx))),
 		int(math.Round(float64((y+h)*sy))),
 	)
+}
+
+func fillHudSceneRRect(gtx layout.Context, sx, sy, x, y, w, h, rx float32, fg color.NRGBA) {
+	rect := hudSceneRect(sx, sy, x, y, w, h)
+	if rect.Dx() <= 0 || rect.Dy() <= 0 {
+		return
+	}
+	radius := int(math.Round(float64(rx * min(sx, sy))))
+	radius = max(0, min(radius, min(rect.Dx(), rect.Dy())/2))
+	paint.FillShape(gtx.Ops, fg, clip.UniformRRect(rect, radius).Op(gtx.Ops))
+}
+
+func fillHudSceneCircle(gtx layout.Context, sx, sy, cx, cy, radius float32, fg color.NRGBA) {
+	centerX := float64(cx * sx)
+	centerY := float64(cy * sy)
+	r := float64(radius * min(sx, sy))
+	if r <= 0 {
+		return
+	}
+	rect := image.Rect(
+		int(math.Round(centerX-r)),
+		int(math.Round(centerY-r)),
+		int(math.Round(centerX+r)),
+		int(math.Round(centerY+r)),
+	)
+	paint.FillShape(gtx.Ops, fg, clip.Ellipse(rect).Op(gtx.Ops))
 }
 
 func (s *shell) recordHudPixelLabel(gtx layout.Context, value string, px float32, weight font.Weight, fg color.NRGBA) (op.CallOp, image.Point) {
@@ -100,7 +112,7 @@ func (s *shell) hudScene(gtx layout.Context) layout.Dimensions {
 	sceneClip := rounded.Push(gtx.Ops)
 	defer sceneClip.Pop()
 
-	s.drawHudSceneBackground(gtx, width, height)
+	s.drawHudSceneSchematic(gtx, sx, sy)
 	s.drawHudSceneZones(gtx, sx, sy)
 	s.drawHudSceneAxes(gtx, width, height)
 	if gtx.Source.Enabled() {
@@ -221,19 +233,43 @@ func (s *shell) hudOverlayOutline(gtx layout.Context, point hudPoint, size hudOv
 	paint.FillShape(gtx.Ops, fg, clip.Stroke{Path: path.Path(gtx.Ops), Width: float32(width)}.Op())
 }
 
-func (s *shell) drawHudSceneBackground(gtx layout.Context, width, height int) {
-	img := hudReferenceImage()
-	if img.Size().X <= 0 || img.Size().Y <= 0 {
-		return
+func (s *shell) drawHudSceneSchematic(gtx layout.Context, sx, sy float32) {
+	// Верхний левый блок управления Roblox и статусные иконки под ним.
+	fillHudSceneCircle(gtx, sx, sy, 42, 36, 23, hudSceneShape)
+	fillHudSceneRRect(gtx, sx, sy, 76, 17, 37, 39, 10, hudSceneShape)
+	fillHudSceneRRect(gtx, sx, sy, 126, 17, 49, 39, 10, hudSceneShape)
+	for _, x := range []float32{8, 52, 96} {
+		fillHudSceneRRect(gtx, sx, sy, x, 64, 28, 28, 7, hudSceneShape)
 	}
-	img.Filter = paint.FilterLinear
-	scale := op.Affine(f32.Affine2D{}.Scale(
-		f32.Point{},
-		f32.Pt(float32(width)/float32(appearance.HUDWidth), float32(height)/float32(appearance.HUDHeight)),
-	)).Push(gtx.Ops)
-	defer scale.Pop()
-	img.Add(gtx.Ops)
-	paint.PaintOp{}.Add(gtx.Ops)
+
+	// Полосы Honey и Pollen сверху по центру.
+	fillHudSceneRRect(gtx, sx, sy, 659, 22, 279, 35, 6, hudSceneShape)
+	fillHudSceneRRect(gtx, sx, sy, 958, 22, 296, 35, 6, hudSceneShape)
+
+	// Круглые кнопки меню над инвентарём и строки самого инвентаря.
+	for _, x := range []float32{25, 77, 130, 184, 238, 302} {
+		fillHudSceneCircle(gtx, sx, sy, x, 126, 17, hudSceneShape)
+	}
+	for i := 0; i < 9; i++ {
+		fillHudSceneRRect(gtx, sx, sy, 4, float32(176+i*89), 314, 82, 5, hudSceneShape)
+	}
+
+	// Кнопка помощи справа.
+	fillHudSceneCircle(gtx, sx, sy, 1845, 124, 17, hudSceneShape)
+
+	// Ряд способностей, слоты хотбара и сетка пассивок справа.
+	for _, x := range []float32{717, 759, 800, 842, 884, 925, 967} {
+		fillHudSceneCircle(gtx, sx, sy, x, 955, 13, hudSceneShape)
+	}
+	for i := 0; i < 7; i++ {
+		fillHudSceneRRect(gtx, sx, sy, float32(696+i*75), 980, 64, 62, 14, hudSceneShape)
+	}
+	passiveX := []float32{1239, 1272, 1305, 1338}
+	for row, count := range []int{3, 4, 4} {
+		for i := 0; i < count; i++ {
+			fillHudSceneCircle(gtx, sx, sy, passiveX[i], float32(1000+row*34), 11, hudSceneShape)
+		}
+	}
 }
 
 func (s *shell) drawHudSceneZones(gtx layout.Context, sx, sy float32) {

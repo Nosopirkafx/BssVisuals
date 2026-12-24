@@ -16,12 +16,6 @@ import (
 	"gioui.org/unit"
 )
 
-func TestHUDReferenceImage(t *testing.T) {
-	if got := hudReferenceImage().Size(); got != image.Pt(appearance.HUDWidth, appearance.HUDHeight) {
-		t.Fatalf("reference image size = %v, want %dx%d", got, appearance.HUDWidth, appearance.HUDHeight)
-	}
-}
-
 func TestHUDGeometry(t *testing.T) {
 	size := hudOverlaySize{W: 172, H: 38}
 	if hudAllowedPosition(100, 300, size) {
