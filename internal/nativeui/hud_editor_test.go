@@ -2,6 +2,7 @@ package nativeui
 
 import (
 	"image"
+	"net/http"
 	"strconv"
 	"testing"
 	"time"
@@ -113,15 +114,86 @@ func TestHUDEditorSelector(t *testing.T) {
 		Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
 		Constraints: layout.Exact(image.Pt(1040, 620)),
 	}
-	s.hudUI.buffTab.Click()
-	s.update(gtx)
-	if s.hudUI.selected != hudOverlayBuff {
-		t.Fatalf("selected after Buff Panel click = %q", s.hudUI.selected)
+	e := &s.hudUI
+	save := func(change map[string]any) {
+		t.Helper()
+		var state appearance.Watermark
+		if err := s.watermarkUI.connection.request(http.MethodPut, "/api/watermark", change, &state); err != nil {
+			t.Fatal(err)
+		}
 	}
-	s.hudUI.watermarkTab.Click()
 	s.update(gtx)
-	if s.hudUI.selected != hudOverlayWatermark {
-		t.Fatalf("selected after Watermark click = %q", s.hudUI.selected)
+	if e.selected != hudOverlayWatermark {
+		t.Fatalf("initial selection = %q", e.selected)
+	}
+	e.buffTab.Click()
+	s.update(gtx)
+	if e.selected != hudOverlayWatermark {
+		t.Fatalf("disabled Buff Panel changed selection to %q", e.selected)
+	}
+
+	save(map[string]any{"buffPanel": map[string]any{"enabled": true}})
+	s.update(gtx)
+	e.buffTab.Click()
+	s.update(gtx)
+	if e.selected != hudOverlayBuff {
+		t.Fatalf("selected after enabling and clicking Buff Panel = %q", e.selected)
+	}
+
+	save(map[string]any{"visible": false})
+	s.update(gtx)
+	if e.selected != hudOverlayBuff {
+		t.Fatalf("disabled Watermark did not hand selection to Buff Panel: %q", e.selected)
+	}
+	if got := e.orderedOverlays(); got != [2]string{hudOverlayBuff, hudOverlayWatermark} {
+		t.Fatalf("disabled Watermark order = %v", got)
+	}
+	e.watermarkTab.Click()
+	s.update(gtx)
+	if e.selected != hudOverlayBuff {
+		t.Fatalf("disabled Watermark click changed selection to %q", e.selected)
+	}
+
+	save(map[string]any{"buffPanel": map[string]any{"enabled": false}})
+	s.update(gtx)
+	if e.selected != "" {
+		t.Fatalf("both disabled selection = %q, want empty", e.selected)
+	}
+	if e.overlayEnabled(hudOverlayWatermark) || e.overlayEnabled(hudOverlayBuff) {
+		t.Fatal("both overlays should be disabled")
+	}
+	before := settings.Watermark()
+	if s.saveHUDPosition(hudOverlayWatermark, hudPoint{X: 900, Y: 300}) ||
+		s.saveHUDPosition(hudOverlayBuff, hudPoint{X: 900, Y: 300}) {
+		t.Fatal("disabled overlay position was saved")
+	}
+	if settings.Watermark().WatermarkPosition != before.WatermarkPosition ||
+		settings.Watermark().BuffPosition != before.BuffPosition {
+		t.Fatal("disabled overlay save mutated state")
+	}
+
+	save(map[string]any{"visible": true})
+	s.update(gtx)
+	if e.selected != hudOverlayWatermark {
+		t.Fatalf("selection after re-enabling Watermark = %q", e.selected)
+	}
+	if got := e.orderedOverlays(); got != [2]string{hudOverlayWatermark, hudOverlayBuff} {
+		t.Fatalf("enabled/disabled order = %v", got)
+	}
+
+	save(map[string]any{"buffPanel": map[string]any{"enabled": true}})
+	e.buffTab.Click()
+	s.update(gtx)
+	if e.selected != hudOverlayBuff {
+		t.Fatalf("selection after enabling Buff Panel = %q", e.selected)
+	}
+	save(map[string]any{"visible": false, "buffPanel": map[string]any{"enabled": false}})
+	s.update(gtx)
+	if e.selected != "" {
+		t.Fatalf("both disabled selection = %q, want empty", e.selected)
+	}
+	if e.orderedOverlays() != [2]string{hudOverlayWatermark, hudOverlayBuff} {
+		t.Fatalf("both disabled order = %v", e.orderedOverlays())
 	}
 }
 
@@ -134,6 +206,10 @@ func TestHUDEditorSharedSettings(t *testing.T) {
 	defer settings.Close()
 	s := newShell(nil)
 	s.watermarkUI.connection = WatermarkConnection{Read: settings.Watermark, URL: settings.URL()}
+	var initial appearance.Watermark
+	if err := s.watermarkUI.connection.request(http.MethodPut, "/api/watermark", map[string]any{"buffPanel": map[string]any{"enabled": true}}, &initial); err != nil {
+		t.Fatal(err)
+	}
 	s.openFeature(1, "visuals/hud")
 	e := &s.hudUI
 
@@ -317,7 +393,7 @@ func TestHUDSliderPointer(t *testing.T) {
 			Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
 			Constraints: layout.Exact(image.Pt(320, 64)),
 		}
-		s.updateHUDSlider(ctx, slider, "scale", settings.Watermark().Scale, hudScaleMin, hudScaleMax)
+		s.updateHUDSlider(ctx, slider, "scale", true, settings.Watermark().Scale, hudScaleMin, hudScaleMax)
 		s.hudSliderControl(ctx, "Size", "1.00×", &slider.value)
 		router.Frame(&ops)
 	}

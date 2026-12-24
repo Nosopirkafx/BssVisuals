@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	hudPlacementDefault     = "Drag an overlay or edit X / Y and press Enter. Red areas are reserved for game controls."
+	hudPlacementDefault     = "Drag an overlay or edit X / Y. Red areas are reserved for game controls."
 	hudPlacementSaving      = "Saving position…"
 	hudPlacementSaved       = "Position saved."
 	hudPlacementSaveFailed  = "Could not save this position."
@@ -111,6 +111,38 @@ func (e *hudEditor) fields() [4]hudField {
 	}
 }
 
+func (e *hudEditor) overlayEnabled(key string) bool {
+	switch key {
+	case hudOverlayWatermark:
+		return e.state.Visible
+	case hudOverlayBuff:
+		return e.state.BuffPanel.Enabled
+	default:
+		return false
+	}
+}
+
+func (e *hudEditor) orderedOverlays() [2]string {
+	order := [2]string{hudOverlayWatermark, hudOverlayBuff}
+	if !e.overlayEnabled(order[0]) && e.overlayEnabled(order[1]) {
+		order[0], order[1] = order[1], order[0]
+	}
+	return order
+}
+
+func (e *hudEditor) ensureSelection() {
+	if e.overlayEnabled(e.selected) {
+		return
+	}
+	for _, key := range e.orderedOverlays() {
+		if e.overlayEnabled(key) {
+			e.selected = key
+			return
+		}
+	}
+	e.selected = ""
+}
+
 func (e *hudEditor) sizeFor(key string) hudOverlaySize {
 	if key == hudOverlayBuff {
 		return e.buffSize
@@ -138,21 +170,29 @@ func (s *shell) updateHUDEditor(gtx layout.Context) {
 	s.watermarkUI.sync()
 	e.state = s.watermarkUI.state
 	e.active = true
-	if e.watermarkTab.Clicked(gtx) {
+	previous := e.selected
+	e.ensureSelection()
+	if e.selected != previous {
+		s.clearHUDCoordFields(gtx)
+	}
+	if e.dragKey != "" && !e.overlayEnabled(e.dragKey) {
+		e.dragKey = ""
+	}
+	if e.watermarkTab.Clicked(gtx) && e.overlayEnabled(hudOverlayWatermark) {
 		s.commitHUDCoordFields(gtx)
 		e.selected = hudOverlayWatermark
 	}
-	if e.buffTab.Clicked(gtx) {
+	if e.buffTab.Clicked(gtx) && e.overlayEnabled(hudOverlayBuff) {
 		s.commitHUDCoordFields(gtx)
 		e.selected = hudOverlayBuff
 	}
 	if e.watermarkSize.W <= 0 || e.watermarkSize.H <= 0 {
 		e.watermarkSize = hudOverlaySize{W: hudDefaultWatermarkWidth, H: hudDefaultWatermarkHeight}
 	}
-	s.updateHUDSlider(gtx, &e.watermarkScale, "scale", e.state.Scale, hudScaleMin, hudScaleMax)
-	s.updateHUDSlider(gtx, &e.watermarkOpacity, "opacity", e.state.Opacity, hudOpacityMin, hudOpacityMax)
-	s.updateHUDSlider(gtx, &e.buffScale, "buffScale", e.state.BuffScale, hudScaleMin, hudScaleMax)
-	s.updateHUDSlider(gtx, &e.buffOpacity, "buffOpacity", e.state.BuffOpacity, hudOpacityMin, hudOpacityMax)
+	s.updateHUDSlider(gtx, &e.watermarkScale, "scale", e.state.Visible, e.state.Scale, hudScaleMin, hudScaleMax)
+	s.updateHUDSlider(gtx, &e.watermarkOpacity, "opacity", e.state.Visible, e.state.Opacity, hudOpacityMin, hudOpacityMax)
+	s.updateHUDSlider(gtx, &e.buffScale, "buffScale", e.state.BuffPanel.Enabled, e.state.BuffScale, hudScaleMin, hudScaleMax)
+	s.updateHUDSlider(gtx, &e.buffOpacity, "buffOpacity", e.state.BuffPanel.Enabled, e.state.BuffOpacity, hudOpacityMin, hudOpacityMax)
 	e.buffSize = hudBuffOverlaySize(e.state.BuffPanel.Selection(), hudSliderValue(e.buffScale.value.Value, hudScaleMin, hudScaleMax))
 
 	s.hudHandleDrag(gtx, hudOverlayWatermark, &e.watermarkDrag)
@@ -174,7 +214,7 @@ func (s *shell) updateHUDEditor(gtx layout.Context) {
 				submit = true
 			}
 		}
-		focused := gtx.Focused(field.editor)
+		focused := gtx.Focused(field.editor) && e.overlayEnabled(field.key)
 		wasFocused := e.fieldFocus[i]
 		e.fieldFocus[i] = focused
 		if focused {
@@ -206,10 +246,10 @@ func (s *shell) finishHUDEditor(gtx layout.Context) {
 		return
 	}
 	idle := layout.Context{}
-	s.updateHUDSlider(idle, &e.watermarkScale, "scale", e.state.Scale, hudScaleMin, hudScaleMax)
-	s.updateHUDSlider(idle, &e.watermarkOpacity, "opacity", e.state.Opacity, hudOpacityMin, hudOpacityMax)
-	s.updateHUDSlider(idle, &e.buffScale, "buffScale", e.state.BuffScale, hudScaleMin, hudScaleMax)
-	s.updateHUDSlider(idle, &e.buffOpacity, "buffOpacity", e.state.BuffOpacity, hudOpacityMin, hudOpacityMax)
+	s.updateHUDSlider(idle, &e.watermarkScale, "scale", e.state.Visible, e.state.Scale, hudScaleMin, hudScaleMax)
+	s.updateHUDSlider(idle, &e.watermarkOpacity, "opacity", e.state.Visible, e.state.Opacity, hudOpacityMin, hudOpacityMax)
+	s.updateHUDSlider(idle, &e.buffScale, "buffScale", e.state.BuffPanel.Enabled, e.state.BuffScale, hudScaleMin, hudScaleMax)
+	s.updateHUDSlider(idle, &e.buffOpacity, "buffOpacity", e.state.BuffPanel.Enabled, e.state.BuffOpacity, hudOpacityMin, hudOpacityMax)
 	s.commitHUDCoordFields(gtx)
 	e.dragKey = ""
 	e.active = false
@@ -231,11 +271,34 @@ func (s *shell) commitHUDCoordFields(gtx layout.Context) {
 	}
 }
 
-func (s *shell) updateHUDSlider(gtx layout.Context, slider *hudSlider, field string, saved, lo, hi int) {
+func (s *shell) clearHUDCoordFields(gtx layout.Context) {
 	e := &s.hudUI
+	focused := false
+	for i := range e.fieldFocus {
+		if e.fieldFocus[i] {
+			e.fieldFocus[i] = false
+			focused = true
+		}
+	}
+	if focused && gtx.Source.Enabled() {
+		gtx.Execute(key.FocusCmd{})
+	}
+}
+
+func (s *shell) updateHUDSlider(gtx layout.Context, slider *hudSlider, field string, enabled bool, saved, lo, hi int) {
+	e := &s.hudUI
+	value := hudSliderValue(slider.value.Value, lo, hi)
+	if !enabled {
+		slider.interacting = false
+		slider.dirty = false
+		if value != saved {
+			hudSliderSet(&slider.value, saved, lo, hi)
+		}
+		return
+	}
 	changed := slider.value.Update(gtx)
 	dragging := slider.value.Dragging()
-	value := hudSliderValue(slider.value.Value, lo, hi)
+	value = hudSliderValue(slider.value.Value, lo, hi)
 	if changed || dragging {
 		s.commitHUDCoordFields(gtx)
 		if value != saved {
@@ -265,6 +328,12 @@ func (s *shell) updateHUDSlider(gtx layout.Context, slider *hudSlider, field str
 
 func (s *shell) hudHandleDrag(gtx layout.Context, key string, drag *gesture.Drag) {
 	e := &s.hudUI
+	if !e.overlayEnabled(key) {
+		if e.dragKey == key {
+			e.dragKey = ""
+		}
+		return
+	}
 	for {
 		event, ok := drag.Update(gtx.Metric, gtx.Source, gesture.Both)
 		if !ok {
@@ -337,7 +406,7 @@ func parseHUDCoordinate(raw string, maximum int32) (int32, bool) {
 
 func (s *shell) commitHUDCoordinates(key string, fields [4]hudField) {
 	e := &s.hudUI
-	if e.dragKey != "" {
+	if e.dragKey != "" || !e.overlayEnabled(key) {
 		return
 	}
 	var xEditor, yEditor *widget.Editor
@@ -368,6 +437,9 @@ func (s *shell) commitHUDCoordinates(key string, fields [4]hudField) {
 
 func (s *shell) saveHUDPosition(key string, point hudPoint) bool {
 	e := &s.hudUI
+	if !e.overlayEnabled(key) {
+		return false
+	}
 	size := e.sizeFor(key)
 	if !hudAllowedPosition(point.X, point.Y, size) {
 		e.setStatus(hudPlacementInvalid, true)
@@ -407,28 +479,42 @@ func (s *shell) hudEditorPage(gtx layout.Context, interactive bool) layout.Dimen
 
 func (s *shell) hudElementSelector(gtx layout.Context) layout.Dimensions {
 	e := &s.hudUI
+	order := e.orderedOverlays()
 	return s.panel(gtx, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(8)}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return s.hudElementButton(gtx, &e.watermarkTab, "Watermark", e.watermarkIcon, e.selected == hudOverlayWatermark)
-			}),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return s.hudElementButton(gtx, &e.buffTab, "Buff Panel", e.buffIcon, e.selected == hudOverlayBuff)
-			}),
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return layout.Dimensions{}
+		children := make([]layout.FlexChild, 0, 3)
+		for _, key := range order {
+			key := key
+			button, label, icon := &e.watermarkTab, "Watermark", e.watermarkIcon
+			if key == hudOverlayBuff {
+				button, label, icon = &e.buffTab, "Buff Panel", e.buffIcon
+			}
+			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return s.hudElementButton(gtx, button, label, icon, e.selected == key, e.overlayEnabled(key))
 			}))
+		}
+		children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			return layout.Dimensions{}
+		}))
+		return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(8)}.Layout(gtx, children...)
 	})
 }
 
-func (s *shell) hudElementButton(gtx layout.Context, button *widget.Clickable, label string, icon *widget.Icon, selected bool) layout.Dimensions {
+func (s *shell) hudElementButton(gtx layout.Context, button *widget.Clickable, label string, icon *widget.Icon, selected, enabled bool) layout.Dimensions {
+	if !enabled {
+		gtx = gtx.Disabled()
+	}
 	return button.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		semantic.Button.Add(gtx.Ops)
 		semantic.LabelOp(label).Add(gtx.Ops)
 		semantic.SelectedOp(selected).Add(gtx.Ops)
+		semantic.EnabledOp(enabled).Add(gtx.Ops)
 		fg, iconFg, border, bg := black.text, black.text, black.border, black.raised
-		if selected {
+		if !enabled {
+			fg, iconFg = black.muted, black.muted
+			border = blendColor(black.border, black.background, 0.35)
+			bg = blendColor(black.raised, black.background, 0.45)
+		} else if selected {
 			fg, iconFg = hudSelectorAccent, hudSelectorAccent
 			border = hudSelectorAccent
 			bg = blendColor(black.raised, hudSelectorAccent, 0.14)
@@ -505,13 +591,21 @@ func (s *shell) hudEditorColumns(gtx layout.Context) layout.Dimensions {
 func (s *shell) hudPropertiesCard(gtx layout.Context) layout.Dimensions {
 	e := &s.hudUI
 	return s.panel(gtx, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		children := []layout.FlexChild{
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return s.cardHeading(gtx, "Properties")
 			}), gap(14),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		}
+		if !e.overlayEnabled(e.selected) {
+			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return s.label(gtx, "No enabled overlays", 12, font.Normal, black.muted)
+			}))
+		} else {
+			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return s.hudPositionControls(gtx, e.selected)
 			}))
+		}
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 	})
 }
 

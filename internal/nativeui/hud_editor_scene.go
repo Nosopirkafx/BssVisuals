@@ -148,51 +148,55 @@ func (s *shell) hudScene(gtx layout.Context) layout.Dimensions {
 	bfSize := hudBuffOverlaySize(e.state.BuffPanel.Selection(), bfScale)
 	e.buffSize = bfSize
 
-	wmPoint := resolvedHUDPosition(hudOverlayWatermark, e.state, wmSize)
-	wmInvalid := false
-	if e.dragKey == hudOverlayWatermark {
-		wmPoint = e.dragPoint
-		wmInvalid = !hudAllowedPosition(wmPoint.X, wmPoint.Y, wmSize)
-	}
-	bfPoint := resolvedHUDPosition(hudOverlayBuff, e.state, bfSize)
-	bfInvalid := false
-	if e.dragKey == hudOverlayBuff {
-		bfPoint = e.dragPoint
-		bfInvalid = !hudAllowedPosition(bfPoint.X, bfPoint.Y, bfSize)
-	}
-
-	wmOrigin := image.Pt(
-		int(math.Round(float64(float32(wmPoint.X)*sx))),
-		int(math.Round(float64(float32(wmPoint.Y)*sy))),
-	)
-	offset := op.Offset(wmOrigin).Push(gtx.Ops)
-	factor := sx / metric
-	if factor > 0 {
-		scale := op.Affine(f32.Affine2D{}.Scale(f32.Point{}, f32.Pt(factor, factor))).Push(gtx.Ops)
-		watermarkCall.Add(gtx.Ops)
-		scale.Pop()
-	}
-	offset.Pop()
-	s.hudOverlayOutline(gtx, wmPoint, wmSize, sx, sy, wmInvalid, e.selected == hudOverlayWatermark)
-
-	bfOrigin := image.Pt(
-		int(math.Round(float64(float32(bfPoint.X)*sx))),
-		int(math.Round(float64(float32(bfPoint.Y)*sy))),
-	)
-	s.drawHUDBuffPreview(gtx, bfOrigin, e.state, bfScale, bfOpacity, sx, sy, bfSize)
-	s.hudOverlayOutline(gtx, bfPoint, bfSize, sx, sy, bfInvalid, e.selected == hudOverlayBuff)
-
-	if gtx.Source.Enabled() {
-		wmArea := wmPoint
+	if e.overlayEnabled(hudOverlayWatermark) {
+		wmPoint := resolvedHUDPosition(hudOverlayWatermark, e.state, wmSize)
+		wmInvalid := false
 		if e.dragKey == hudOverlayWatermark {
-			wmArea = e.dragOrigin
+			wmPoint = e.dragPoint
+			wmInvalid = !hudAllowedPosition(wmPoint.X, wmPoint.Y, wmSize)
 		}
-		s.hudDragArea(gtx, hudOverlayWatermark, wmArea, wmSize, sx, sy, &e.watermarkDrag)
-		bfArea := bfPoint
+		wmOrigin := image.Pt(
+			int(math.Round(float64(float32(wmPoint.X)*sx))),
+			int(math.Round(float64(float32(wmPoint.Y)*sy))),
+		)
+		offset := op.Offset(wmOrigin).Push(gtx.Ops)
+		factor := sx / metric
+		if factor > 0 {
+			scale := op.Affine(f32.Affine2D{}.Scale(f32.Point{}, f32.Pt(factor, factor))).Push(gtx.Ops)
+			watermarkCall.Add(gtx.Ops)
+			scale.Pop()
+		}
+		offset.Pop()
+		s.hudOverlayOutline(gtx, wmPoint, wmSize, sx, sy, wmInvalid, e.selected == hudOverlayWatermark)
+		if gtx.Source.Enabled() {
+			wmArea := wmPoint
+			if e.dragKey == hudOverlayWatermark {
+				wmArea = e.dragOrigin
+			}
+			s.hudDragArea(gtx, hudOverlayWatermark, wmArea, wmSize, sx, sy, &e.watermarkDrag)
+		}
+	}
+
+	if e.overlayEnabled(hudOverlayBuff) {
+		bfPoint := resolvedHUDPosition(hudOverlayBuff, e.state, bfSize)
+		bfInvalid := false
 		if e.dragKey == hudOverlayBuff {
-			bfArea = e.dragOrigin
+			bfPoint = e.dragPoint
+			bfInvalid = !hudAllowedPosition(bfPoint.X, bfPoint.Y, bfSize)
 		}
-		s.hudDragArea(gtx, hudOverlayBuff, bfArea, bfSize, sx, sy, &e.buffDrag)
+		bfOrigin := image.Pt(
+			int(math.Round(float64(float32(bfPoint.X)*sx))),
+			int(math.Round(float64(float32(bfPoint.Y)*sy))),
+		)
+		s.drawHUDBuffPreview(gtx, bfOrigin, e.state, bfScale, bfOpacity, sx, sy, bfSize)
+		s.hudOverlayOutline(gtx, bfPoint, bfSize, sx, sy, bfInvalid, e.selected == hudOverlayBuff)
+		if gtx.Source.Enabled() {
+			bfArea := bfPoint
+			if e.dragKey == hudOverlayBuff {
+				bfArea = e.dragOrigin
+			}
+			s.hudDragArea(gtx, hudOverlayBuff, bfArea, bfSize, sx, sy, &e.buffDrag)
+		}
 	}
 	return layout.Dimensions{Size: size}
 }
