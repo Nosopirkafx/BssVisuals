@@ -152,6 +152,85 @@ func TestHUDSelectorMotion(t *testing.T) {
 	}
 }
 
+func TestHUDTransitionMotion(t *testing.T) {
+	s := newShell(nil)
+	s.motion.easing = "Linear"
+	e := &s.hudUI
+	e.state = appearance.Watermark{
+		Visible: true,
+		BuffPanel: appearance.BuffPanelSettings{
+			Enabled: true,
+		},
+		WatermarkPosition: appearance.HUDPosition{Custom: true, X: 900, Y: 200},
+		BuffPosition:      appearance.HUDPosition{Custom: true, X: 700, Y: 400},
+		Scale:             100, Opacity: 100, BuffScale: 130, BuffOpacity: 50,
+	}
+	e.watermarkSize = hudOverlaySize{W: 172, H: 38}
+	e.buffSize = hudOverlaySize{W: 189, H: 33}
+	hudSliderSet(&e.buffScale.value, 130, hudScaleMin, hudScaleMax)
+	hudSliderSet(&e.buffOpacity.value, 50, hudOpacityMin, hudOpacityMax)
+	e.selected = hudOverlayWatermark
+
+	var ops op.Ops
+	start := time.Unix(100, 0)
+	gtx := layout.Context{
+		Ops: &ops, Now: start, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+		Constraints: layout.Exact(image.Pt(808, 600)),
+	}
+	frame := func(at time.Duration, switching bool) {
+		ops.Reset()
+		gtx.Now = start.Add(at)
+		s.updateHUDOutlineMotion(gtx)
+		s.updateHUDDisplayMotion(gtx, switching)
+	}
+	frame(0, false)
+	e.selected = hudOverlayBuff
+	frame(time.Millisecond, true)
+	if wm, buff := e.outlineFade[0].value(gtx.Now), e.outlineFade[1].value(gtx.Now); wm != 1 || buff != 0 {
+		t.Fatalf("outline fade jumped: %v, %v", wm, buff)
+	}
+	if e.scaleDisplay.value(gtx.Now) != 100 || e.xDisplay.value(gtx.Now) != 900 {
+		t.Fatalf("display values jumped immediately: scale=%v x=%v", e.scaleDisplay.value(gtx.Now), e.xDisplay.value(gtx.Now))
+	}
+	frame(61*time.Millisecond, false)
+	if wm, buff := e.outlineFade[0].value(gtx.Now), e.outlineFade[1].value(gtx.Now); wm != .5 || buff != .5 {
+		t.Fatalf("outline fade midpoint: %v, %v", wm, buff)
+	}
+	if scale := e.scaleDisplay.value(gtx.Now); scale < 114.9 || scale > 115.1 {
+		t.Fatalf("scale midpoint = %v, want 115", scale)
+	}
+	if opacity := e.opacityDisplay.value(gtx.Now); opacity < 74.9 || opacity > 75.1 {
+		t.Fatalf("opacity midpoint = %v, want 75", opacity)
+	}
+	if x, y := e.xDisplay.value(gtx.Now), e.yDisplay.value(gtx.Now); x != 800 || y != 300 {
+		t.Fatalf("coordinate midpoint = %v, %v; want 800, 300", x, y)
+	}
+	e.selected = hudOverlayWatermark
+	frame(61*time.Millisecond, true)
+	if scale := e.scaleDisplay.value(gtx.Now); scale < 114.9 || scale > 115.1 {
+		t.Fatalf("rapid switch jumped: scale=%v", scale)
+	}
+	frame(181*time.Millisecond, false)
+	if wm, buff := e.outlineFade[0].value(gtx.Now), e.outlineFade[1].value(gtx.Now); wm != 1 || buff != 0 {
+		t.Fatalf("outline fade did not settle: %v, %v", wm, buff)
+	}
+	if e.scaleDisplay.value(gtx.Now) != 100 || e.opacityDisplay.value(gtx.Now) != 100 {
+		t.Fatalf("slider display did not settle: scale=%v opacity=%v", e.scaleDisplay.value(gtx.Now), e.opacityDisplay.value(gtx.Now))
+	}
+	if x, y := e.xDisplay.value(gtx.Now), e.yDisplay.value(gtx.Now); x != 900 || y != 200 {
+		t.Fatalf("coordinate display did not settle: %v, %v", x, y)
+	}
+	s.motion.enabled = false
+	e.selected = hudOverlayBuff
+	frame(182*time.Millisecond, true)
+	if wm, buff := e.outlineFade[0].value(gtx.Now), e.outlineFade[1].value(gtx.Now); wm != 0 || buff != 1 {
+		t.Fatalf("outline with animations disabled: %v, %v", wm, buff)
+	}
+	if e.scaleDisplay.value(gtx.Now) != 130 || e.xDisplay.value(gtx.Now) != 700 {
+		t.Fatalf("display with animations disabled: scale=%v x=%v", e.scaleDisplay.value(gtx.Now), e.xDisplay.value(gtx.Now))
+	}
+}
+
 func TestHUDEditorSelector(t *testing.T) {
 	dir := t.TempDir()
 	settings, err := webui.Start("", nil, 100, nil, nil, dir, nil)
@@ -448,7 +527,7 @@ func TestHUDSliderPointer(t *testing.T) {
 			Constraints: layout.Exact(image.Pt(320, 64)),
 		}
 		s.updateHUDSlider(ctx, slider, "scale", true, settings.Watermark().Scale, hudScaleMin, hudScaleMax)
-		s.hudSliderControl(ctx, "Size", "1.00×", &slider.value)
+		s.hudSliderControl(ctx, "Size", "1.00×", slider.value.Value, &slider.value)
 		router.Frame(&ops)
 	}
 	frame()

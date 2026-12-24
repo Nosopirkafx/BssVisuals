@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"bssvisuals/internal/appearance"
 	"gioui.org/f32"
@@ -84,6 +85,13 @@ type hudEditor struct {
 	buffSize      hudOverlaySize
 	sceneWidth    float32
 	sceneHeight   float32
+
+	outlineFade    [2]tween
+	scaleDisplay   tween
+	opacityDisplay tween
+	xDisplay       tween
+	yDisplay       tween
+	coordSnap      bool
 }
 
 func newHUDEditor() hudEditor {
@@ -189,13 +197,16 @@ func (s *shell) updateHUDEditor(gtx layout.Context) {
 	if e.dragKey != "" && !e.overlayEnabled(e.dragKey) {
 		e.dragKey = ""
 	}
+	selectorChanged := false
 	if e.watermarkTab.Clicked(gtx) && e.overlayEnabled(hudOverlayWatermark) {
 		s.commitHUDCoordFields(gtx)
 		e.selected = hudOverlayWatermark
+		selectorChanged = true
 	}
 	if e.buffTab.Clicked(gtx) && e.overlayEnabled(hudOverlayBuff) {
 		s.commitHUDCoordFields(gtx)
 		e.selected = hudOverlayBuff
+		selectorChanged = true
 	}
 	if e.watermarkSize.W <= 0 || e.watermarkSize.H <= 0 {
 		e.watermarkSize = hudOverlaySize{W: hudDefaultWatermarkWidth, H: hudDefaultWatermarkHeight}
@@ -228,16 +239,10 @@ func (s *shell) updateHUDEditor(gtx layout.Context) {
 		focused := gtx.Focused(field.editor) && e.overlayEnabled(field.key)
 		wasFocused := e.fieldFocus[i]
 		e.fieldFocus[i] = focused
-		if focused {
+		if focused && !selectorChanged {
 			e.selected = field.key
 		}
-		if submit && e.dragKey == "" {
-			s.commitHUDCoordinates(field.key, fields)
-		}
-		if wasFocused && !focused && e.dragKey == "" {
-			s.commitHUDCoordinates(field.key, fields)
-		}
-		if !focused {
+		if focused && !wasFocused {
 			point := e.displayPoint(field.key)
 			value := point.Y
 			if field.xAxis {
@@ -248,7 +253,110 @@ func (s *shell) updateHUDEditor(gtx layout.Context) {
 				field.editor.SetText(text)
 			}
 		}
+		committed := false
+		if submit && e.dragKey == "" {
+			s.commitHUDCoordinates(field.key, fields)
+			committed = true
+		}
+		if wasFocused && !focused && e.dragKey == "" {
+			s.commitHUDCoordinates(field.key, fields)
+			committed = true
+		}
+		if committed {
+			e.coordSnap = true
+		}
 	}
+	s.updateHUDOutlineMotion(gtx)
+	s.updateHUDDisplayMotion(gtx, e.selected != previous)
+	e.coordSnap = false
+	for i := range fields {
+		field := fields[i]
+		if e.fieldFocus[i] {
+			continue
+		}
+		point := e.displayPoint(field.key)
+		value := point.Y
+		if field.xAxis {
+			value = point.X
+		}
+		if field.key == e.selected && e.overlayEnabled(field.key) {
+			if field.xAxis {
+				value = int32(math.Round(float64(e.xDisplay.value(gtx.Now))))
+			} else {
+				value = int32(math.Round(float64(e.yDisplay.value(gtx.Now))))
+			}
+		}
+		text := strconv.FormatInt(int64(value), 10)
+		if field.editor.Text() != text {
+			field.editor.SetText(text)
+		}
+	}
+}
+
+func (e *hudEditor) selectedFieldFocused() bool {
+	if e.selected == "" {
+		return false
+	}
+	fields := e.fields()
+	for i, field := range fields {
+		if field.key == e.selected && e.fieldFocus[i] {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *shell) updateHUDOutlineMotion(gtx layout.Context) {
+	e := &s.hudUI
+	duration := s.motion.duration(s.motion.indicator)
+	for _, key := range [2]string{hudOverlayWatermark, hudOverlayBuff} {
+		target := float32(0)
+		if e.selected == key && e.overlayEnabled(key) {
+			target = 1
+		}
+		e.outlineFade[hudOverlayIndex(key)].set(gtx, target, duration, s.motion.easing)
+	}
+}
+
+func (s *shell) updateHUDDisplayMotion(gtx layout.Context, switching bool) {
+	e := &s.hudUI
+	key := e.selected
+	if (key != hudOverlayWatermark && key != hudOverlayBuff) || !e.overlayEnabled(key) {
+		return
+	}
+	var scaleSlider, opacitySlider *hudSlider
+	if key == hudOverlayBuff {
+		scaleSlider, opacitySlider = &e.buffScale, &e.buffOpacity
+	} else {
+		scaleSlider, opacitySlider = &e.watermarkScale, &e.watermarkOpacity
+	}
+	base := s.motion.duration(s.motion.indicator)
+	durationFor := func(t *tween) time.Duration {
+		if switching || t.animating(gtx.Now) {
+			return base
+		}
+		return 0
+	}
+	scaleDuration := durationFor(&e.scaleDisplay)
+	opacityDuration := durationFor(&e.opacityDisplay)
+	if scaleSlider.interacting || scaleSlider.value.Dragging() {
+		scaleDuration = 0
+	}
+	if opacitySlider.interacting || opacitySlider.value.Dragging() {
+		opacityDuration = 0
+	}
+	e.scaleDisplay.set(gtx, float32(hudSliderValue(scaleSlider.value.Value, hudScaleMin, hudScaleMax)), scaleDuration, s.motion.easing)
+	e.opacityDisplay.set(gtx, float32(hudSliderValue(opacitySlider.value.Value, hudOpacityMin, hudOpacityMax)), opacityDuration, s.motion.easing)
+	point := e.displayPoint(key)
+	coordDuration := durationFor(&e.xDisplay)
+	if durationFor(&e.yDisplay) > coordDuration {
+		coordDuration = durationFor(&e.yDisplay)
+	}
+	if e.dragKey != "" || e.coordSnap || e.selectedFieldFocused() {
+		coordDuration = 0
+	}
+	e.xDisplay.set(gtx, float32(point.X), coordDuration, s.motion.easing)
+	e.yDisplay.set(gtx, float32(point.Y), coordDuration, s.motion.easing)
 }
 
 func (s *shell) finishHUDEditor(gtx layout.Context) {
@@ -646,8 +754,8 @@ func (s *shell) hudPositionControls(gtx layout.Context, key string) layout.Dimen
 		xEditor, yEditor = fields[0].editor, fields[1].editor
 		scaleSlider, opacitySlider = &e.watermarkScale, &e.watermarkOpacity
 	}
-	scale := hudSliderValue(scaleSlider.value.Value, hudScaleMin, hudScaleMax)
-	opacity := hudSliderValue(opacitySlider.value.Value, hudOpacityMin, hudOpacityMax)
+	scale := max(float32(hudScaleMin), min(float32(hudScaleMax), e.scaleDisplay.value(gtx.Now)))
+	opacity := max(float32(hudOpacityMin), min(float32(hudOpacityMax), e.opacityDisplay.value(gtx.Now)))
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Gap: gtx.Dp(10)}.Layout(gtx,
@@ -659,11 +767,18 @@ func (s *shell) hudPositionControls(gtx layout.Context, key string) layout.Dimen
 				}))
 		}), gap(10),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return s.hudSliderControl(gtx, "Size", fmt.Sprintf("%.2f×", float64(scale)/100), &scaleSlider.value)
+			return s.hudSliderControl(gtx, "Size", fmt.Sprintf("%.2f×", float64(scale)/100), hudSliderFraction(scale, hudScaleMin, hudScaleMax), &scaleSlider.value)
 		}), gap(8),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return s.hudSliderControl(gtx, "Opacity", fmt.Sprintf("%d%%", opacity), &opacitySlider.value)
+			return s.hudSliderControl(gtx, "Opacity", fmt.Sprintf("%d%%", int(math.Round(float64(opacity)))), hudSliderFraction(opacity, hudOpacityMin, hudOpacityMax), &opacitySlider.value)
 		}))
+}
+
+func hudSliderFraction(value float32, lo, hi int) float32 {
+	if hi <= lo {
+		return 0
+	}
+	return max(0, min(1, (value-float32(lo))/float32(hi-lo)))
 }
 
 func (s *shell) hudCoordinateField(gtx layout.Context, name string, editor *widget.Editor) layout.Dimensions {
@@ -694,7 +809,7 @@ func (s *shell) hudCoordinateField(gtx layout.Context, name string, editor *widg
 		}))
 }
 
-func (s *shell) hudSliderControl(gtx layout.Context, name, value string, slider *widget.Float) layout.Dimensions {
+func (s *shell) hudSliderControl(gtx layout.Context, name, value string, fraction float32, slider *widget.Float) layout.Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
@@ -708,11 +823,11 @@ func (s *shell) hudSliderControl(gtx layout.Context, name, value string, slider 
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, gtx.Dp(20))
 			gtx.Constraints.Max.Y = gtx.Constraints.Min.Y
-			return s.hudSlider(gtx, slider, black.text, 20)
+			return s.hudSlider(gtx, slider, fraction, black.text, 20)
 		}))
 }
 
-func (s *shell) hudSlider(gtx layout.Context, value *widget.Float, fg color.NRGBA, fingerSize unit.Dp) layout.Dimensions {
+func (s *shell) hudSlider(gtx layout.Context, value *widget.Float, display float32, fg color.NRGBA, fingerSize unit.Dp) layout.Dimensions {
 	const (
 		trackHeight unit.Dp = 2
 		thumbWidth  unit.Dp = 8
@@ -739,7 +854,7 @@ func (s *shell) hudSlider(gtx layout.Context, value *widget.Float, fg color.NRGB
 
 	// Дорожка и бегунок рисуются вручную, при этом widget.Float сохраняет
 	// обработку нажатия, перетаскивания и клавиатуры.
-	progress := max(0, min(1, value.Value))
+	progress := max(0, min(1, display))
 	trackStart := thumbW / 2
 	trackEnd := max(trackStart, sizeMain-thumbW+thumbW/2)
 	thumbX := trackStart + int(math.Round(float64(float32(trackEnd-trackStart)*progress)))

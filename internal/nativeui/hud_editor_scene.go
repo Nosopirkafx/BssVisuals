@@ -167,7 +167,7 @@ func (s *shell) hudScene(gtx layout.Context) layout.Dimensions {
 			scale.Pop()
 		}
 		offset.Pop()
-		s.hudOverlayOutline(gtx, wmPoint, wmSize, sx, sy, wmInvalid, e.selected == hudOverlayWatermark)
+		s.hudOverlayOutline(gtx, wmPoint, wmSize, sx, sy, wmInvalid, e.outlineFade[hudOverlayIndex(hudOverlayWatermark)].value(gtx.Now))
 		if gtx.Source.Enabled() {
 			wmArea := wmPoint
 			if e.dragKey == hudOverlayWatermark {
@@ -189,7 +189,7 @@ func (s *shell) hudScene(gtx layout.Context) layout.Dimensions {
 			int(math.Round(float64(float32(bfPoint.Y)*sy))),
 		)
 		s.drawHUDBuffPreview(gtx, bfOrigin, e.state, bfScale, bfOpacity, sx, sy, bfSize)
-		s.hudOverlayOutline(gtx, bfPoint, bfSize, sx, sy, bfInvalid, e.selected == hudOverlayBuff)
+		s.hudOverlayOutline(gtx, bfPoint, bfSize, sx, sy, bfInvalid, e.outlineFade[hudOverlayIndex(hudOverlayBuff)].value(gtx.Now))
 		if gtx.Source.Enabled() {
 			bfArea := bfPoint
 			if e.dragKey == hudOverlayBuff {
@@ -218,8 +218,9 @@ func (s *shell) hudDragArea(gtx layout.Context, key string, point hudPoint, size
 	offset.Pop()
 }
 
-func (s *shell) hudOverlayOutline(gtx layout.Context, point hudPoint, size hudOverlaySize, sx, sy float32, invalid, selected bool) {
-	if !invalid && !selected {
+func (s *shell) hudOverlayOutline(gtx layout.Context, point hudPoint, size hudOverlaySize, sx, sy float32, invalid bool, selection float32) {
+	selection = max(0, min(1, selection))
+	if !invalid && selection <= 0.001 {
 		return
 	}
 	rect := hudSceneRect(sx, sy, float32(point.X), float32(point.Y), float32(size.W), float32(size.H))
@@ -235,6 +236,8 @@ func (s *shell) hudOverlayOutline(gtx layout.Context, point hudPoint, size hudOv
 		width = max(1, gtx.Dp(3))
 		radius = gtx.Dp(4)
 		fg = hudSceneInvalid
+	} else {
+		fg.A = uint8(math.Round(float64(float32(fg.A) * selection)))
 	}
 	rect = rect.Inset(-gap)
 	path := clip.UniformRRect(rect, radius)

@@ -59,6 +59,10 @@ func (t *tween) value(now time.Time) float32 {
 	return t.from + (t.target-t.from)*ease(progress, t.curve)
 }
 
+func (t *tween) animating(now time.Time) bool {
+	return t.initialized && t.from != t.target && t.duration > 0 && now.Before(t.start.Add(t.duration))
+}
+
 func (t *tween) set(gtx layout.Context, target float32, duration time.Duration, curve string) float32 {
 	if !t.initialized || duration <= 0 {
 		*t = tween{from: target, target: target, initialized: true}
