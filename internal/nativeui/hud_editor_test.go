@@ -89,6 +89,48 @@ func hudAllowedTestPoint(size hudOverlaySize, avoid ...hudPoint) hudPoint {
 	return hudPoint{}
 }
 
+func TestHUDColumnWidths(t *testing.T) {
+	for _, test := range []struct {
+		width, gap, left, right int
+	}{
+		{1048, 12, 621, 415},
+		{672, 12, 396, 264},
+	} {
+		left, right := hudColumnWidths(test.width, test.gap)
+		if left != test.left || right != test.right {
+			t.Fatalf("hudColumnWidths(%d, %d) = %d, %d; want %d, %d", test.width, test.gap, left, right, test.left, test.right)
+		}
+	}
+}
+
+func TestHUDEditorSelector(t *testing.T) {
+	dir := t.TempDir()
+	settings, err := webui.Start("", nil, 100, nil, nil, dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer settings.Close()
+	s := newShell(nil)
+	s.watermarkUI.connection = WatermarkConnection{Read: settings.Watermark, URL: settings.URL()}
+	s.openFeature(1, "visuals/hud")
+	var ops op.Ops
+	gtx := layout.Context{
+		Ops: &ops, Now: time.Unix(100, 0),
+		Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
+		Constraints: layout.Exact(image.Pt(1040, 620)),
+	}
+	s.hudUI.buffTab.Click()
+	s.update(gtx)
+	if s.hudUI.selected != hudOverlayBuff {
+		t.Fatalf("selected after Buff Panel click = %q", s.hudUI.selected)
+	}
+	s.hudUI.watermarkTab.Click()
+	s.update(gtx)
+	if s.hudUI.selected != hudOverlayWatermark {
+		t.Fatalf("selected after Watermark click = %q", s.hudUI.selected)
+	}
+}
+
 func TestHUDEditorSharedSettings(t *testing.T) {
 	dir := t.TempDir()
 	settings, err := webui.Start("", nil, 100, nil, nil, dir, nil)

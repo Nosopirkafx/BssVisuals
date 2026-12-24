@@ -13,12 +13,15 @@ import (
 	"gioui.org/gesture"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
+	"golang.org/x/exp/shiny/materialdesign/icons"
 )
 
 const (
@@ -43,12 +46,18 @@ type hudField struct {
 	xAxis  bool
 }
 
+var hudSelectorAccent = rgb(appearance.AccentRGB(appearance.AccentHoney))
+
 type hudEditor struct {
 	state    appearance.Watermark
 	active   bool
 	selected string
 	status   string
 	invalid  bool
+
+	watermarkTab, buffTab widget.Clickable
+	watermarkIcon         *widget.Icon
+	buffIcon              *widget.Icon
 
 	watermarkScale   hudSlider
 	watermarkOpacity hudSlider
@@ -75,8 +84,10 @@ type hudEditor struct {
 
 func newHUDEditor() hudEditor {
 	e := hudEditor{
-		selected: hudOverlayWatermark,
-		status:   hudPlacementDefault,
+		selected:      hudOverlayWatermark,
+		status:        hudPlacementDefault,
+		watermarkIcon: newIcon(icons.ImagePhoto),
+		buffIcon:      newIcon(icons.MapsLayers),
 	}
 	hudSliderSet(&e.watermarkScale.value, 100, hudScaleMin, hudScaleMax)
 	hudSliderSet(&e.watermarkOpacity.value, 100, hudOpacityMin, hudOpacityMax)
@@ -127,6 +138,14 @@ func (s *shell) updateHUDEditor(gtx layout.Context) {
 	s.watermarkUI.sync()
 	e.state = s.watermarkUI.state
 	e.active = true
+	if e.watermarkTab.Clicked(gtx) {
+		s.commitHUDCoordFields(gtx)
+		e.selected = hudOverlayWatermark
+	}
+	if e.buffTab.Clicked(gtx) {
+		s.commitHUDCoordFields(gtx)
+		e.selected = hudOverlayBuff
+	}
 	if e.watermarkSize.W <= 0 || e.watermarkSize.H <= 0 {
 		e.watermarkSize = hudOverlaySize{W: hudDefaultWatermarkWidth, H: hudDefaultWatermarkHeight}
 	}
@@ -378,55 +397,130 @@ func (s *shell) hudEditorPage(gtx layout.Context, interactive bool) layout.Dimen
 	if !interactive {
 		gtx = gtx.Disabled()
 	}
-	e := &s.hudUI
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return s.label(gtx, "HUD Editor", 24, font.Bold, black.text)
 		}), gap(14),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return watermarkColumns(gtx,
-				func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return s.hudCard(gtx, e.selected == hudOverlayWatermark, func(gtx layout.Context) layout.Dimensions {
-								return s.hudPositionCard(gtx, hudOverlayWatermark)
-							})
-						}), gap(12),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return s.hudCard(gtx, e.selected == hudOverlayBuff, func(gtx layout.Context) layout.Dimensions {
-								return s.hudPositionCard(gtx, hudOverlayBuff)
-							})
-						}))
-				},
-				s.hudPreviewCard)
-		}))
+		layout.Rigid(s.hudElementSelector), gap(12),
+		layout.Rigid(s.hudEditorColumns))
 }
 
-func (s *shell) hudCard(gtx layout.Context, selected bool, content layout.Widget) layout.Dimensions {
-	gtx.Constraints.Min.X = gtx.Constraints.Max.X
-	border := black.border
-	if selected {
-		border = blendColor(black.border, black.accent, 0.45)
-	}
-	return layout.Background{}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		size := gtx.Constraints.Min
-		fillRounded(gtx, size, 12, border)
-		inner := image.Rect(1, 1, size.X-1, size.Y-1)
-		paint.FillShape(gtx.Ops, black.surface, clip.UniformRRect(inner, gtx.Dp(11)).Op(gtx.Ops))
-		return layout.Dimensions{Size: size}
-	}, func(gtx layout.Context) layout.Dimensions {
-		return layout.UniformInset(16).Layout(gtx, content)
+func (s *shell) hudElementSelector(gtx layout.Context) layout.Dimensions {
+	e := &s.hudUI
+	return s.panel(gtx, func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(8)}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return s.hudElementButton(gtx, &e.watermarkTab, "Watermark", e.watermarkIcon, e.selected == hudOverlayWatermark)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return s.hudElementButton(gtx, &e.buffTab, "Buff Panel", e.buffIcon, e.selected == hudOverlayBuff)
+			}),
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				return layout.Dimensions{}
+			}))
 	})
 }
 
-func (s *shell) hudPositionCard(gtx layout.Context, key string) layout.Dimensions {
+func (s *shell) hudElementButton(gtx layout.Context, button *widget.Clickable, label string, icon *widget.Icon, selected bool) layout.Dimensions {
+	return button.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		semantic.Button.Add(gtx.Ops)
+		semantic.LabelOp(label).Add(gtx.Ops)
+		semantic.SelectedOp(selected).Add(gtx.Ops)
+		fg, iconFg, border, bg := black.text, black.text, black.border, black.raised
+		if selected {
+			fg, iconFg = hudSelectorAccent, hudSelectorAccent
+			border = hudSelectorAccent
+			bg = blendColor(black.raised, hudSelectorAccent, 0.14)
+		} else if button.Hovered() || button.Pressed() {
+			border = blendColor(black.border, black.muted, 0.35)
+			bg = black.hover
+		}
+		return layout.Background{}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			size := gtx.Constraints.Min
+			fillRounded(gtx, size, 8, border)
+			paint.FillShape(gtx.Ops, bg, clip.UniformRRect(image.Rectangle{Max: size}.Inset(1), gtx.Dp(7)).Op(gtx.Ops))
+			if gtx.Focused(button) {
+				focusOutline(gtx, size, 8, black.muted)
+			}
+			return layout.Dimensions{Size: size}
+		}, func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: 8, Bottom: 8, Left: 12, Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return fixedIcon(gtx, icon, 16, iconFg)
+					}), gap(7),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return s.label(gtx, label, 13, font.Medium, fg)
+					}))
+			})
+		})
+	})
+}
+
+func hudColumnWidths(width, gapPx int) (int, int) {
+	available := width - gapPx
+	if available < 0 {
+		available = 0
+	}
+	left := available * 60 / 100
+	return left, available - left
+}
+
+func (s *shell) hudMeasureCard(gtx layout.Context, width int, widget layout.Widget) int {
+	gtx.Constraints = layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, 1<<20)}
+	recording := op.Record(gtx.Ops)
+	dims := widget(gtx)
+	recording.Stop()
+	return dims.Size.Y
+}
+
+func (s *shell) hudEditorColumns(gtx layout.Context) layout.Dimensions {
+	width := gtx.Constraints.Max.X
+	if width <= 0 {
+		return layout.Dimensions{}
+	}
+	gapPx := gtx.Dp(12)
+	leftWidth, rightWidth := hudColumnWidths(width, gapPx)
+	if leftWidth <= 0 || rightWidth <= 0 {
+		return layout.Dimensions{}
+	}
+	leftHeight := s.hudMeasureCard(gtx, leftWidth, s.hudPreviewCard)
+	rightHeight := s.hudMeasureCard(gtx, rightWidth, s.hudPropertiesCard)
+	height := max(leftHeight, rightHeight)
+	if height <= 0 {
+		return layout.Dimensions{}
+	}
+	leftGtx := gtx
+	leftGtx.Constraints = layout.Exact(image.Pt(leftWidth, height))
+	s.hudPreviewCard(leftGtx)
+	offset := op.Offset(image.Pt(leftWidth+gapPx, 0)).Push(gtx.Ops)
+	rightGtx := gtx
+	rightGtx.Constraints = layout.Exact(image.Pt(rightWidth, height))
+	s.hudPropertiesCard(rightGtx)
+	offset.Pop()
+	return layout.Dimensions{Size: image.Pt(width, height)}
+}
+
+func (s *shell) hudPropertiesCard(gtx layout.Context) layout.Dimensions {
+	e := &s.hudUI
+	return s.panel(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return s.cardHeading(gtx, "Properties")
+			}), gap(14),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return s.hudPositionControls(gtx, e.selected)
+			}))
+	})
+}
+
+func (s *shell) hudPositionControls(gtx layout.Context, key string) layout.Dimensions {
 	e := &s.hudUI
 	fields := e.fields()
 	var xEditor, yEditor *widget.Editor
 	var scaleSlider, opacitySlider *hudSlider
-	title := "Watermark"
 	if key == hudOverlayBuff {
-		title = "Buff panel"
 		xEditor, yEditor = fields[2].editor, fields[3].editor
 		scaleSlider, opacitySlider = &e.buffScale, &e.buffOpacity
 	} else {
@@ -436,9 +530,6 @@ func (s *shell) hudPositionCard(gtx layout.Context, key string) layout.Dimension
 	scale := hudSliderValue(scaleSlider.value.Value, hudScaleMin, hudScaleMax)
 	opacity := hudSliderValue(opacitySlider.value.Value, hudOpacityMin, hudOpacityMax)
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return s.cardHeading(gtx, title)
-		}), gap(12),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Gap: gtx.Dp(10)}.Layout(gtx,
 				layout.Flexed(0.5, func(gtx layout.Context) layout.Dimensions {
@@ -507,7 +598,7 @@ func (s *shell) hudSliderControl(gtx layout.Context, name, value string, slider 
 
 func (s *shell) hudPreviewCard(gtx layout.Context) layout.Dimensions {
 	e := &s.hudUI
-	return s.hudCard(gtx, false, func(gtx layout.Context) layout.Dimensions {
+	return s.panel(gtx, func(gtx layout.Context) layout.Dimensions {
 		statusColor := black.muted
 		if e.invalid {
 			statusColor = rgb(0xf19a91)
@@ -516,7 +607,7 @@ func (s *shell) hudPreviewCard(gtx layout.Context) layout.Dimensions {
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(12)}.Layout(gtx,
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						return s.cardHeading(gtx, "HUD editor")
+						return s.cardHeading(gtx, "HUD Preview")
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						return s.label(gtx, "1920 × 1080 reference", 12, font.Normal, black.muted)

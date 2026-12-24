@@ -25,8 +25,8 @@ import (
 
 var (
 	hudSceneBackground = rgb(0x19171b)
-	hudSceneZoneFill   = color.NRGBA{R: 0xeb, G: 0x43, B: 0x48, A: 0x47}
-	hudSceneZoneBorder = color.NRGBA{R: 0xfc, G: 0x6e, B: 0x70, A: 0x75}
+	hudSceneZoneFill   = color.NRGBA{R: 0xeb, G: 0x43, B: 0x48, A: 0x3d}
+	hudSceneZoneBorder = color.NRGBA{R: 0xfc, G: 0x6e, B: 0x70, A: 0xc4}
 	hudSceneAxis       = color.NRGBA{R: 0xde, G: 0xd9, B: 0xce, A: 0xa6}
 	hudSceneInvalid    = rgb(0xff806f)
 )
